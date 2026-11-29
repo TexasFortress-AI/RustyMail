@@ -36,3 +36,14 @@ pub async fn connect(database_url: &str, max_connections: u32) -> Result<SqliteP
         .connect_with(connect_options(database_url)?)
         .await
 }
+
+/// Put the database in WAL mode, so readers in one process never block a
+/// writer in another. The mode is stored in the file, so this is a no-op
+/// once done; switching needs every other connection closed, so the server
+/// does it at startup, before it spawns the sync process. Returns the mode
+/// SQLite reports ("wal", or "memory" for an in-memory database).
+pub async fn enable_wal(pool: &SqlitePool) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("PRAGMA journal_mode = WAL")
+        .fetch_one(pool)
+        .await
+}

@@ -68,3 +68,44 @@ async fn a_short_wait_fails_as_the_old_default_did() {
     assert!(error.to_string().contains("database is locked"), "{error}");
     lock.rollback().await.unwrap();
 }
+
+#[tokio::test]
+#[serial]
+async fn the_cache_switches_to_wal_and_stays_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    std::fs::File::create(&path).unwrap();
+    let url = format!("sqlite:{}", path.display());
+    let pool = connect(&url, 1).await.unwrap();
+    assert_eq!(
+        rustymail::sqlite_pool::enable_wal(&pool).await.unwrap(),
+        "wal"
+    );
+    pool.close().await;
+    // Stored in the file: a fresh connection finds it in WAL mode.
+    let again = connect(&url, 1).await.unwrap();
+    let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(&again)
+        .await
+        .unwrap();
+    assert_eq!(mode, "wal");
+    // Readers no longer block a writer in another process.
+    let reader = connect(&url, 1).await.unwrap();
+    sqlx::query("CREATE TABLE t (x INTEGER)")
+        .execute(&again)
+        .await
+        .unwrap();
+    let mut read = reader.begin().await.unwrap();
+    let _: i64 = sqlx::query_scalar("SELECT count(*) FROM t")
+        .fetch_one(&mut *read)
+        .await
+        .unwrap();
+    std::env::set_var("SQLITE_BUSY_TIMEOUT_SECONDS", "1");
+    let writer = connect(&url, 1).await.unwrap();
+    std::env::remove_var("SQLITE_BUSY_TIMEOUT_SECONDS");
+    sqlx::query("INSERT INTO t VALUES (1)")
+        .execute(&writer)
+        .await
+        .expect("writes while another process is reading");
+    read.rollback().await.unwrap();
+}
