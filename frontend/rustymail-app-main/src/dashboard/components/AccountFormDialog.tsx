@@ -52,8 +52,8 @@ export function AccountFormDialog({
   const [autoDiscoveryCompleted, setAutoDiscoveryCompleted] = useState(false);
 
   const applyRecommendedPorts = (emailAddress: string) => {
-    const host = emailAddress.endsWith('@artistica.work') ? 'mail.artistica.work' : '';
-    const username = emailAddress === 'chris@artistica.work' ? 'chrisodom' : emailAddress;
+    const host = '';
+    const username = emailAddress;
 
     setFormData((prev) => ({
       ...prev,

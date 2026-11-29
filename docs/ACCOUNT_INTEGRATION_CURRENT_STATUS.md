@@ -30,7 +30,7 @@
 - **Database Schema**: Uses INTEGER for `folders.account_id` foreign key
 
 **Current Reality**:
-- Account in file: `{id: "08c3cb97-1508-4d39-ad2f-71190cb306c7", email: "chris@texasfortress.ai"}`
+- Account in file: `{id: "08c3cb97-1508-4d39-ad2f-71190cb306c7", email: "you@example.com"}`
 - Database folders: All have `account_id = 1` (integer)
 - Database accounts table: Has placeholder row with `id = 1`
 

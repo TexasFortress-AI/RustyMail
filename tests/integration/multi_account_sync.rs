@@ -18,8 +18,8 @@ mod multi_account_sync_tests {
     use sqlx::SqlitePool;
 
     const TEST_DB_PATH: &str = "sqlite:file:multi_account_test?mode=memory&cache=shared";
-    const ACCOUNT1_EMAIL: &str = "chris@texasfortress.ai";
-    const ACCOUNT2_EMAIL: &str = "shannon@texasfortress.ai";
+    const ACCOUNT1_EMAIL: &str = "account1@example.test";
+    const ACCOUNT2_EMAIL: &str = "account2@example.test";
 
     /// Set up a test database with the schema and two test accounts
     async fn setup_test_database() -> (SqlitePool, CacheService, AccountService) {
