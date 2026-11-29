@@ -40,7 +40,8 @@ impl<'a> FlagCache<'a> {
     }
 
     /// Writes the reported flags (only rows whose flags differ) and then the
-    /// new HIGHESTMODSEQ, in one transaction. Returns how many rows changed;
+    /// new HIGHESTMODSEQ, unless a reported message is newer than anything
+    /// cached (see below), in one transaction. Returns how many rows changed;
     /// a folder not in the cache is skipped.
     pub async fn save(
         &self,
@@ -58,6 +59,19 @@ impl<'a> FlagCache<'a> {
         let Some(folder_id) = folder_id else {
             return Ok(0);
         };
+        // New mail always gets a UID above every UID already in the folder.
+        // One above the highest cached UID arrived after the body sync passed
+        // this folder and has no row yet: keep the old HIGHESTMODSEQ, so the
+        // next refresh reports it again once the next body sync has cached it.
+        let highest_cached: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(uid) FROM emails WHERE folder_id = ?")
+                .bind(folder_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let arrival_uncached = changes
+            .flags
+            .iter()
+            .any(|(uid, _)| Some(*uid as i64) > highest_cached);
         let mut changed = 0;
         for (uid, flags) in &changes.flags {
             let json = serde_json::to_string(flags).unwrap_or_else(|_| "[]".to_string());
@@ -73,11 +87,13 @@ impl<'a> FlagCache<'a> {
             .await?
             .rows_affected() as usize;
         }
-        sqlx::query("UPDATE folders SET highest_modseq = ? WHERE id = ?")
-            .bind(changes.highest_modseq.map(|modseq| modseq as i64))
-            .bind(folder_id)
-            .execute(&mut *tx)
-            .await?;
+        if !arrival_uncached {
+            sqlx::query("UPDATE folders SET highest_modseq = ? WHERE id = ?")
+                .bind(changes.highest_modseq.map(|modseq| modseq as i64))
+                .bind(folder_id)
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(changed)
     }
