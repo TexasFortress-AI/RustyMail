@@ -9,7 +9,8 @@
     "build": "dotenv -e ../../.env -- vite build",
     "build:dev": "dotenv -e ../../.env -- vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.1",
