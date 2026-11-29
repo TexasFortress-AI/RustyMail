@@ -36,6 +36,14 @@ from typing import Any
 import aiohttp
 from dotenv import load_dotenv
 
+# The account the chatbot tests query, from RUSTYMAIL_TEST_ACCOUNT (.env); never a built-in address.
+def configured_test_account() -> str:
+    account = os.environ.get("RUSTYMAIL_TEST_ACCOUNT", "").strip()
+    if not account:
+        sys.exit("Set RUSTYMAIL_TEST_ACCOUNT in .env to an account configured in RustyMail.")
+    return account
+
+
 # MCP imports are conditional - only needed for MCP tests, not chatbot tests
 # These will be imported inside RustyMailMCPTester methods
 # from mcp import ClientSession, StdioServerParameters
@@ -374,7 +382,7 @@ class EmailAssistantChatbotTester:
                     f"{self.backend_url}/api/dashboard/chatbot/query",
                     json={
                         "query": "Hello",
-                        "account_id": "chris@texasfortress.ai"
+                        "account_id": configured_test_account()
                     },
                     timeout=aiohttp.ClientTimeout(total=60)
                 ) as response:
@@ -404,7 +412,7 @@ class EmailAssistantChatbotTester:
                     f"{self.backend_url}/api/dashboard/chatbot/query",
                     json={
                         "query": "How many emails do I have?",
-                        "account_id": "chris@texasfortress.ai"
+                        "account_id": configured_test_account()
                     },
                     timeout=aiohttp.ClientTimeout(total=60)
                 ) as response:
@@ -437,7 +445,7 @@ class EmailAssistantChatbotTester:
                     f"{self.backend_url}/api/dashboard/chatbot/query",
                     json={
                         "query": "How many emails do I have in INBOX?",
-                        "account_id": "chris@texasfortress.ai",
+                        "account_id": configured_test_account(),
                         "current_folder": "INBOX"
                     },
                     timeout=aiohttp.ClientTimeout(total=60)
@@ -469,7 +477,7 @@ class EmailAssistantChatbotTester:
                     json={
                         "tool": "count_emails_in_folder",
                         "parameters": {
-                            "account_id": "chris@texasfortress.ai",
+                            "account_id": configured_test_account(),
                             "folder": "INBOX"
                         }
                     },
@@ -516,7 +524,7 @@ class EmailAssistantChatbotTester:
                         f"{self.backend_url}/api/dashboard/chatbot/query",
                         json={
                             "query": f"How many emails do I have in the {folder.split('.')[-1]} folder?",
-                            "account_id": "chris@texasfortress.ai",
+                            "account_id": configured_test_account(),
                             "current_folder": folder
                         },
                         timeout=aiohttp.ClientTimeout(total=60)
@@ -569,8 +577,8 @@ class EmailAssistantChatbotTester:
                         self.log_test("Account isolation (skipped)", True)
                         return True
 
-                    # Test with first account (we know chris@texasfortress.ai exists)
-                    test_account = "chris@texasfortress.ai"
+                    # Test with the configured test account
+                    test_account = configured_test_account()
 
                     async with session.post(
                         f"{self.backend_url}/api/dashboard/chatbot/query",

@@ -67,7 +67,7 @@ fn setup_environment() -> (PathBuf, HashMap<String, String>, u16) {
     env_vars.insert("IMAP_PORT".to_string(), 
         std::env::var("IMAP_PORT").unwrap_or_else(|_| "993".to_string()));
     env_vars.insert("IMAP_USER".to_string(), 
-        std::env::var("IMAP_USER").unwrap_or_else(|_| "info@texasfortress.ai".to_string()));
+        std::env::var("IMAP_USER").unwrap_or_else(|_| "account1@example.test".to_string()));
     env_vars.insert("IMAP_PASS".to_string(), 
         std::env::var("IMAP_PASS").unwrap_or_else(|_| "password".to_string())); // Credentials should be in environment
     

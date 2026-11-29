@@ -329,8 +329,8 @@ mod account_isolation_tests {
         }
 
         // Usage with different accounts
-        let account1 = "chris@texasfortress.ai";
-        let account2 = "shannon@texasfortress.ai";
+        let account1 = "account1@example.test";
+        let account2 = "account2@example.test";
 
         let emails1 = fetch_emails(account1, "INBOX");
         let emails2 = fetch_emails(account2, "INBOX");

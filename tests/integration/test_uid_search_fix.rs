@@ -18,7 +18,7 @@ async fn test_uid_search_returns_uids_not_sequence_numbers() {
         .parse::<u16>()
         .unwrap_or(993);
     let username = std::env::var("IMAP_USER")
-        .unwrap_or_else(|_| "chris@texasfortress.ai".to_string());
+        .unwrap_or_else(|_| "account1@example.test".to_string());
     let password = std::env::var("IMAP_PASS")
         .unwrap_or_else(|_| "D.6WVnz&zVJh".to_string());
 
