@@ -9,7 +9,15 @@ use rustymail::sqlite_pool::connect;
 use serial_test::serial;
 use std::time::Duration;
 
-async fn write_while_locked(wait_seconds: &str) -> Result<(), sqlx::Error> {
+/// Two pools on one database file, the first holding the write lock (as a
+/// sync's transaction does), the second about to write.
+async fn locked_database(
+    wait_seconds: &str,
+) -> (
+    tempfile::TempDir,
+    sqlx::Transaction<'static, sqlx::Sqlite>,
+    sqlx::SqlitePool,
+) {
     std::env::set_var("SQLITE_BUSY_TIMEOUT_SECONDS", wait_seconds);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache.db");
@@ -20,39 +28,43 @@ async fn write_while_locked(wait_seconds: &str) -> Result<(), sqlx::Error> {
         .execute(&holder)
         .await
         .unwrap();
-    // Another process holds the write lock for 2 seconds (as a sync does).
+    let writer = connect(&url, 1).await.unwrap();
+    std::env::remove_var("SQLITE_BUSY_TIMEOUT_SECONDS");
     let mut lock = holder.begin().await.unwrap();
     sqlx::query("INSERT INTO t VALUES (1)")
         .execute(&mut *lock)
         .await
         .unwrap();
-    let release = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        lock.commit().await.unwrap();
-    });
-    let writer = connect(&url, 1).await.unwrap();
-    let result = sqlx::query("INSERT INTO t VALUES (2)")
-        .execute(&writer)
-        .await
-        .map(|_| ());
-    release.await.unwrap();
-    std::env::remove_var("SQLITE_BUSY_TIMEOUT_SECONDS");
-    result
+    (dir, lock, writer)
 }
 
 #[tokio::test]
 #[serial]
 async fn a_writer_waits_for_another_process_lock() {
-    write_while_locked("10")
+    let (_dir, lock, writer) = locked_database("10").await;
+    let write = tokio::spawn(async move {
+        sqlx::query("INSERT INTO t VALUES (2)")
+            .execute(&writer)
+            .await
+    });
+    // The writer is waiting; the other process finishes a second later.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    lock.commit().await.unwrap();
+    write
         .await
+        .unwrap()
         .expect("waits for the lock, then writes");
 }
 
 #[tokio::test]
 #[serial]
 async fn a_short_wait_fails_as_the_old_default_did() {
-    let error = write_while_locked("1")
+    let (_dir, lock, writer) = locked_database("1").await;
+    // The lock is held for longer than the writer waits.
+    let error = sqlx::query("INSERT INTO t VALUES (2)")
+        .execute(&writer)
         .await
-        .expect_err("gives up before the lock is released");
+        .expect_err("gives up while the lock is held");
     assert!(error.to_string().contains("database is locked"), "{error}");
+    lock.rollback().await.unwrap();
 }
