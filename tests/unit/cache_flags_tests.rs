@@ -100,3 +100,39 @@ async fn a_folder_not_in_the_cache_is_skipped() {
     );
     assert_eq!(unread(&pool).await, vec![1, 2]);
 }
+
+#[tokio::test]
+async fn mail_that_arrives_mid_sync_gets_its_flags_on_the_next_refresh() {
+    // UIDs 1 and 2 are cached. UID 3 arrived after the body sync passed this
+    // folder (a move from the spam folder, say), so the refresh reports it
+    // before the cache has a row for it.
+    let pool = cache_with_two_messages().await;
+    let cache = FlagCache::new(&pool);
+    let changes = FlagChanges {
+        highest_modseq: Some(50),
+        flags: vec![(3, vec!["Custom(\"$NotJunk\")".into()])],
+    };
+    cache.save(ACCOUNT, "INBOX", &changes).await.unwrap();
+    assert_eq!(
+        cache.highest_modseq(ACCOUNT, "INBOX").await.unwrap(),
+        None,
+        "not up to date while an arrival is uncached"
+    );
+
+    // The next body sync caches it, without flags; the next refresh, asking
+    // since the old point, reports it again and now stores its flags.
+    sqlx::query("INSERT INTO emails (folder_id, uid, flags) VALUES (1, 3, '[]')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(cache.save(ACCOUNT, "INBOX", &changes).await.unwrap(), 1);
+    let flags: String = sqlx::query_scalar("SELECT flags FROM emails WHERE uid = 3")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(flags.contains("$NotJunk"), "{flags}");
+    assert_eq!(
+        cache.highest_modseq(ACCOUNT, "INBOX").await.unwrap(),
+        Some(50)
+    );
+}
