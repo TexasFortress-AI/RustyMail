@@ -27,7 +27,7 @@ impl ModelBackend for VendorModel {
     async fn complete(&self, _model: &str, _system: &str, user: &str) -> Result<String, String> {
         let bucket = if user.contains("billing@new-vendor.test") {
             "Accounting"
-        } else if user.contains("billing@lender.test") {
+        } else if user.contains("billing@lender.test") || user.contains("news@shop.test") {
             "Noise"
         } else {
             "Spam"
@@ -154,6 +154,25 @@ pub(super) async fn junk_setup() -> (
 #[serial]
 async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
     let (client, mailbox, runner) = junk_setup().await;
+    // Phishing that carries an unsubscribe header, as most bulk phishing does.
+    {
+        let mut state = mailbox.lock().unwrap();
+        let id = "<storage@x.test>";
+        state.folders.get_mut(JUNK).unwrap().push(FakeMessage {
+            uid: 5,
+            message_id: id.into(),
+        });
+        state.raw_bodies.insert(
+            id.into(),
+            raw(
+                "alert-7304@ycrhl.test",
+                "Storage 100% full",
+                "List-Unsubscribe: <mailto:u@ycrhl.test>\r\n",
+                id,
+                "Your files will be removed",
+            ),
+        );
+    }
     let summary = runner
         .triage_junk(&client, ACCOUNT, JUNK, RunOptions::default())
         .await
@@ -174,7 +193,10 @@ async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
             )
         })
         .collect();
-    assert_eq!(by_subject.len(), 4, "{by_subject:?}");
+    assert_eq!(by_subject.len(), 5, "{by_subject:?}");
+    // In the spam folder an unsubscribe header never overrules a Spam verdict.
+    let (_, bucket, _) = &by_subject["Storage 100% full"];
+    assert_eq!(bucket, "Spam", "bulk phishing stays in spam");
     let (folder, bucket, _) = &by_subject["Deals"];
     assert_eq!(
         (folder.as_str(), bucket.as_str()),
@@ -196,7 +218,7 @@ async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
         reason.contains("filed by triage earlier; model now says Noise"),
         "{reason}"
     );
-    // Proposing never changes the mailbox.
+    // Proposing never changes the mailbox (the four set up, plus the phishing).
     let state = mailbox.lock().unwrap();
-    assert_eq!(state.folders[JUNK].len(), 4);
+    assert_eq!(state.folders[JUNK].len(), 5);
 }
