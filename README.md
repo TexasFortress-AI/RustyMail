@@ -110,9 +110,9 @@ start without one.
 3. **Sign in to the dashboard.** Open http://127.0.0.1:9437/ and paste the key. The browser
    gets an HttpOnly session cookie and never stores the key. You sign in again after
    `DASHBOARD_SESSION_TTL_HOURS` (default 12), after a backend restart, or after signing out.
-   To copy the key on macOS:
+   To copy the key on macOS (from `RUSTYMAIL_API_KEY` or the Keychain, without printing it):
    ```bash
-   security find-generic-password -a "$USER" -s apikey:RUSTYMAIL_API_KEY -w | pbcopy
+   scripts/copy-api-key.sh
    ```
 
 4. **Give it to MCP clients.** On macOS, have the client read it from the Keychain when it
