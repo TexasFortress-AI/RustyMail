@@ -182,7 +182,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _cleanup = LockGuard;
 
     // Connect to database
-    let pool = SqlitePool::connect(&cli.database_url).await?;
+    let pool = rustymail::sqlite_pool::connect(&cli.database_url, 10).await?;
     info!("Connected to database: {}", cli.database_url);
 
     let accounts = load_active_accounts(&pool, cli.account.as_deref()).await?;

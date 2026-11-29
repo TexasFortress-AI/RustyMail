@@ -20,7 +20,6 @@ use tokio::sync::Mutex as TokioMutex;
 // Import CloneableImapSessionFactory from prelude
 use crate::connection_pool::ConnectionPool;
 use crate::prelude::CloneableImapSessionFactory;
-use sqlx::SqlitePool;
 
 pub mod account;
 pub mod account_store;
@@ -217,7 +216,7 @@ pub async fn init(
     let cache_db_url = std::env::var("CACHE_DATABASE_URL")
         .unwrap_or_else(|_| "sqlite:data/email_cache.db".to_string());
 
-    let account_db_pool = SqlitePool::connect(&cache_db_url)
+    let account_db_pool = crate::sqlite_pool::connect(&cache_db_url, 10)
         .await
         .expect("Failed to create database pool for account service");
 

@@ -1,0 +1,38 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! Opening the shared SQLite cache. The server, its sync process and the
+//! triage CLI are separate processes writing one database, and in its
+//! rollback-journal mode a write waits for the other processes' transactions.
+//! sqlx gives up after 5 seconds by default, so whichever process lost failed
+//! with "database is locked" (triage apply did, on 2026-11-28, as a sync
+//! started). Every pool waits SQLITE_BUSY_TIMEOUT_SECONDS instead.
+
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use std::str::FromStr;
+use std::time::Duration;
+
+const DEFAULT_BUSY_TIMEOUT_SECONDS: u64 = 60;
+
+/// How long a connection waits for another process's lock.
+pub fn busy_timeout() -> Duration {
+    let seconds = std::env::var("SQLITE_BUSY_TIMEOUT_SECONDS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(DEFAULT_BUSY_TIMEOUT_SECONDS);
+    Duration::from_secs(seconds)
+}
+
+/// The options for `database_url` (a `sqlite:` URL), with the busy timeout.
+pub fn connect_options(database_url: &str) -> Result<SqliteConnectOptions, sqlx::Error> {
+    Ok(SqliteConnectOptions::from_str(database_url)?.busy_timeout(busy_timeout()))
+}
+
+/// A pool on the shared cache that waits for other processes' locks.
+pub async fn connect(database_url: &str, max_connections: u32) -> Result<SqlitePool, sqlx::Error> {
+    SqlitePoolOptions::new()
+        .max_connections(max_connections)
+        .connect_with(connect_options(database_url)?)
+        .await
+}
