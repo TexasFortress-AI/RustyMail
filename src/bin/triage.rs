@@ -89,7 +89,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let config = TriageConfig::from_env()?;
 
-    let pool = SqlitePool::connect(&cli.database_url).await?;
+    let pool = rustymail::sqlite_pool::connect(&cli.database_url, 10).await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
     let store = TriageStore::new(pool.clone());
 

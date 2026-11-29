@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use log::{debug, info, warn};
 use lru::LruCache;
 use serde::{Deserialize, Serialize};
-use sqlx::{sqlite::SqlitePoolOptions, Row, SqlitePool};
+use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -183,10 +183,7 @@ impl CacheService {
         }
 
         // Create database connection pool
-        let pool = SqlitePoolOptions::new()
-            .max_connections(5)
-            .connect(&self.config.database_url)
-            .await?;
+        let pool = crate::sqlite_pool::connect(&self.config.database_url, 5).await?;
 
         // Run migrations to ensure tables exist
         sqlx::migrate!("./migrations")
