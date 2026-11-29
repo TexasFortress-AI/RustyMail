@@ -25,6 +25,8 @@ import { useToast } from '../../components/ui/use-toast';
 import { Loader2, Wand2, CheckCircle2, XCircle, Shield } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { ConnectionStatusIndicator } from './ConnectionStatusIndicator';
+import { SuggestedInput } from './SuggestedInput';
+import { suggestedSmtpHost, withDiscovered, withEmailAddress } from './accountFormFill';
 
 interface AccountFormDialogProps {
   open: boolean;
@@ -51,24 +53,9 @@ export function AccountFormDialog({
   } | null>(null);
   const [autoDiscoveryCompleted, setAutoDiscoveryCompleted] = useState(false);
 
+  // Usernames follow the email address until the user edits them.
   const applyRecommendedPorts = (emailAddress: string) => {
-    const host = '';
-    const username = emailAddress;
-
-    setFormData((prev) => ({
-      ...prev,
-      email_address: emailAddress,
-      imap_host: prev.imap_host || host,
-      imap_port: prev.imap_port || 993,
-      imap_user: prev.imap_user || username,
-      imap_use_tls: true,
-      imap_use_starttls: false,
-      smtp_host: prev.smtp_host || host,
-      smtp_port: prev.smtp_port || 465,
-      smtp_user: prev.smtp_user || username,
-      smtp_use_tls: true,
-      smtp_use_starttls: false,
-    }));
+    setFormData((prev) => withEmailAddress(prev, emailAddress));
   };
 
   const [formData, setFormData] = useState<AccountFormData>({
@@ -82,11 +69,11 @@ export function AccountFormDialog({
     imap_use_tls: true,
     imap_use_starttls: false,
     smtp_host: '',
-    smtp_port: 587,
+    smtp_port: 465,
     smtp_user: '',
     smtp_pass: '',
     smtp_use_tls: true,
-    smtp_use_starttls: true,
+    smtp_use_starttls: false,
     is_default: false,
     validate_connection: true,
   });
@@ -143,11 +130,11 @@ export function AccountFormDialog({
         imap_use_tls: true,
         imap_use_starttls: false,
         smtp_host: '',
-        smtp_port: 587,
+        smtp_port: 465,
         smtp_user: '',
         smtp_pass: '',
         smtp_use_tls: true,
-        smtp_use_starttls: true,
+        smtp_use_starttls: false,
         is_default: false,
         validate_connection: true,
       });
@@ -183,20 +170,11 @@ export function AccountFormDialog({
       const hasConfig = result.imap_host && (result.smtp_host || result.smtp_host === '');
 
       if (hasConfig) {
+        // Fills only servers left blank: settings the user typed are kept.
         setFormData((prev) => ({
-          ...prev,
-          provider_type: result.provider_name || result.provider_type || 'Auto-discovered',
-          imap_host: result.imap_host!,
-          imap_port: result.imap_port || 993,
-          imap_use_tls: result.imap_use_tls !== undefined ? result.imap_use_tls : true,
-          imap_use_starttls: result.imap_use_starttls !== undefined ? result.imap_use_starttls : false,
-          imap_user: prev.email_address,
-          smtp_host: result.smtp_host || '',
-          smtp_port: result.smtp_port || 587,
-          smtp_use_tls: result.smtp_use_tls !== undefined ? result.smtp_use_tls : false,
-          smtp_use_starttls: result.smtp_use_starttls !== undefined ? result.smtp_use_starttls : true,
-          smtp_user: prev.email_address,
-          account_name: prev.account_name || result.display_name || result.provider_name || prev.email_address,
+          ...withDiscovered(prev, result),
+          provider_type: result.provider_type || 'Auto-discovered',
+          account_name: prev.account_name || result.display_name || prev.email_address,
         }));
 
         // Set flag to trigger automatic save after autodiscovery
@@ -204,7 +182,7 @@ export function AccountFormDialog({
 
         toast({
           title: 'Auto-Configuration Successful',
-          description: `Found settings for ${result.display_name || result.provider_name || 'your email provider'}`,
+          description: `Found settings for ${result.display_name || 'your email provider'}`,
         });
       } else {
         // Fallback to old format check
@@ -271,6 +249,18 @@ export function AccountFormDialog({
 
   // Extract save logic into a separate function
   const saveAccount = async () => {
+    // An account without an SMTP server cannot send: never save one silently.
+    if (!(formData.smtp_host || '').trim()) {
+      const suggestion = suggestedSmtpHost(formData.imap_host);
+      toast({
+        title: 'SMTP server is empty',
+        description: suggestion
+          ? `Set it on the SMTP tab (for example ${suggestion}), then save again.`
+          : 'Set it on the SMTP tab, then save again.',
+        variant: 'destructive',
+      });
+      return;
+    }
     try {
       setLoading(true);
 
@@ -564,7 +554,7 @@ export function AccountFormDialog({
                     onChange={(e) =>
                       setFormData({ ...formData, imap_host: e.target.value })
                     }
-                    placeholder="imap.gmail.com"
+                    placeholder="e.g. imap.example.com"
                     required
                   />
                 </div>
@@ -647,13 +637,12 @@ export function AccountFormDialog({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="smtp_host">SMTP Server</Label>
-                  <Input
+                  <SuggestedInput
                     id="smtp_host"
-                    value={formData.smtp_host}
-                    onChange={(e) =>
-                      setFormData({ ...formData, smtp_host: e.target.value })
-                    }
-                    placeholder="smtp.gmail.com"
+                    value={formData.smtp_host || ''}
+                    onChange={(value) => setFormData({ ...formData, smtp_host: value })}
+                    suggestion={suggestedSmtpHost(formData.imap_host)}
+                    placeholder="e.g. smtp.example.com"
                   />
                 </div>
 

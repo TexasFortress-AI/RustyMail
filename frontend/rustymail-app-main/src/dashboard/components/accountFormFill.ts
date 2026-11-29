@@ -1,0 +1,77 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// How the Add Account form fills fields for you without overwriting what you
+// typed: usernames follow the email address until you edit them, auto-discovery
+// fills only a server you left blank, and the SMTP server is suggested from the
+// IMAP server. Pure functions, so they are tested on their own.
+
+export interface ServerFields {
+  email_address: string;
+  imap_host: string;
+  imap_port: number;
+  imap_user: string;
+  imap_use_tls: boolean;
+  imap_use_starttls: boolean;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_user?: string;
+  smtp_use_tls?: boolean;
+  smtp_use_starttls?: boolean;
+}
+
+export interface Discovered {
+  imap_host?: string;
+  imap_port?: number;
+  imap_use_tls?: boolean;
+  imap_use_starttls?: boolean;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_use_tls?: boolean;
+  smtp_use_starttls?: boolean;
+}
+
+const blank = (value: string | undefined) => !value || !value.trim();
+
+/// A username still following the email address: empty, or equal to it.
+const follows = (user: string | undefined, email: string) => blank(user) || user === email;
+
+/// The new email address; each username follows it until the user edits it.
+export function withEmailAddress<T extends ServerFields>(prev: T, email: string): T {
+  return {
+    ...prev,
+    email_address: email,
+    imap_user: follows(prev.imap_user, prev.email_address) ? email : prev.imap_user,
+    smtp_user: follows(prev.smtp_user, prev.email_address) ? email : prev.smtp_user,
+  };
+}
+
+/// Auto-discovered settings fill a server only where its host is blank; a
+/// server the user filled in keeps all its settings (host, port, TLS).
+export function withDiscovered<T extends ServerFields>(prev: T, found: Discovered): T {
+  const next = { ...prev };
+  if (blank(prev.imap_host) && found.imap_host) {
+    next.imap_host = found.imap_host;
+    next.imap_port = found.imap_port || prev.imap_port;
+    next.imap_use_tls = found.imap_use_tls ?? prev.imap_use_tls;
+    next.imap_use_starttls = found.imap_use_starttls ?? prev.imap_use_starttls;
+  }
+  if (blank(prev.smtp_host) && found.smtp_host) {
+    next.smtp_host = found.smtp_host;
+    next.smtp_port = found.smtp_port || prev.smtp_port;
+    next.smtp_use_tls = found.smtp_use_tls ?? prev.smtp_use_tls;
+    next.smtp_use_starttls = found.smtp_use_starttls ?? prev.smtp_use_starttls;
+  }
+  if (blank(prev.imap_user)) next.imap_user = prev.email_address;
+  if (blank(prev.smtp_user)) next.smtp_user = prev.email_address;
+  return next;
+}
+
+/// The SMTP server most providers pair with an IMAP server ("imap.x" ->
+/// "smtp.x"), or null when there is nothing to suggest.
+export function suggestedSmtpHost(imapHost: string | undefined): string | null {
+  const host = (imapHost || '').trim().toLowerCase();
+  return host.startsWith('imap.') && host.length > 'imap.'.length ? `smtp.${host.slice(5)}` : null;
+}
