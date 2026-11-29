@@ -184,6 +184,13 @@ impl CacheService {
 
         // Create database connection pool
         let pool = crate::sqlite_pool::connect(&self.config.database_url, 5).await?;
+        match crate::sqlite_pool::enable_wal(&pool).await {
+            Ok(mode) => info!("Cache database journal mode: {}", mode),
+            Err(e) => warn!(
+                "Cache database left in its journal mode (another process has it open?): {}",
+                e
+            ),
+        }
 
         // Run migrations to ensure tables exist
         sqlx::migrate!("./migrations")
@@ -312,8 +319,13 @@ impl CacheService {
             )
             .bind(account_id)
             .bind(name)
-            .fetch_one(pool)
-            .await?;
+            // fetch_all, not fetch_one: fetch_one returns at the first
+            // RETURNING row, before SQLite has committed the insert.
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| CacheError::OperationFailed("folder insert returned no id".into()))?;
 
             let cached_folder = CachedFolder {
                 id,
@@ -533,8 +545,13 @@ impl CacheService {
         .bind(&in_reply_to)
         .bind(&references_header)
         .bind(&attachment_parts)
-        .fetch_one(pool)
-        .await?;
+        // fetch_all, not fetch_one: fetch_one returns at the first RETURNING
+        // row, before SQLite has committed the upsert.
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| CacheError::OperationFailed("email upsert returned no id".into()))?;
 
         // Store attachment metadata if the email has attachments and a message_id
         if !email.attachments.is_empty() {
