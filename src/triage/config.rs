@@ -18,6 +18,8 @@ const DEFAULT_SECOND_PASS_EXCERPT_CHARS: usize = 2000;
 /// How long a code or reset that states no expiry stays useful.
 const DEFAULT_CODE_WINDOW_HOURS: i64 = 24;
 const DEFAULT_REVIEW_JUNK: bool = true;
+/// A folder triage has never seen starts with this many days of recent mail.
+const DEFAULT_FIRST_RUN_DAYS: u32 = 30;
 /// Model proposals below this confidence stay in the INBOX on apply.
 const DEFAULT_MIN_CONFIDENCE: f64 = 0.8;
 /// Model Needs Reply proposals only for mail newer than this; older stays put.
@@ -70,6 +72,9 @@ pub struct TriageConfig {
     /// Also review each account's spam folder and propose rescuing mail
     /// that does not belong there (TRIAGE_REVIEW_JUNK).
     pub review_junk: bool,
+    /// Days of recent mail a never-triaged folder starts with
+    /// (TRIAGE_FIRST_RUN_DAYS); None (0) triages its whole history.
+    pub first_run_days: Option<u32>,
     pub code_window: chrono::Duration,
     pub min_confidence: f64,
     /// Buckets whose proposals apply moves; `Keep` is never moved.
@@ -166,6 +171,12 @@ impl TriageConfig {
                 "TRIAGE_REVIEW_JUNK",
                 DEFAULT_REVIEW_JUNK,
             )?,
+            first_run_days: Some(parse_or(
+                value("TRIAGE_FIRST_RUN_DAYS"),
+                "TRIAGE_FIRST_RUN_DAYS",
+                DEFAULT_FIRST_RUN_DAYS,
+            )?)
+            .filter(|days| *days > 0),
             code_window: chrono::Duration::hours(parse_or(
                 value("TRIAGE_CODE_WINDOW_HOURS"),
                 "TRIAGE_CODE_WINDOW_HOURS",

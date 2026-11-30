@@ -22,7 +22,7 @@ use super::message::TriageMessage;
 use super::people::{owner_accounts, KnownPeople};
 use super::pinned::{stays_filed, stays_rescued};
 use super::rules::{apply_rules, bulk_mail_default, SenderRules};
-use super::scan::{advance, plan_scan, select_uids};
+use super::scan::{advance, plan_scan, scan_window, select_uids};
 use super::store::{bare_message_id, MessageRef, TriageStore, Watermark};
 use super::{Bucket, Proposal, ProposalSource};
 use crate::imap::account_connect::ImapAccount;
@@ -37,6 +37,9 @@ type RunError = Box<dyn std::error::Error>;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RunOptions {
     pub since_days: Option<u32>,
+    /// Days of recent mail a folder triage has never seen is scanned from
+    /// (TRIAGE_FIRST_RUN_DAYS); None scans its whole history.
+    pub first_run_days: Option<u32>,
     pub limit: Option<usize>,
     /// Classify and log, but write no proposals and leave the watermark alone.
     pub dry_run: bool,
@@ -202,7 +205,14 @@ impl<C: Classifier> TriageRunner<C> {
             .map(|w| w.last_uid);
         summary.watermark = watermark;
         let today = chrono::Utc::now().date_naive();
-        let plan = plan_scan(stored, uidvalidity, options.since_days, today);
+        // A folder never triaged starts with recent mail; the run then records
+        // its stopping point (unlike a --since-days backfill, which never does).
+        let window = scan_window(
+            options.since_days,
+            options.first_run_days,
+            watermark.is_some(),
+        );
+        let plan = plan_scan(stored, uidvalidity, window, today);
 
         let found = client.search_emails(&plan.criteria).await?;
         let proposed = self
