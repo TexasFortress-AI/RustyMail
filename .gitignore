@@ -27,6 +27,9 @@
 *~
 
 **/*.db
+# SQLite's WAL side files (the cache runs in WAL mode, #168)
+**/*.db-wal
+**/*.db-shm
 
 # OS specific files
 .DS_Store
