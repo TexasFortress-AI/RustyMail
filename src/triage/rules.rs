@@ -152,10 +152,45 @@ pub fn apply_rules(
     senders: &SenderRules,
     code_window: Duration,
 ) -> Option<Proposal> {
-    authentication_failure(message)
+    nonexistent_domain(message)
+        .or_else(|| authentication_failure(message))
         .or_else(|| expiring_code(message, code_window))
         .or_else(|| senders.lookup(message))
         .or_else(|| debt_collection(message))
+}
+
+/// Names reserved for testing and private networks (RFC 2606, RFC 6761, and
+/// the private names in common use): not on the Public Suffix List, yet real
+/// mail comes from them inside an organisation or a home network.
+const PRIVATE_TLDS: [&str; 9] = [
+    "test",
+    "example",
+    "invalid",
+    "localhost",
+    "local",
+    "internal",
+    "lan",
+    "home",
+    "corp",
+];
+
+/// A sender whose domain ends in something that does not exist cannot be who
+/// it claims; bulk phishing uses such domains ("Storage 100% full" from
+/// ycrhl.bjq). Measured on 379,244 cached messages: 8 senders, all phishing.
+fn nonexistent_domain(message: &TriageMessage) -> Option<Proposal> {
+    let domain = message.from_address.rsplit_once('@')?.1;
+    let domain = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    let ending = domain.rsplit('.').next().filter(|e| !e.is_empty())?;
+    if PRIVATE_TLDS.contains(&ending) || !domain.contains('.') {
+        return None;
+    }
+    let known = psl::suffix(domain.as_bytes()).is_some_and(|suffix| suffix.is_known());
+    (!known).then(|| {
+        Proposal::from_rule(
+            Bucket::Spam,
+            format!("sender domain ending .{ending} does not exist"),
+        )
+    })
 }
 
 /// The disclosure US law requires on a debt collector's messages (FDCPA

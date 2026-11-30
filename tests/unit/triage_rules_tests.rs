@@ -252,3 +252,28 @@ fn a_mortgage_statements_collection_disclosure_is_not_a_collector() {
     assert!(!statement.debt_collector_notice);
     assert_eq!(bucket(&statement), None);
 }
+
+#[test]
+fn a_sender_domain_whose_ending_does_not_exist_is_spam() {
+    // Bulk phishing ("Storage 100% full") came from endings that are not on
+    // the Public Suffix List, unsubscribe header and all.
+    let fake = parse(
+        "List-Unsubscribe: <mailto:u@ycrhl.bjq>\r\n",
+        "Storage Alert <alert-7304@ycrhl.bjq>",
+    );
+    assert_eq!(bucket(&fake), Some(Bucket::Spam));
+    let reason = apply_rules(&fake, &SenderRules::default(), code_window())
+        .unwrap()
+        .reason;
+    assert!(reason.contains(".bjq"), "{reason}");
+    // Real endings, new and old, country codes and private suffixes: untouched.
+    for from in [
+        "news@shop.example.com",
+        "a@b.co.uk",
+        "hello@deeplearning.ai",
+        "x@relay.appleid.com",
+        "me@startup.io",
+    ] {
+        assert_eq!(bucket(&parse("", from)), None, "{from}");
+    }
+}
