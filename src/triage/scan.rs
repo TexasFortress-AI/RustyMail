@@ -42,6 +42,18 @@ pub fn plan_scan(
     }
 }
 
+/// How many days of mail a pass reads by date, or None for a UID scan from
+/// the stopping point: `--since-days` when given; on a folder triage has
+/// never seen (no usable watermark), the first-run window, so a newly added
+/// account starts with recent mail rather than its whole history.
+pub fn scan_window(
+    since_days: Option<u32>,
+    first_run_days: Option<u32>,
+    has_watermark: bool,
+) -> Option<u32> {
+    since_days.or(if has_watermark { None } else { first_run_days })
+}
+
 /// UIDs to triage, oldest first. `UID n:*` also returns the newest message
 /// when it is below n, hence the `above` filter.
 pub fn select_uids(

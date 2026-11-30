@@ -188,6 +188,7 @@ async fn propose_all(
     };
     let options = RunOptions {
         since_days: cli.since_days,
+        first_run_days: config.first_run_days,
         limit: cli.limit,
         dry_run: cli.dry_run,
     };

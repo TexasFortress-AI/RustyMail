@@ -54,6 +54,7 @@ pub mod tool_policy_tests;
 pub mod triage_codes_tests;
 pub mod triage_counterparty_tests;
 pub mod triage_decision_tests;
+pub mod triage_first_run_tests;
 pub mod triage_guards_tests;
 pub mod triage_injection_tests;
 pub mod triage_lists_tests;
