@@ -171,7 +171,7 @@ serial_test = "3.1.1"
 itertools = "0.12" # Add itertools dependency
 lazy_static = "1.4" # For static regex patterns in SSE tests
 regex = "1" # For parsing SSE events
-mockall = "0.12.1" # Add mockall
+mockall = "0.15.0" # Add mockall
 tempfile = "3.8" # For temporary directories in tests
 
 [features]
