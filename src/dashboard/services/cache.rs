@@ -896,7 +896,8 @@ impl CacheService {
             where_clause
         );
 
-        let mut query = sqlx::query(&query_str).bind(folder.id);
+        // Audited: only fixed `flags [NOT] LIKE ?` conditions are spliced in; flag names are bound.
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(query_str.as_str())).bind(folder.id);
         for flag in flags_include.iter().chain(flags_exclude) {
             query = query.bind(format!("%\"{}\"%", flag));
         }
@@ -1586,7 +1587,8 @@ impl CacheService {
             ph = ph_str
         );
 
-        let mut query = sqlx::query(&sql).bind(account_id);
+        // Audited: only `?` placeholders are spliced in; every message id is bound.
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(account_id);
         // Bind thread_ids twice (once for message_id IN, once for in_reply_to IN)
         for id in &thread_ids {
             query = query.bind(id);
@@ -1674,7 +1676,8 @@ impl CacheService {
             where_clause
         );
 
-        let mut query = sqlx::query(&sql).bind(account_id);
+        // Audited: only conditions from the fixed from/to/cc set are spliced in; the domain is bound.
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(account_id);
         for _ in &conditions {
             query = query.bind(&domain_pattern);
         }

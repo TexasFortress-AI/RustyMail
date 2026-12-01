@@ -53,7 +53,7 @@ locally: your email is never sent to an AI company.
 
 ### Prerequisites
 
-- **Rust 1.89+** ([rustup](https://rustup.rs))
+- **Rust 1.94+** ([rustup](https://rustup.rs))
 - **Node.js 18+** for the dashboard
 - **PM2** (optional) for process management: `npm install -g pm2`
 - A local model server for the AI features: [Ollama](https://ollama.com), optionally behind

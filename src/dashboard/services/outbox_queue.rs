@@ -156,7 +156,7 @@ impl OutboxQueueService {
         .await?;
 
         Ok(record.map(|r| OutboxQueueItem {
-            id: r.id,
+            id: Some(r.id),
             account_email: r.account_email,
             message_id: r.message_id,
             to_addresses: serde_json::from_str(&r.to_addresses).unwrap_or_default(),
@@ -315,7 +315,7 @@ impl OutboxQueueService {
         Ok(records
             .into_iter()
             .map(|r| OutboxQueueItem {
-                id: r.id,
+                id: Some(r.id),
                 account_email: r.account_email,
                 message_id: r.message_id,
                 to_addresses: serde_json::from_str(&r.to_addresses).unwrap_or_default(),

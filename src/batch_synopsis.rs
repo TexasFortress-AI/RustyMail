@@ -188,7 +188,9 @@ impl BatchSynopsisProcessor {
             placeholders
         );
 
-        let mut query = sqlx::query_as::<_, RawEmailRow>(&sql).bind(folder_id);
+        // Audited: only `?` placeholders are spliced in; every UID is bound.
+        let mut query =
+            sqlx::query_as::<_, RawEmailRow>(sqlx::AssertSqlSafe(sql.as_str())).bind(folder_id);
 
         for &uid in uids {
             query = query.bind(uid);

@@ -189,7 +189,9 @@ impl SubjectFilter {
         sql.push_str(&format!(" LIMIT {}", limit));
 
         // Bind parameters in order
-        let mut query = sqlx::query_as::<_, RawFilterRow>(&sql).bind(folder_id);
+        // Audited: only fixed conditions, `?` placeholders and the numeric limit are spliced in.
+        let mut query =
+            sqlx::query_as::<_, RawFilterRow>(sqlx::AssertSqlSafe(sql.as_str())).bind(folder_id);
 
         for pattern in patterns {
             query = query.bind(format!("%{}%", pattern));

@@ -6,114 +6,240 @@
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Int64"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "id"
+          }
+        }
       },
       {
         "name": "account_email",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "account_email"
+          }
+        }
       },
       {
         "name": "message_id",
         "ordinal": 2,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "message_id"
+          }
+        }
       },
       {
         "name": "to_addresses",
         "ordinal": 3,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "to_addresses"
+          }
+        }
       },
       {
         "name": "cc_addresses",
         "ordinal": 4,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "cc_addresses"
+          }
+        }
       },
       {
         "name": "bcc_addresses",
         "ordinal": 5,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "bcc_addresses"
+          }
+        }
       },
       {
         "name": "subject",
         "ordinal": 6,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "subject"
+          }
+        }
       },
       {
         "name": "body_text",
         "ordinal": 7,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "body_text"
+          }
+        }
       },
       {
         "name": "body_html",
         "ordinal": 8,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "body_html"
+          }
+        }
       },
       {
         "name": "raw_email_bytes",
         "ordinal": 9,
-        "type_info": "Blob"
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "raw_email_bytes"
+          }
+        }
       },
       {
         "name": "status",
         "ordinal": 10,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "status"
+          }
+        }
       },
       {
         "name": "smtp_sent",
         "ordinal": 11,
-        "type_info": "Bool"
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "smtp_sent"
+          }
+        }
       },
       {
         "name": "outbox_saved",
         "ordinal": 12,
-        "type_info": "Bool"
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "outbox_saved"
+          }
+        }
       },
       {
         "name": "sent_folder_saved",
         "ordinal": 13,
-        "type_info": "Bool"
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "sent_folder_saved"
+          }
+        }
       },
       {
         "name": "retry_count",
         "ordinal": 14,
-        "type_info": "Int64"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "retry_count"
+          }
+        }
       },
       {
         "name": "max_retries",
         "ordinal": 15,
-        "type_info": "Int64"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "max_retries"
+          }
+        }
       },
       {
         "name": "last_error",
         "ordinal": 16,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "last_error"
+          }
+        }
       },
       {
         "name": "created_at",
         "ordinal": 17,
-        "type_info": "Datetime"
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "created_at"
+          }
+        }
       },
       {
         "name": "smtp_sent_at",
         "ordinal": 18,
-        "type_info": "Datetime"
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "smtp_sent_at"
+          }
+        }
       },
       {
         "name": "last_retry_at",
         "ordinal": 19,
-        "type_info": "Datetime"
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "last_retry_at"
+          }
+        }
       },
       {
         "name": "completed_at",
         "ordinal": 20,
-        "type_info": "Datetime"
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "completed_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Right": 0
     },
     "nullable": [
-      true,
+      false,
       false,
       true,
       false,
