@@ -117,7 +117,7 @@ zip = { version = "9", features = ["deflate"], default-features = false }
 dirs = "5.0"
 
 # Dashboard dependencies
-sysinfo = "0.30" # For system metrics
+sysinfo = "0.40" # For system metrics
 
 # Email autodiscovery
 hickory-resolver = "0.26.1" # DNS SRV record lookups
