@@ -5,7 +5,7 @@
 
 use crate::dashboard::api::models::{DashboardStats, SystemHealth, SystemStatus};
 use chrono::Utc;
-use log::{debug, info};
+use log::{debug, info, warn};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -65,21 +65,23 @@ impl MetricsService {
     }
 
     async fn collect_metrics(
-        sys: &mut System,
+        sys: Option<&mut System>,
         store: Arc<RwLock<MetricsStore>>,
         connection_pool: Arc<crate::connection_pool::ConnectionPool>,
     ) {
-        sys.refresh_specifics(
-            RefreshKind::new()
-                .with_cpu(CpuRefreshKind::everything())
-                .with_memory(MemoryRefreshKind::everything()),
-        );
-
         let mut store_guard = store.write().await;
 
-        // System metrics
-        store_guard.cpu_usage = sys.global_cpu_info().cpu_usage();
-        store_guard.memory_usage = (sys.used_memory() as f32 / sys.total_memory() as f32) * 100.0;
+        // System metrics, when this platform reports them
+        if let Some(sys) = sys {
+            sys.refresh_specifics(
+                RefreshKind::nothing()
+                    .with_cpu(CpuRefreshKind::everything())
+                    .with_memory(MemoryRefreshKind::everything()),
+            );
+            store_guard.cpu_usage = sys.global_cpu_usage();
+            store_guard.memory_usage =
+                (sys.used_memory() as f32 / sys.total_memory() as f32) * 100.0;
+        }
 
         // --- Get active IMAP connection count from connection pool ---
         let pool_stats = connection_pool.stats().await;
@@ -200,16 +202,18 @@ impl MetricsService {
 
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(collection_interval);
-            let refresh_kind = RefreshKind::new()
+            let refresh_kind = RefreshKind::nothing()
                 .with_cpu(CpuRefreshKind::everything())
                 .with_memory(MemoryRefreshKind::everything());
-            let mut sys = System::new_with_specifics(refresh_kind);
+            let mut sys = System::new_with_specifics(refresh_kind)
+                .map_err(|e| warn!("CPU and memory metrics unavailable: {}", e))
+                .ok();
 
             loop {
                 interval.tick().await;
                 // Only pass the connection pool, not the entire DashboardState
                 MetricsService::collect_metrics(
-                    &mut sys,
+                    sys.as_mut(),
                     metrics_store_clone.clone(),
                     connection_pool.clone(),
                 )
