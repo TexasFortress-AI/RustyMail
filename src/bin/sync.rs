@@ -30,6 +30,8 @@ use rustymail::dashboard::services::cache_prune::{prune_missing_folders, prune_m
 use rustymail::dashboard::services::sync_backoff::SyncBackoffStore;
 use rustymail::imap::account_connect::{load_active_accounts, ImapAccount};
 use rustymail::imap::error::ImapError;
+use rustymail::imap::folder_paths::{listed_paths, selectable_paths};
+use rustymail::imap::session::AsyncImapOps;
 use sqlx::SqlitePool;
 use std::fs::File;
 use std::io::Write as IoWrite;
@@ -281,13 +283,15 @@ async fn sync_account(
         // Single folder mode
         vec![folder.to_string()]
     } else {
-        // All folders mode - list from IMAP
-        let folders = client.list_folders().await?;
+        // All folders mode - list from IMAP, with each folder's attributes
+        let tree = client.session().list_folders_hierarchical().await?;
+        let folders = listed_paths(&tree);
         info!(
             "Found {} folders for {}",
             folders.len(),
             account.email_address
         );
+        // Every listed folder is on the server, so none of them is pruned.
         match prune_missing_folders(pool, &account.email_address, &folders).await {
             Ok(removed) if !removed.is_empty() => info!(
                 "Removed {} folder(s) no longer on the server from the cache for {}: {:?}",
@@ -301,7 +305,8 @@ async fn sync_account(
                 account.email_address, e
             ),
         }
-        folders
+        // A \Noselect folder (Gmail's "[Gmail]") refuses SELECT: skip it.
+        selectable_paths(&tree)
     };
 
     // Sync each folder
