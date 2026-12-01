@@ -124,7 +124,9 @@ file::memory:?cache=shared
 *.old-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]
 # Repowise: the local index, and files it writes for this machine's agents
 # (.claude/CLAUDE.md tells Claude Code to use repowise; it carries a
-# "last indexed" line repowise rewrites, so it is not committed)
-/.repowise/
+# "last indexed" line repowise rewrites, so it is not committed).
+# The decisions manifest is shared: rules every agent editing this code is told.
+/.repowise/*
+!/.repowise/decisions.yaml
 /.claude/CLAUDE.md
 /.github/copilot-instructions.md

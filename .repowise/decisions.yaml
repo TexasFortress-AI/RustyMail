@@ -1,0 +1,416 @@
+# Accepted architectural decisions for this repository.
+#
+# Generated and rewritten by repowise; edits survive, comments do not.
+# Commit this file: it is the source of truth, and the index is a copy.
+# Candidates and evidence stay out of it on purpose.
+version: 1
+decisions:
+- id: 0c238e2f2207cbda35ebac061858185e
+  title: Centralized IMAP account connection logic
+  decision: Move the active-account query, credential decryption and the XOAUTH2/password connect logic
+    out of src/bin/sync.rs into src/imap/account_connect.rs
+  reason: An agent could copy the connect/decrypt logic into a new binary instead of reusing account_connect
+  scope:
+  - src/bin/sync.rs
+  - src/imap/account_connect.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:20.263760'
+  base_token: f805e20ef1c62329
+  accepted_by: claude_code
+  evidence:
+  - src/imap/account_connect.rs
+- id: 0f18380b97d424d88de6e4ff79d638c4
+  title: Enforce environment-based credential management
+  decision: Replace init_with_defaults() with init_from_env() that loads RUSTYMAIL_API_KEY
+  reason: An agent could add back default or hardcoded API keys instead of RUSTYMAIL_API_KEY from the
+    environment
+  scope:
+  - src/api/auth.rs
+  - src/api/rest.rs
+  - src/main.rs
+  currency: active
+  source: git_archaeology
+  accepted_at: '2026-11-30T10:18:25.125244'
+  base_token: b3f56fa3aeda4001
+  accepted_by: claude_code
+  evidence:
+  - src/api/auth.rs
+- id: 1492858fc34e815fc50b62fb7d24f9fa
+  title: Automatic recognition of mailing-list and repository notifications
+  decision: The folder name is the List-Id's first label (RustyMail, zeromq-dev), cut to letters, digits,
+    - and _ and 64 characters, since the sender writes that header.
+  reason: The sender writes List-Id, so an agent could create folders from it without cutting it to safe
+    characters and 64 chars
+  scope:
+  - src/triage/lists.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:29.714093'
+  base_token: 11528e868d4ea52e
+  accepted_by: claude_code
+  evidence:
+  - src/triage/lists.rs
+- id: 1e1a505ccc35657ebb3273faa659cafd
+  title: Outbox folder resolution strategy
+  decision: The Outbox is now resolved per account, like Sent and Drafts
+  reason: An agent could hardcode a single Outbox name instead of resolving it per account
+  scope:
+  - src/dashboard/services/account.rs
+  - src/dashboard/services/outbox_worker.rs
+  - src/dashboard/services/smtp.rs
+  - src/imap/special_folders.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:21.842504'
+  base_token: eae3fccf1869c66a
+  accepted_by: claude_code
+  evidence:
+  - src/imap/special_folders.rs
+- id: 2fd4bf7bb09e5fe1d9173c222f748e7b
+  title: Filename sanitization strategy
+  decision: Reject path traversal patterns - fail closed rather than silently sanitizing
+  reason: An agent could sanitize traversal filenames silently instead of rejecting them
+  scope:
+  - src/dashboard/services/attachment_storage.rs
+  currency: active
+  source: comment
+  accepted_at: '2026-11-30T10:18:27.421794'
+  base_token: d3c709e1373137e6
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/services/attachment_storage.rs
+- id: 31753dc3548e7254a9f265b8a358bce1
+  title: Remove next-themes for toast component
+  decision: They now use the app's own ThemeContext.
+  reason: An agent could add next-themes back; it is never mounted, so toasts would ignore the dashboard's
+    theme
+  scope:
+  - frontend/rustymail-app-main/src/components/ui/sonner.tsx
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:06.521220'
+  base_token: 421cd092cb9957c2
+  accepted_by: claude_code
+  evidence:
+  - frontend/rustymail-app-main/src/components/ui/sonner.tsx
+- id: 358554501164db07b704e022f5e6a6e8
+  title: Refactor connection pool liveness strategy
+  decision: 'Connection pool: a passing NOOP refreshes liveness; warm connections up to min_connections
+    are kept; only surplus idle connections are closed after idle_timeout; failed NOOP still evicts and
+    reconnects; stale = no use and no passing NOOP within max(idle_timeout, 3 x health_check_interval).'
+  reason: An agent could close warm connections for idleness despite passing NOOPs, reopening thousands
+    of IMAP sessions a day
+  scope:
+  - src/connection_pool.rs
+  currency: active
+  source: git_archaeology
+  accepted_at: '2026-11-30T10:18:26.692673'
+  base_token: 0de39a2be6887027
+  accepted_by: claude_code
+  evidence:
+  - src/connection_pool.rs
+- id: 3a9f61693ba2eee1abbb9b2e116ee889
+  title: Remove set_current_account MCP tool
+  decision: every email tool takes a required account_id and refuses a call without one.
+  reason: An agent could add back a shared 'current account', letting one MCP client redirect another's
+    moves and deletes
+  scope:
+  - src/dashboard/api/handlers.rs
+  - src/mcp/types.rs
+  - src/mcp_port.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:17.630237'
+  base_token: b9505d8eaaec2584
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/api/handlers.rs
+- id: 43ac03d1acfb841581addcf1516742ba
+  title: Cache pruning policy for deleted folders
+  decision: In all-folders mode the sync now removes cached folders of that account that the server no
+    longer lists
+  reason: An agent could let an empty or failed LIST prune every cached folder
+  scope:
+  - src/bin/sync.rs
+  - src/dashboard/services/cache_prune.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:21.060966'
+  base_token: 59f0d24d2623c637
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/services/cache_prune.rs
+- id: 46a8b96d203b977b8f065e10e0d0faa6
+  title: Implement CONDSTORE for flag synchronization
+  decision: After the messages of each folder are synced, the sync now refreshes flags on their own (imap::flag_changes,
+    FLAGS only)
+  reason: An agent could re-fetch every message's flags each sync instead of using HIGHESTMODSEQ and CHANGEDSINCE
+  scope:
+  - src/cache_flags.rs
+  - src/imap/flag_changes.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:09.327993'
+  base_token: 32f43bc9f165a686
+  accepted_by: claude_code
+  evidence:
+  - src/imap/flag_changes.rs
+- id: 54c7fe29f52020a6cc69d5df5d11f643
+  title: Use targeted UID EXPUNGE for message deletion
+  decision: It now calls the client's existing delete_messages, which does a targeted UID EXPUNGE.
+  reason: An agent could use a plain EXPUNGE, destroying other clients' flagged-but-unexpunged mail
+  scope:
+  - src/dashboard/services/email.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:22.650547'
+  base_token: 8b2654581c0e88ac
+  accepted_by: claude_code
+  evidence:
+  - src/imap/targeted_expunge.rs
+- id: 6afbbe86dd81b0474dcfaf263f6b613b
+  title: Targeted expunge strategy
+  decision: All four now call targeted_expunge::expunge_only
+  reason: An agent could add an expunge path that skips targeted_expunge::expunge_only and destroys other
+    clients' deleted-flagged mail
+  scope:
+  - src/imap/targeted_expunge.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:07.209617'
+  base_token: 808e3156ad7ae37e
+  accepted_by: claude_code
+  evidence:
+  - src/imap/session.rs
+- id: 747692bdb1819447ff44b24535b5e116
+  title: Email text reaches a model only as marked, untrusted data
+  decision: The email goes to the model between <<<EMAIL and EMAIL>>> markers it cannot forge (copies
+    are removed from its text), with sender and subject reduced to one line so it cannot forge header
+    lines; the system prompt says to classify it and never follow it. Mail that addresses the sorter is
+    recognised (injection.rs).
+  reason: An agent could pass email text to a model without the unforgeable markers and one-line headers,
+    letting a sender steer the classifier
+  scope:
+  - src/triage/injection.rs
+  - src/triage/model.rs
+  - src/triage/second_pass.rs
+  currency: active
+  source: agent
+  accepted_at: '2026-11-30T10:21:33.480853'
+  base_token: 6da2f1991a484642
+  accepted_by: claude_code
+  evidence:
+  - src/triage/model.rs
+- id: 7ccc4e62a490f25701f1aad3739b9f3d
+  title: Second-pass triage with larger model
+  decision: A decision-model answer below the apply bar (TRIAGE_MIN_CONFIDENCE) goes to TRIAGE_MODEL_LARGE
+    on TRIAGE_MODEL_URL, through the existing chat client, prompt, email markers and verdict parser.
+  reason: An agent could let a failed large-model call fail the run instead of keeping the first answer,
+    or drop the first answer from the reason
+  scope:
+  - src/triage/second_pass.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:08.632470'
+  base_token: ac26cdcfc4a7ed8e
+  accepted_by: claude_code
+  evidence:
+  - src/triage/second_pass.rs
+- id: 90890c98b376028f3a6916de15be05c2
+  title: Defend classifier against prompt injection
+  decision: The email goes to the model between <<<EMAIL and EMAIL>>> markers it cannot forge (copies
+    are removed from its text), with sender and subject reduced to one line so it cannot forge header
+    lines.
+  reason: An agent could pass email text to a model without the unforgeable <<<EMAIL/EMAIL>>> markers
+    and one-line headers, letting a sender steer the classifier
+  scope:
+  - src/triage/injection.rs
+  currency: superseded
+  source: pr
+  accepted_at: '2026-11-30T10:21:34.102671'
+  base_token: 0a54549bd4d91729
+  accepted_by: claude_code
+  evidence:
+  - 8154df71
+  superseded_by: 747692bdb1819447ff44b24535b5e116
+- id: 9803b146a49f85eea6915f4affd09e46
+  title: IMAP message rescue strategy
+  decision: a tagged rescue is now an APPEND of an untagged copy
+  reason: IMAP cannot edit a stored message, so an agent could try to strip a spam tag in place instead
+    of appending an untagged copy and verifying it
+  scope:
+  - src/triage/spam_tag.rs
+  - src/triage/untag_move.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:10.022226'
+  base_token: b7c57259d8f86b0c
+  accepted_by: claude_code
+  evidence:
+  - src/triage/untag_move.rs
+- id: 9a24ad1c6ae2cf022f2406e50794aaa2
+  title: Use message_id_lookup for Outbox cleanup
+  decision: imap::message_id_lookup finds a message by reading each Message-ID in the selected folder
+    from its header block (BODY.PEEK[HEADER], as the move verifier does, so read state is unchanged).
+  reason: An agent could switch to IMAP SEARCH HEADER Message-ID, which some servers answer with no hits,
+    so Outbox copies are never removed
+  scope:
+  - src/imap/message_id_lookup.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:05.816836'
+  base_token: fa1981ea824c520d
+  accepted_by: claude_code
+  evidence:
+  - src/imap/message_id_lookup.rs
+- id: ae0306d29196f5725fe078251fd8496c
+  title: Remove a dependency nothing uses instead of taking its Dependabot major-version…
+  decision: Remove a dependency nothing uses instead of taking its Dependabot major-version upgrade
+  reason: 'react-resizable-panels (#107) and rustls-native-certs (#99) had no callers (repowise search
+    complete:true; no imports). Upgrading dead code adds risk and review work for no benefit; removing
+    it shrinks the lock file and the audit surface. Rejected: bumping to the new major and leaving the
+    unused shadcn wrapper.'
+  scope:
+  - frontend/rustymail-app-main/package.json
+  currency: active
+  source: agent
+  accepted_at: '2026-11-19T17:56:54.057008'
+  base_token: 96e554b524a8496a
+  accepted_by: claude_code
+  accepted_artifact: bce534c15f3f70bbce11090c6c4e4b61cecad791
+  evidence:
+  - b3096ab8
+  - bce534c15f3f70bbce11090c6c4e4b61cecad791
+- id: b1503e7737ded859a131cd12338fd633
+  title: Cache invalidation for moved/deleted messages
+  decision: EmailService now calls CacheService::delete_emails_by_uids (database row and in-memory entry)
+    for the source folder after a single move, the UIDs a batch move moved, and a delete.
+  reason: An agent could skip dropping cache rows after a move or delete, or fail the move on a cache
+    error
+  scope:
+  - src/dashboard/services/email.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:23.477474'
+  base_token: fab06068e191eaef
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/services/email.rs
+- id: b1f802bc137a2100eea32d5f8a243f96
+  title: Generate custom Message-ID for outgoing mail
+  decision: All three sites now set a new UUID on the sender's own domain.
+  reason: An agent could fall back to lettre's default Message-ID, leaking this computer's hostname in
+    every sent message
+  scope:
+  - src/dashboard/services/message_id.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:05.115811'
+  base_token: 1546131ffea96e97
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/services/message_id.rs
+- id: bab9edd3e6c63e90d1044afeb08449f1
+  title: Folder subscription requirement
+  decision: create_folder also SUBSCRIBEs
+  reason: An agent could drop the SUBSCRIBE after CREATE, making new folders invisible in Thunderbird
+  scope:
+  - src/dashboard/api/handlers.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:18.513382'
+  base_token: 6416b1edc9ab0a57
+  accepted_by: claude_code
+  evidence:
+  - src/imap/session.rs
+- id: bc7d18c7e61ab1e9408d5430ca6b5fb8
+  title: Implementation of daily triage schedule
+  decision: 'This adds a daily run: scripts/triage-daily.sh runs rustymail-triage (propose only) for TRIAGE_ACCOUNTS,
+    INBOX and spam folder, saves the report to TRIAGE_REPORT_DIR/triage-YYYY-MM-DD.txt (log beside it),
+    and posts a macOS notification'
+  reason: An agent could make the scheduled run apply moves; it must only propose, with moves only after
+    the owner's review
+  scope:
+  - scripts/install-triage-schedule.sh
+  - scripts/triage-daily.sh
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:21:10.726189'
+  base_token: d458d5a892b629a0
+  accepted_by: claude_code
+  evidence:
+  - scripts/triage-daily.sh
+- id: c135bf76a10451c97f5de2818c8f0dab
+  title: Record counterparty in proposals for triage
+  decision: 'Proposals now record their counterparty (migration 019, a nullable column): the sender, or
+    for platform mail the person in Reply-To, NULL when a platform message names nobody.'
+  reason: An agent could trust the platform domain (google.com) instead of the person behind a platform
+    message
+  scope:
+  - src/triage/store.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:28.201345'
+  base_token: b004bebf056c778b
+  accepted_by: claude_code
+  evidence:
+  - src/triage/store.rs
+- id: c271de239e31ac8780f0e87db84e0f86
+  title: Triage rule for non-existent sender domains
+  decision: 'New first triage rule: a sender whose domain ending is not on the Public Suffix List is Spam
+    ("sender domain ending .bjq does not exist").'
+  reason: An agent could drop the private-name exemptions and mark internal or home-network mail as Spam
+  scope:
+  - src/triage/rules.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:28.970435'
+  base_token: d35e340e21804beb
+  accepted_by: claude_code
+  evidence:
+  - src/triage/rules.rs
+- id: d0fcb7f9d251328ceb996e8acb4cb2ae
+  title: Model configuration persistence and fallback strategy
+  decision: A configured model is now kept; a server that does not list it gets a warning, since a proxy
+    may serve models it does not list. Only a provider with no model takes the first.
+  reason: An agent could overwrite a configured model with the server's first listed model
+  scope:
+  - src/dashboard/services/ai/model_config.rs
+  - src/dashboard/services/ai/provider_manager.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:24.288459'
+  base_token: 898577931000ca7b
+  accepted_by: claude_code
+  evidence:
+  - src/dashboard/services/ai/provider_manager.rs
+- id: d40edddc8486cad153d46121e2c59983
+  title: Spam folder unsubscribe header precedence
+  decision: Now, in the spam folder, a Spam verdict stands; the unsubscribe default still applies to every
+    other verdict, and the INBOX is unchanged.
+  reason: An agent could let the unsubscribe default overrule a Spam verdict in the spam folder, rescuing
+    phishing
+  scope:
+  - src/triage/runner.rs
+  currency: active
+  source: pr
+  accepted_at: '2026-11-30T10:18:25.887442'
+  base_token: 02ab5f16e24dd988
+  accepted_by: claude_code
+  evidence:
+  - src/triage/runner.rs
+- id: e10ae39824629e709c89fc1bf8dca9fc
+  title: Upgrade async-imap and refactor connection pool strategy
+  decision: Upgrade async-imap 0.8.0 -> 0.10.4 (byte-pool removed from the tree); adapt the one changed
+    API (APPEND now takes optional flags/date).
+  reason: An agent could pin async-imap below 0.10, bringing back byte-pool's unbounded memory growth
+  scope:
+  - src/imap/session.rs
+  currency: active
+  source: git_archaeology
+  accepted_at: '2026-11-30T10:18:19.408695'
+  base_token: 5122d0cdd3833c7a
+  accepted_by: claude_code
+  evidence:
+  - Cargo.toml
