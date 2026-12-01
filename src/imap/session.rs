@@ -260,14 +260,14 @@ impl AsyncImapSessionWrapper {
             info!("Starting IMAP STARTTLS upgrade for {}:{}", server, port);
             let mut client = async_imap::Client::new(tcp_stream.compat());
             match client.read_response().await {
-                Some(Ok(_)) => {}
-                Some(Err(e)) => {
+                Ok(Some(_)) => {}
+                Err(e) => {
                     return Err(ImapError::Connection(format!(
                         "Failed to read IMAP greeting: {}",
                         e
                     )))
                 }
-                None => {
+                Ok(None) => {
                     return Err(ImapError::Connection(
                         "IMAP server closed connection before greeting".to_string(),
                     ))
