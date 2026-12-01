@@ -12,7 +12,7 @@ use rustymail::imap::types::{Email, Envelope};
 use serial_test::serial;
 use std::sync::Arc;
 
-fn cached(uid: u32) -> Email {
+pub(crate) fn cached(uid: u32) -> Email {
     Email {
         uid,
         flags: vec![],

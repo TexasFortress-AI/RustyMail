@@ -877,14 +877,11 @@ impl CacheService {
 
         // Build dynamic query with flag filters
         // Flags are stored as JSON arrays like: ["Seen","Flagged"]
-        // SQL: flags LIKE '%"Seen"%' matches the quoted flag within the JSON
+        // SQL: flags LIKE '%"Seen"%' matches the quoted flag within the JSON.
+        // Flag names come from tool calls, so they are bound, never spliced in.
         let mut conditions = vec!["folder_id = ?".to_string()];
-        for flag in flags_include {
-            conditions.push(format!("flags LIKE '%\"{}\"%'", flag));
-        }
-        for flag in flags_exclude {
-            conditions.push(format!("flags NOT LIKE '%\"{}\"%'", flag));
-        }
+        conditions.extend(flags_include.iter().map(|_| "flags LIKE ?".to_string()));
+        conditions.extend(flags_exclude.iter().map(|_| "flags NOT LIKE ?".to_string()));
 
         let where_clause = conditions.join(" AND ");
         let query_str = format!(
@@ -899,7 +896,10 @@ impl CacheService {
             where_clause
         );
 
-        let query = sqlx::query(&query_str).bind(folder.id);
+        let mut query = sqlx::query(&query_str).bind(folder.id);
+        for flag in flags_include.iter().chain(flags_exclude) {
+            query = query.bind(format!("%\"{}\"%", flag));
+        }
         // Bind limit and offset
         let rows = query
             .bind(limit as i64)

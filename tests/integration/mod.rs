@@ -13,6 +13,7 @@ pub mod api_rest;
 pub mod api_validation;
 pub mod append_flags; // APPEND sends the flags it is given
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
+pub mod cache_flag_filter; // Flag names from a tool call are bound, never spliced into SQL
 pub mod chatbot_integration; // Email Assistant chatbot MCP client integration tests
 pub mod connection_pool; // Connection pool integration tests
 pub mod dashboard; // Dashboard API endpoints integration tests
