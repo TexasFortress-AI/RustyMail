@@ -1,12 +1,55 @@
-# Dependabot version updates are DISABLED.
-# Dependency upgrades are managed manually via:
-#   cargo update && cargo audit    (Rust)
-#   npm update && npm audit        (frontend)
-#
-# Security alerts (CVE notifications) are still active via GitHub repo settings
-# under Settings > Security > Dependabot alerts. Those do NOT require this file.
-#
-# To re-enable version update PRs, uncomment the config below.
+# Dependabot version updates: one run a month per ecosystem.
+# Patch and minor updates arrive grouped (one PR each); every major
+# version gets its own PR, to be read and tested on its own.
+# Security alerts are separate (Settings > Code security) and need no config.
 
 version: 2
-updates: []
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "rust"
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+      minor-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend/rustymail-app-main"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "frontend"
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+      minor-updates:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "github-actions"
