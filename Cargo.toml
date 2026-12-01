@@ -106,7 +106,7 @@ lettre = { version = "0.11.22", default-features = false, features = ["tokio1", 
 
 # Database and caching dependencies
 # The Public Suffix List: whether a sender's domain ending exists (triage rules).
-psl = "=2.1.255"
+psl = "=2.1.265"
 sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate"] }
 lru = "0.12" # For in-memory LRU cache
 
