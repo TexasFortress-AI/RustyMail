@@ -576,7 +576,11 @@ pub async fn search_by_attachment_type(
         .map(|p| format!("%{}%", p.replace('*', "")))
         .collect();
 
-    let mut query = sqlx::query_as::<_, (i64, String, Option<String>, String)>(&sql).bind(account);
+    // Audited: only fixed `LIKE ?` conditions are spliced in; MIME patterns are bound.
+    let mut query = sqlx::query_as::<_, (i64, String, Option<String>, String)>(
+        sqlx::AssertSqlSafe(sql.as_str()),
+    )
+    .bind(account);
     for val in &like_values {
         query = query.bind(val);
     }
@@ -638,10 +642,11 @@ pub async fn search_by_attachment_type(
         );
         let am_like_values: Vec<String> =
             mime_patterns.iter().map(|p| p.replace('*', "%")).collect();
+        // Audited: only fixed `LIKE ?` conditions are spliced in; MIME patterns are bound.
         let mut am_query = sqlx::query_as::<
             _,
             (i64, String, Option<String>, String, Option<String>, i64),
-        >(&am_sql)
+        >(sqlx::AssertSqlSafe(am_sql.as_str()))
         .bind(account);
         for val in &am_like_values {
             am_query = am_query.bind(val);

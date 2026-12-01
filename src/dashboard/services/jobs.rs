@@ -574,6 +574,7 @@ impl JobPersistenceService {
             where_clause
         );
 
+        // Audited: only fixed `status = ?` / `account_id = ?` conditions are spliced in.
         let mut query = sqlx::query_as::<
             _,
             (
@@ -591,7 +592,7 @@ impl JobPersistenceService {
                 i32,
                 Option<String>,
             ),
-        >(&sql);
+        >(sqlx::AssertSqlSafe(sql.as_str()));
 
         if let Some(status) = status_filter {
             query = query.bind(status.to_string());

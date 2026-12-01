@@ -6,12 +6,24 @@
       {
         "name": "retry_count",
         "ordinal": 0,
-        "type_info": "Int64"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "retry_count"
+          }
+        }
       },
       {
         "name": "max_retries",
         "ordinal": 1,
-        "type_info": "Int64"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox_queue",
+            "name": "max_retries"
+          }
+        }
       }
     ],
     "parameters": {

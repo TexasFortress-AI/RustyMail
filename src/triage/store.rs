@@ -226,7 +226,8 @@ impl TriageStore {
              LIMIT ?2",
             PROPOSAL_COLUMNS
         );
-        let rows = sqlx::query(&sql)
+        // Audited: only the PROPOSAL_COLUMNS constant is spliced in.
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(account_id)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -246,7 +247,8 @@ impl TriageStore {
              ORDER BY uid",
             PROPOSAL_COLUMNS
         );
-        let rows = sqlx::query(&sql)
+        // Audited: only the PROPOSAL_COLUMNS constant is spliced in.
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(account_id)
             .bind(folder)
             .fetch_all(&self.pool)
