@@ -13,7 +13,12 @@ default-run = "rustymail-server"
 # Remove imap-next
 # imap-next = { git = "https://github.com/duesee/imap-next.git", branch = "main", package = "imap-next", features = ["runtime-tokio", "tls-rustls"] }
 # Use async-imap
-async-imap = "0.10.4"
+# 0.12 brings imap-proto 0.17, which parses a FETCH item it cannot read as
+# Unknown instead of failing: a garbled FLAGS reply would then read as "no
+# flags" and the flag refresh would store that (tests/integration/flag_changes.rs,
+# flags_that_do_not_parse_are_an_error_not_a_panic). Stay on 0.11 until a FETCH
+# can be told apart from one with no FLAGS.
+async-imap = "0.11.3"
 # imap-types removed - using only async-imap now
 
 rustls = "0.23.45"
@@ -57,7 +62,7 @@ clap = { version = "4", features = ["derive", "env"] }
 futures-util = { version = "0.3", features = ["compat", "sink", "io"] } 
 
 # Error Handling
-thiserror = "1.0"
+thiserror = "2"
 
 # Chrono for date/time
 chrono = { version = "0.4", features = ["serde"] }
@@ -106,7 +111,7 @@ lettre = { version = "0.11.22", default-features = false, features = ["tokio1", 
 
 # Database and caching dependencies
 # The Public Suffix List: whether a sender's domain ending exists (triage rules).
-psl = "=2.1.265"
+psl = "=2.1.266"
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate"] }
 lru = "0.12" # For in-memory LRU cache
 
