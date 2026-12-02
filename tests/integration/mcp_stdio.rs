@@ -34,12 +34,10 @@ fn setup_test_env() {
 }
 
 /// Get the path to the built binary
+/// The proxy binary Cargo built for this test run, wherever the target
+/// directory is (CARGO_TARGET_DIR, release or debug).
 fn get_binary_path() -> std::path::PathBuf {
-    let mut path = std::env::current_dir().expect("Failed to get current dir");
-    path.push("target");
-    path.push("debug");
-    path.push("rustymail-mcp-stdio");
-    path
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_rustymail-mcp-stdio"))
 }
 
 #[test]
