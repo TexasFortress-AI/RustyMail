@@ -5,7 +5,7 @@
 
 
 import React, { useState, useRef, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { useSSEEvents } from '@/dashboard/hooks/useSSEEvents';
 import { useToast } from '@/components/ui/use-toast';
 import { GripHorizontal, GripVertical } from 'lucide-react';
