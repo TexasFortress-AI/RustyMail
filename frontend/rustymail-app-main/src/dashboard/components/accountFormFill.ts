@@ -8,6 +8,8 @@
 // fills only a server you left blank, and the SMTP server is suggested from the
 // IMAP server. Pure functions, so they are tested on their own.
 
+import type { Account, AccountFormData } from '../../types';
+
 export interface ServerFields {
   email_address: string;
   imap_host: string;
@@ -74,4 +76,49 @@ export function withDiscovered<T extends ServerFields>(prev: T, found: Discovere
 export function suggestedSmtpHost(imapHost: string | undefined): string | null {
   const host = (imapHost || '').trim().toLowerCase();
   return host.startsWith('imap.') && host.length > 'imap.'.length ? `smtp.${host.slice(5)}` : null;
+}
+
+/** The form for editing `account`, or a blank Add Account form. Passwords
+ * always start empty: a stored password is never put back in the form. */
+export function formFor(account: Account | null | undefined): AccountFormData {
+  if (!account) {
+    return {
+      account_name: '',
+      email_address: '',
+      provider_type: undefined,
+      imap_host: '',
+      imap_port: 993,
+      imap_user: '',
+      imap_pass: '',
+      imap_use_tls: true,
+      imap_use_starttls: false,
+      smtp_host: '',
+      smtp_port: 465,
+      smtp_user: '',
+      smtp_pass: '',
+      smtp_use_tls: true,
+      smtp_use_starttls: false,
+      is_default: false,
+      validate_connection: true,
+    };
+  }
+  return {
+    account_name: account.account_name,
+    email_address: account.email_address,
+    provider_type: account.provider_type,
+    imap_host: account.imap_host,
+    imap_port: account.imap_port,
+    imap_user: account.imap_user,
+    imap_pass: '',
+    imap_use_tls: account.imap_use_tls,
+    imap_use_starttls: account.imap_use_starttls,
+    smtp_host: account.smtp_host,
+    smtp_port: account.smtp_port,
+    smtp_user: account.smtp_user,
+    smtp_pass: '',
+    smtp_use_tls: account.smtp_use_tls,
+    smtp_use_starttls: account.smtp_use_starttls,
+    is_default: account.is_default,
+    validate_connection: false,
+  };
 }

@@ -15,50 +15,35 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<Theme>(() => {
     const stored = localStorage.getItem('theme') as Theme;
     return stored || 'system';
   });
 
-  const [actualTheme, setActualTheme] = useState<'light' | 'dark'>('light');
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia(DARK_SCHEME_QUERY).matches
+  );
+  const actualTheme: 'light' | 'dark' =
+    theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 
+  // Follow the system setting as it changes.
   useEffect(() => {
-    const root = window.document.documentElement;
-
-    const getEffectiveTheme = (currentTheme: Theme): 'light' | 'dark' => {
-      if (currentTheme === 'system') {
-        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      }
-      return currentTheme;
-    };
-
-    const effective = getEffectiveTheme(theme);
-    setActualTheme(effective);
-
-    root.classList.remove('light', 'dark');
-    root.classList.add(effective);
-
-    localStorage.setItem('theme', theme);
-  }, [theme]);
-
-  // Listen for system theme changes
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-    const handleChange = () => {
-      if (theme === 'system') {
-        const newActual = mediaQuery.matches ? 'dark' : 'light';
-        setActualTheme(newActual);
-        const root = window.document.documentElement;
-        root.classList.remove('light', 'dark');
-        root.classList.add(newActual);
-      }
-    };
-
+    const mediaQuery = window.matchMedia(DARK_SCHEME_QUERY);
+    const handleChange = () => setSystemDark(mediaQuery.matches);
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
+  }, []);
+
+  // Apply the theme to the page and remember the choice.
+  useEffect(() => {
+    const root = window.document.documentElement;
+    root.classList.remove('light', 'dark');
+    root.classList.add(actualTheme);
+    localStorage.setItem('theme', theme);
+  }, [theme, actualTheme]);
 
   return (
     <ThemeContext.Provider value={{ theme, setTheme, actualTheme }}>

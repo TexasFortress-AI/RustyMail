@@ -29,6 +29,7 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog';
 import { authFetch } from '../api/authFetch';
+import { useNow } from '@/hooks/useNow';
 
 interface SyncStatusPanelProps {
   accountId: string | undefined;
@@ -39,6 +40,7 @@ interface SyncStatusPanelProps {
 
 export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncComplete }: SyncStatusPanelProps) {
   const { toast } = useToast();
+  const now = useNow();
   const { isSyncing, emailsSynced, emailsTotal, lastSync, error, startPolling } =
     useSyncStatus(accountId, folder);
   const [triggering, setTriggering] = useState(false);
@@ -97,7 +99,7 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
     if (!dateStr) return 'Never';
     try {
       const date = new Date(dateStr);
-      const diffMs = Date.now() - date.getTime();
+      const diffMs = now - date.getTime();
       const diffMins = Math.floor(diffMs / 60000);
       if (diffMins < 1) return 'Just now';
       if (diffMins < 60) return `${diffMins}m ago`;

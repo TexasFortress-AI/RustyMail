@@ -49,7 +49,11 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
   const [currentMessageId, setCurrentMessageId] = useState<string>('');
   const [loadingAttachments, setLoadingAttachments] = useState(false);
   const [viewMode, setViewMode] = useState<'html' | 'text'>('html');
-  const [showImages, setShowImages] = useState(false);
+  // Remote images stay off until shown, per email: the key names the email
+  // they were shown for, so selecting another email hides them again.
+  const imagesKey = `${currentAccount?.id}|${currentFolder}|${selectedEmailContext?.uid}`;
+  const [imagesShownFor, setImagesShownFor] = useState<string | null>(null);
+  const showImages = imagesShownFor === imagesKey;
 
   // Compose dialog state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -68,7 +72,6 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
   };
 
   useEffect(() => {
-    setShowImages(false);
     const fetchEmail = async () => {
       if (!currentAccount || !selectedEmailContext) {
         setEmail(null);
@@ -372,7 +375,7 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setShowImages(true)}
+                onClick={() => setImagesShownFor(imagesKey)}
               >
                 <Image className="h-4 w-4 mr-1" />
                 Show Images

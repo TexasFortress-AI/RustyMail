@@ -3,7 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -28,6 +28,7 @@ import { SyncStatusPanel } from './SyncStatusPanel';
 import { accountsApi } from '../api/accounts';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
+import { useNow } from '@/hooks/useNow';
 import './EmailBody.css';
 
 interface Email {
@@ -94,6 +95,7 @@ const EmailList: React.FC<EmailListProps> = ({
   pendingSelectAccountId,
   onPendingSelectConsumed,
 }) => {
+  const now = useNow();
   const { currentAccount } = useAccount();
   const { toast } = useToast();
 
@@ -112,59 +114,20 @@ const EmailList: React.FC<EmailListProps> = ({
 
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
-  const [hasAutoSynced, setHasAutoSynced] = useState<Set<string>>(new Set());
-  const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
-  const [currentMessageId, setCurrentMessageId] = useState<string>('');
-  const [loadingAttachments, setLoadingAttachments] = useState(false);
+  // Account+folder combinations already auto-synced (bookkeeping, not display).
+  const autoSynced = useRef<Set<string>>(new Set());
+  // The selected email's attachments, tagged with the email they belong to:
+  // a reply for an email no longer selected is never shown.
+  const [attachmentResult, setAttachmentResult] = useState<{
+    key: string;
+    attachments: AttachmentInfo[];
+    messageId: string;
+  } | null>(null);
   const [composeDialogOpen, setComposeDialogOpen] = useState(false);
-  const [hasUserInteracted, setHasUserInteracted] = useState(false);
-  const [composeRequested, setComposeRequested] = useState(false);
-
-  // Add a mounted flag to prevent any dialog operations until fully mounted
-  const [isMounted, setIsMounted] = useState(false);
-
-  // Add an additional safety flag that absolutely prevents dialog rendering
+  // The compose dialog is mounted only after the Compose button is first
+  // clicked, and only that button opens it (it cannot open itself).
   const [dialogEnabled, setDialogEnabled] = useState(false);
 
-  // Debug: Component mount - delay mounted flag to avoid any initial render issues
-  useEffect(() => {
-    console.log('[EmailList] Component mounted, delaying mounted flag...');
-    const timer = setTimeout(() => {
-      console.log('[EmailList] Setting isMounted to true');
-      setIsMounted(true);
-    }, 500); // Half second delay to ensure everything is settled
-    return () => {
-      console.log('[EmailList] Component unmounting');
-      clearTimeout(timer);
-    };
-  }, []);
-
-  // Enable dialog only after user interaction AND mount
-  useEffect(() => {
-    if (isMounted && hasUserInteracted) {
-      console.log('[EmailList] Enabling dialog - user has interacted and component is mounted');
-      setDialogEnabled(true);
-    }
-  }, [isMounted, hasUserInteracted]);
-
-  // Debug: Log when dialog state changes with stack trace
-  useEffect(() => {
-    console.log('[EmailList] Compose dialog state changed:', composeDialogOpen, 'dialogEnabled:', dialogEnabled);
-    if (composeDialogOpen && !dialogEnabled) {
-      console.error('[EmailList] CRITICAL: Dialog trying to open but not enabled! Forcing closed.');
-      setComposeDialogOpen(false);
-    }
-    if (composeDialogOpen) {
-      console.trace('[EmailList] Dialog opened - stack trace:');
-    }
-  }, [composeDialogOpen, dialogEnabled]);
-
-  useEffect(() => {
-    if (composeRequested && dialogEnabled) {
-      setComposeDialogOpen(true);
-      setComposeRequested(false);
-    }
-  }, [composeRequested, dialogEnabled]);
   const [composeMode, setComposeMode] = useState<'compose' | 'reply' | 'forward'>('compose');
   const [composeOriginalEmail, setComposeOriginalEmail] = useState<Email | null>(null);
   const [folderMovePopup, setFolderMovePopup] = useState<{email: Email, x: number, y: number} | null>(null);
@@ -172,12 +135,20 @@ const EmailList: React.FC<EmailListProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const pageSize = 20;
 
-  // Reset to page 1 and clear search when folder or account changes
-  useEffect(() => {
+  // Reset to page 1 and clear search when folder or account changes. This
+  // adjusts state during render, as React recommends, instead of in an effect.
+  const listKey = `${currentAccount?.id}|${currentFolder}`;
+  const [listShownFor, setListShownFor] = useState(listKey);
+  if (listShownFor !== listKey) {
+    setListShownFor(listKey);
     setCurrentPage(1);
     setSelectedEmail(null);
     setSearchQuery('');
     setSearchVisible(false);
+  }
+
+  // ...and tell the parent nothing is selected any more.
+  useEffect(() => {
     onEmailSelect?.(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFolder, currentAccount?.id]);
@@ -432,32 +403,6 @@ const EmailList: React.FC<EmailListProps> = ({
     }
   };
 
-  const fetchAttachments = async (email: Email) => {
-    if (!currentAccount) return;
-
-    setLoadingAttachments(true);
-    try {
-      const response = await authFetch(
-        `${API_BASE_URL}/dashboard/attachments/list?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&uid=${email.uid}`
-      );
-
-      if (response.ok) {
-        const data: ListAttachmentsResponse = await response.json();
-        setAttachments(data.attachments);
-        setCurrentMessageId(data.message_id);
-      } else {
-        console.error('Failed to fetch attachments');
-        setAttachments([]);
-        setCurrentMessageId('');
-      }
-    } catch (error) {
-      console.error('Error fetching attachments:', error);
-      setAttachments([]);
-    } finally {
-      setLoadingAttachments(false);
-    }
-  };
-
   const downloadAttachment = async (messageId: string, filename: string) => {
     if (!currentAccount) return;
 
@@ -630,16 +575,45 @@ const EmailList: React.FC<EmailListProps> = ({
     return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
   };
 
-  // Fetch attachments when email is selected
+  // Attachments for the selected email. With none selected, none show.
+  const attachmentsKey =
+    selectedEmail && currentAccount
+      ? `${currentAccount.id}|${currentFolder}|${selectedEmail.uid}`
+      : null;
+  const attachmentsLoaded = attachmentResult !== null && attachmentResult.key === attachmentsKey;
+  const attachments = attachmentsLoaded ? attachmentResult.attachments : [];
+  const currentMessageId = attachmentsLoaded ? attachmentResult.messageId : '';
+  const loadingAttachments = attachmentsKey !== null && !attachmentsLoaded;
+
+  // Fetch them when the selection changes; state changes only in the
+  // callbacks, and a reply for an earlier selection is ignored.
   useEffect(() => {
-    if (selectedEmail) {
-      fetchAttachments(selectedEmail);
-    } else {
-      setAttachments([]);
-      setCurrentMessageId('');
-    }
+    if (!attachmentsKey || !currentAccount || !selectedEmail) return;
+    let ignore = false;
+    const show = (found: AttachmentInfo[], messageId: string) => {
+      if (!ignore) setAttachmentResult({ key: attachmentsKey, attachments: found, messageId });
+    };
+    authFetch(
+      `${API_BASE_URL}/dashboard/attachments/list?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&uid=${selectedEmail.uid}`
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          console.error('Failed to fetch attachments');
+          show([], '');
+          return;
+        }
+        const data: ListAttachmentsResponse = await response.json();
+        show(data.attachments, data.message_id);
+      })
+      .catch((error) => {
+        console.error('Error fetching attachments:', error);
+        show([], '');
+      });
+    return () => {
+      ignore = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEmail]);
+  }, [attachmentsKey]);
 
   // Auto-sync when cache is empty for the current account/folder combination
   useEffect(() => {
@@ -654,11 +628,11 @@ const EmailList: React.FC<EmailListProps> = ({
     // 3. Not currently fetching
     // 4. On first page
     // 5. Haven't already auto-synced for this account+folder combination
-    if (data && data.emails.length === 0 && !isFetching && currentPage === 1 && !hasAutoSynced.has(cacheKey)) {
+    if (data && data.emails.length === 0 && !isFetching && currentPage === 1 && !autoSynced.current.has(cacheKey)) {
       console.log(`Cache is empty for account ${currentAccount.email_address} folder ${currentFolder}, triggering automatic sync...`);
 
       // Mark this account+folder as auto-synced
-      setHasAutoSynced(prev => new Set(prev).add(cacheKey));
+      autoSynced.current.add(cacheKey);
 
       // Trigger the sync
       handleSync();
@@ -667,30 +641,24 @@ const EmailList: React.FC<EmailListProps> = ({
   }, [data, isFetching, currentPage, currentAccount?.id, currentFolder]);
 
   // Filter emails based on search query (client-side filtering)
+  const loadedEmails = data?.emails;
   const filteredEmails = React.useMemo(() => {
-    if (!data?.emails || !searchQuery.trim()) {
-      return data?.emails || [];
+    if (!loadedEmails || !searchQuery.trim()) {
+      return loadedEmails || [];
     }
     const query = searchQuery.toLowerCase();
-    return data.emails.filter(email => {
+    return loadedEmails.filter(email => {
       const subject = (email.subject || '').toLowerCase();
       const from = (email.from_name || email.from_address || '').toLowerCase();
       const to = (email.to_addresses || []).join(' ').toLowerCase();
       const body = (email.body_text || '').toLowerCase();
       return subject.includes(query) || from.includes(query) || to.includes(query) || body.includes(query);
     });
-  }, [data?.emails, searchQuery]);
+  }, [loadedEmails, searchQuery]);
 
   // When searching, pagination is based on filtered results
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
   const totalPages = Math.ceil(displayedCount / pageSize);
-
-  // Reset to page 1 when search query changes
-  useEffect(() => {
-    if (searchQuery) {
-      setCurrentPage(1);
-    }
-  }, [searchQuery]);
 
   const formatFolderName = (folder: string): string => {
     // Special case for INBOX
@@ -707,7 +675,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   const formatSyncTime = (timestamp: string | null): string | null => {
     if (!timestamp) return null;
-    const diffMs = Date.now() - new Date(timestamp).getTime();
+    const diffMs = now - new Date(timestamp).getTime();
     const diffMins = Math.floor(diffMs / 60000);
     if (diffMins < 1) return 'just now';
     if (diffMins < 60) return `${diffMins}m ago`;
@@ -846,9 +814,8 @@ const EmailList: React.FC<EmailListProps> = ({
           </Button>
           <Button
             onClick={() => {
-              console.log('[EmailList] Compose button clicked');
-              setHasUserInteracted(true);
-              setComposeRequested(true);
+              setDialogEnabled(true);
+              setComposeDialogOpen(true);
             }}
             size="sm"
             variant="default"
@@ -874,7 +841,11 @@ const EmailList: React.FC<EmailListProps> = ({
               type="text"
               placeholder="Search by subject, sender, recipient, or content..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                // A new search starts on page 1
+                if (e.target.value) setCurrentPage(1);
+              }}
               className="pl-9 pr-9"
               autoFocus
             />

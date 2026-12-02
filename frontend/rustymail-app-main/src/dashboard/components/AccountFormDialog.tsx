@@ -3,7 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Account, AccountFormData, AutoConfigResult } from '../../types';
 import { accountsApi } from '../api/accounts';
@@ -26,7 +26,7 @@ import { Loader2, Wand2, CheckCircle2, XCircle, Shield } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { ConnectionStatusIndicator } from './ConnectionStatusIndicator';
 import { SuggestedInput } from './SuggestedInput';
-import { suggestedSmtpHost, withDiscovered, withEmailAddress } from './accountFormFill';
+import { suggestedSmtpHost, withDiscovered, withEmailAddress, formFor } from './accountFormFill';
 
 interface AccountFormDialogProps {
   open: boolean;
@@ -51,34 +51,29 @@ export function AccountFormDialog({
     success: boolean;
     message?: string;
   } | null>(null);
-  const [autoDiscoveryCompleted, setAutoDiscoveryCompleted] = useState(false);
+  // Set when auto-discovery fills the form; the effect after saveAccount saves.
+  const autoSavePending = useRef(false);
 
   // Usernames follow the email address until the user edits them.
   const applyRecommendedPorts = (emailAddress: string) => {
     setFormData((prev) => withEmailAddress(prev, emailAddress));
   };
 
-  const [formData, setFormData] = useState<AccountFormData>({
-    account_name: '',
-    email_address: '',
-    provider_type: undefined,
-    imap_host: '',
-    imap_port: 993,
-    imap_user: '',
-    imap_pass: '',
-    imap_use_tls: true,
-    imap_use_starttls: false,
-    smtp_host: '',
-    smtp_port: 465,
-    smtp_user: '',
-    smtp_pass: '',
-    smtp_use_tls: true,
-    smtp_use_starttls: false,
-    is_default: false,
-    validate_connection: true,
-  });
+  const [formData, setFormData] = useState<AccountFormData>(() => formFor(account));
 
   const [autoConfigResult, setAutoConfigResult] = useState<AutoConfigResult | null>(null);
+
+  // The form is rebuilt when the dialog opens or switches account. React
+  // recommends adjusting state during render for this rather than an effect.
+  const [formBuiltFor, setFormBuiltFor] = useState({ account, open });
+  if (formBuiltFor.account !== account || formBuiltFor.open !== open) {
+    setFormBuiltFor({ account, open });
+    setFormData(formFor(account));
+    if (!account) {
+      setAutoConfigResult(null);
+      setValidationResult(null);
+    }
+  }
   const [oauthLoading, setOauthLoading] = useState(false);
 
   const handleMicrosoftOAuth = async () => {
@@ -96,60 +91,6 @@ export function AccountFormDialog({
     }
   };
 
-  useEffect(() => {
-    if (account) {
-      setFormData({
-        account_name: account.account_name,
-        email_address: account.email_address,
-        provider_type: account.provider_type,
-        imap_host: account.imap_host,
-        imap_port: account.imap_port,
-        imap_user: account.imap_user,
-        imap_pass: '', // Don't pre-fill password for security
-        imap_use_tls: account.imap_use_tls,
-        imap_use_starttls: account.imap_use_starttls,
-        smtp_host: account.smtp_host,
-        smtp_port: account.smtp_port,
-        smtp_user: account.smtp_user,
-        smtp_pass: '',
-        smtp_use_tls: account.smtp_use_tls,
-        smtp_use_starttls: account.smtp_use_starttls,
-        is_default: account.is_default,
-        validate_connection: false,
-      });
-    } else {
-      // Reset form for new account
-      setFormData({
-        account_name: '',
-        email_address: '',
-        provider_type: undefined,
-        imap_host: '',
-        imap_port: 993,
-        imap_user: '',
-        imap_pass: '',
-        imap_use_tls: true,
-        imap_use_starttls: false,
-        smtp_host: '',
-        smtp_port: 465,
-        smtp_user: '',
-        smtp_pass: '',
-        smtp_use_tls: true,
-        smtp_use_starttls: false,
-        is_default: false,
-        validate_connection: true,
-      });
-      setAutoConfigResult(null);
-      setValidationResult(null);
-    }
-  }, [account, open]);
-
-  // Auto-save after successful autodiscovery
-  useEffect(() => {
-    if (autoDiscoveryCompleted && formData.imap_host) {
-      setAutoDiscoveryCompleted(false); // Reset flag
-      saveAccount(); // Automatically save the account
-    }
-  }, [autoDiscoveryCompleted, formData.imap_host]);
 
   const handleAutoConfig = async () => {
     if (!formData.email_address) {
@@ -177,8 +118,8 @@ export function AccountFormDialog({
           account_name: prev.account_name || result.display_name || prev.email_address,
         }));
 
-        // Set flag to trigger automatic save after autodiscovery
-        setAutoDiscoveryCompleted(true);
+        // Save once the discovered settings are in the form
+        autoSavePending.current = true;
 
         toast({
           title: 'Auto-Configuration Successful',
@@ -294,6 +235,14 @@ export function AccountFormDialog({
     }
   };
 
+  // Auto-save once auto-discovery has filled the form (see handleAutoConfig).
+  useEffect(() => {
+    if (autoSavePending.current && formData.imap_host) {
+      autoSavePending.current = false;
+      saveAccount();
+    }
+  }, [formData]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -322,8 +271,7 @@ export function AccountFormDialog({
 
       try {
         await handleAutoConfig();
-        // After autodiscovery completes, the autoDiscoveryCompleted flag will be set
-        // which triggers a useEffect to continue with saving
+        // Once autodiscovery fills the form, the effect after saveAccount saves it
         return;
       } catch (error) {
         toast({
