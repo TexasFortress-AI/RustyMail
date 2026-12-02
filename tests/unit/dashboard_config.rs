@@ -238,5 +238,11 @@ mod tests {
         assert!(contents.contains("persistent.example.com"));
         assert!(contents.contains("143"));
         assert!(contents.contains("persistent@example.com"));
+
+        // The file written is one the settings can be read back from.
+        let read_back: Settings = toml::from_str(&contents).unwrap();
+        assert_eq!(read_back.imap_host, "persistent.example.com");
+        assert_eq!(read_back.imap_port, 143);
+        assert_eq!(read_back.imap_user, "persistent@example.com");
     }
 }

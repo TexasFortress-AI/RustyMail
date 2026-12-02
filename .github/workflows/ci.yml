@@ -209,8 +209,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          # Align with Cargo.toml rust-version (sqlx 0.9 requires >=1.94).
-          toolchain: 1.94.0
+          # Align with Cargo.toml rust-version (sysinfo 0.40 requires >=1.95, sqlx 0.9 >=1.94).
+          toolchain: 1.95.0
 
       - name: Check MSRV
         run: cargo check --all-features

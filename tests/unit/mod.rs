@@ -41,6 +41,7 @@ pub mod chat_tool_gate_tests;
 pub mod child_reaper_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
+pub mod health_resources_tests;
 pub mod imap_keepalive_tests;
 pub mod mail_provider_tests;
 pub mod mcp_uids_schema_tests;

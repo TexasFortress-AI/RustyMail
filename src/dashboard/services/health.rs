@@ -13,7 +13,7 @@ use crate::dashboard::services::events::AlertLevel;
 use crate::dashboard::services::EventBus;
 use crate::session_manager::SessionManager;
 use chrono::{DateTime, Utc};
-use log::info;
+use log::{info, warn};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -51,8 +51,8 @@ pub struct HealthReport {
     pub alerts: Vec<HealthAlert>,
 }
 
-// Resource health metrics
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// Resource health metrics; all zeros when the platform reports none
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResourceHealth {
     pub cpu_usage_percent: f32,
     pub memory_usage_percent: f32,
@@ -118,7 +118,8 @@ impl Default for HealthThresholds {
 #[allow(dead_code)]
 pub struct HealthService {
     components: Arc<RwLock<HashMap<String, ComponentHealth>>>,
-    system: Arc<RwLock<System>>,
+    /// None when this platform cannot report CPU and memory figures.
+    system: Arc<RwLock<Option<System>>>,
     thresholds: HealthThresholds,
     start_time: Instant,
     event_bus: Option<Arc<EventBus>>,
@@ -139,11 +140,15 @@ impl HealthService {
         // IMPORTANT: Use new_with_specifics instead of new_all() to avoid memory leak
         // System::new_all() collects process info for ALL system processes, which
         // causes the sysinfo crate to leak memory on macOS. We only need CPU and memory.
-        let refresh_kind = RefreshKind::new()
+        let refresh_kind = RefreshKind::nothing()
             .with_cpu(CpuRefreshKind::everything())
             .with_memory(MemoryRefreshKind::everything());
-        let mut system = System::new_with_specifics(refresh_kind);
-        system.refresh_specifics(refresh_kind);
+        let mut system = System::new_with_specifics(refresh_kind)
+            .map_err(|e| warn!("CPU and memory health unavailable: {}", e))
+            .ok();
+        if let Some(system) = system.as_mut() {
+            system.refresh_specifics(refresh_kind);
+        }
 
         Self {
             components: Arc::new(RwLock::new(HashMap::new())),
@@ -333,13 +338,13 @@ impl HealthService {
 
     // Update resource metrics
     async fn update_resource_metrics(&self) {
-        let mut sys = self.system.write().await;
-
-        sys.refresh_specifics(
-            RefreshKind::new()
-                .with_cpu(CpuRefreshKind::everything())
-                .with_memory(MemoryRefreshKind::everything()),
-        );
+        if let Some(sys) = self.system.write().await.as_mut() {
+            sys.refresh_specifics(
+                RefreshKind::nothing()
+                    .with_cpu(CpuRefreshKind::everything())
+                    .with_memory(MemoryRefreshKind::everything()),
+            );
+        }
     }
 
     // Check thresholds and generate alerts
@@ -437,9 +442,12 @@ impl HealthService {
 
     // Get current resource health metrics
     pub async fn get_resource_health(&self) -> ResourceHealth {
-        let sys = self.system.read().await;
+        let guard = self.system.read().await;
+        let Some(sys) = guard.as_ref() else {
+            return ResourceHealth::default();
+        };
 
-        let cpu_usage = sys.global_cpu_info().cpu_usage();
+        let cpu_usage = sys.global_cpu_usage();
         let memory_used = sys.used_memory();
         let memory_total = sys.total_memory();
         let memory_usage = if memory_total > 0 {

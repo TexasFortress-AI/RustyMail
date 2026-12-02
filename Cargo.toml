@@ -3,7 +3,7 @@ name = "rustymail"
 license = "MPL-2.0"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.94"
+rust-version = "1.95"
 description = "A modern IMAP client with multiple interface options"
 authors = ["Your Name <your.email@example.com>"]
 default-run = "rustymail-server"
@@ -51,7 +51,7 @@ regex = "1.10"
 # Configuration
 dotenvy = "0.15"
 config = { version = "0.15", default-features = false, features = ["toml"] }
-toml = "0.8"
+toml = "1"
 log = "0.4"
 env_logger = "0.11"
 
@@ -122,7 +122,7 @@ zip = { version = "9", features = ["deflate"], default-features = false }
 dirs = "5.0"
 
 # Dashboard dependencies
-sysinfo = "0.30" # For system metrics
+sysinfo = "0.40" # For system metrics
 
 # Email autodiscovery
 hickory-resolver = "0.26.1" # DNS SRV record lookups

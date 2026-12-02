@@ -5,7 +5,7 @@
 
 use crate::config::Settings;
 use crate::dashboard::api::models::{ImapAdapter, ServerConfig};
-use log::{error, info};
+use log::{error, info, warn};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -82,7 +82,10 @@ impl ConfigService {
         let settings = self.current_config.read().await;
         let version = env!("CARGO_PKG_VERSION").to_string();
         // Use sysinfo for system uptime
-        let uptime = sysinfo::System::uptime();
+        let uptime = sysinfo::System::uptime().unwrap_or_else(|e| {
+            warn!("System uptime unavailable: {}", e);
+            0
+        });
 
         // Create adapter list based on settings
         let adapters = vec![ImapAdapter {
