@@ -77,7 +77,6 @@ tokio-util = { version = "0.7", features = ["compat"] }
 # Added missing dependencies:
 uuid = { version = "1", features = ["v4", "serde"] }
 futures = "0.3" # Or futures-util? Let's try futures first.
-async-stream = "0.3"
 tokio-stream = "0.1" # Needed for ReceiverStream
 
 # URL Encoding for folder names
@@ -136,7 +135,6 @@ url = "2.5"
 # MCP SDK - official Rust SDK from modelcontextprotocol org (Anthropic/AAIF)
 rmcp = { version = "0.15", features = ["server"] }
 rmcp-macros = "0.15"
-async-native-tls = "0.5.0"
 tracing = "0.1.41"
 
 tokio-native-tls = "0.3.0"
