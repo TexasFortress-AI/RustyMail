@@ -77,14 +77,14 @@ export function SendMailDialog({
     }
   }, [open]);
 
-  // Track if we've already prefilled the form for this dialog session
-  const hasPrefilled = useRef(false);
-
-  // Prefill form based on mode and originalEmail (only once per dialog open)
-  useEffect(() => {
-    if (open && !hasPrefilled.current) {
-      hasPrefilled.current = true;
-
+  // Prefill the form each time the dialog opens, from the mode and the
+  // original email. React recommends adjusting state during render for this
+  // instead of in an effect.
+  const fetchesReplyInstructions = mode === 'reply' && !!originalEmail && !!emailContext;
+  const [openSeen, setOpenSeen] = useState(false);
+  if (openSeen !== open) {
+    setOpenSeen(open);
+    if (open) {
       if (originalEmail) {
         if (mode === 'reply') {
           // Reply: Set TO to original sender
@@ -125,47 +125,43 @@ export function SendMailDialog({
           body_html: undefined,
         });
       }
-    } else if (!open) {
-      // Reset the prefill flag when dialog closes
-      hasPrefilled.current = false;
+      if (fetchesReplyInstructions) {
+        setLoadingInstructions(true);
+        setAiInstructions('');
+      }
+    } else {
+      setAiInstructions('');
     }
-  }, [open, mode]);
+  }
 
   // Track if we've already fetched instructions for this dialog session
   const hasFetchedInstructions = useRef(false);
 
-  // Fetch AI-generated instructions when dialog opens in reply mode (only once per open)
+  // Fetch AI-generated instructions when the dialog opens in reply mode (once
+  // per open). State changes only in the promise callbacks.
   useEffect(() => {
-    if (open && mode === 'reply' && originalEmail && emailContext && !hasFetchedInstructions.current) {
+    if (open && fetchesReplyInstructions && originalEmail && !hasFetchedInstructions.current) {
       hasFetchedInstructions.current = true;
-      const fetchInstructions = async () => {
-        setLoadingInstructions(true);
-        setAiInstructions('');
-        try {
-          const result = await emailsApi.suggestReplyInstructions({
-            subject: originalEmail.subject || '',
-            from: originalEmail.from_name || originalEmail.from_address || 'Unknown',
-            body_preview: originalEmail.body_text || '',
-          });
+      emailsApi
+        .suggestReplyInstructions({
+          subject: originalEmail.subject || '',
+          from: originalEmail.from_name || originalEmail.from_address || 'Unknown',
+          body_preview: originalEmail.body_text || '',
+        })
+        .then((result) => {
           if (result.success && result.instruction) {
             // Strip any provider/model prefix like "[Provider: xxx, Model: xxx]"
-            let instruction = result.instruction;
-            instruction = instruction.replace(/^\[Provider:.*?\]\s*/i, '');
-            setAiInstructions(instruction);
+            setAiInstructions(result.instruction.replace(/^\[Provider:.*?\]\s*/i, ''));
           } else {
             setAiInstructions('Write a professional reply');
           }
-        } catch {
-          setAiInstructions('Write a professional reply');
-        } finally {
-          setLoadingInstructions(false);
-        }
-      };
-      fetchInstructions();
+        })
+        .catch(() => setAiInstructions('Write a professional reply'))
+        .finally(() => setLoadingInstructions(false));
     } else if (!open) {
-      setAiInstructions('');
       hasFetchedInstructions.current = false; // Reset for next open
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode]);
 
   // Handle AI draft for reply

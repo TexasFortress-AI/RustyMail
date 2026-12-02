@@ -143,8 +143,13 @@ const SamplerConfigPanel: React.FC = () => {
   // Get visible fields for current provider
   const visibleFields = PROVIDER_FIELDS[selectedProvider] || PROVIDER_FIELDS.default;
 
-  // Load config when provider/model changes
-  useEffect(() => {
+  // Load config when provider/model changes: the form is reloaded whenever
+  // one of the values it was loaded from changes (adjusted during render, as
+  // React recommends, instead of in an effect).
+  const formSources = [samplerConfig, defaultsData, selectedProvider, selectedModel] as const;
+  const [formLoadedFrom, setFormLoadedFrom] = useState<readonly unknown[] | null>(null);
+  if (formLoadedFrom === null || formSources.some((value, i) => value !== formLoadedFrom[i])) {
+    setFormLoadedFrom(formSources);
     if (samplerConfig) {
       setFormState({
         temperature: samplerConfig.temperature ?? DEFAULT_FORM_STATE.temperature,
@@ -179,7 +184,7 @@ const SamplerConfigPanel: React.FC = () => {
       });
       setHasChanges(false);
     }
-  }, [samplerConfig, defaultsData, selectedProvider, selectedModel]);
+  }
 
   const updateFormField = useCallback(<K extends keyof FormState>(field: K, value: FormState[K]) => {
     setFormState(prev => ({ ...prev, [field]: value }));

@@ -154,7 +154,7 @@ Body preview: ${request.body_preview.substring(0, 500)}`;
     } catch (error) {
       clearTimeout(timeoutId);
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('Email send operation timed out after 60 seconds. The server may be experiencing delays with IMAP operations.');
+        throw new Error('Email send operation timed out after 60 seconds. The server may be experiencing delays with IMAP operations.', { cause: error });
       }
       throw error;
     }

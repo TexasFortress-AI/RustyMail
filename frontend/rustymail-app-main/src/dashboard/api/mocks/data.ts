@@ -194,9 +194,9 @@ const emailFolders: EmailFolder[] = [
 export function handleChatbotQuery(query: string, conversationId?: string): ChatbotResponse {
   // Simple NLP patterns for demo purposes
   const lowerQuery = query.toLowerCase();
-  let response = '';
+  let response: string;
   let emailData: any = undefined;
-  let followupSuggestions: string[] = [];
+  let followupSuggestions: string[];
 
   // Detect email count queries
   if (lowerQuery.includes('how many') && 

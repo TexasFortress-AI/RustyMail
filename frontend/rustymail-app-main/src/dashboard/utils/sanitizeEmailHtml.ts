@@ -25,9 +25,9 @@ function colorLuminance(raw: string): number | null {
   if (namedLight.has(s)) return 0.95;
   if (s === 'transparent' || s === 'inherit' || s === 'currentcolor') return null;
 
-  let r = 0;
-  let g = 0;
-  let b = 0;
+  let r: number;
+  let g: number;
+  let b: number;
 
   const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex) {

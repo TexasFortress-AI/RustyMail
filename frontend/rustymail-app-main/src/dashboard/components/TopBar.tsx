@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { AccountSelector } from './AccountSelector';
+import { modelsMatching } from '../utils/modelsMatching';
 
 const TopBar: React.FC = () => {
   const { theme, setTheme } = useTheme();
@@ -55,24 +56,11 @@ const TopBar: React.FC = () => {
   }, [isModelSelectOpen]);
 
   // Filter models based on search query
-  const filteredModels = useMemo(() => {
-    if (!aiModels?.availableModels) return [];
-    if (!modelSearchQuery.trim()) return aiModels.availableModels;
-
-    return aiModels.availableModels.filter(model =>
-      model.toLowerCase().includes(modelSearchQuery.toLowerCase())
-    );
-  }, [aiModels?.availableModels, modelSearchQuery]);
-
-  // Auto-select best match when there's exactly one result
-  useEffect(() => {
-    if (filteredModels.length === 1 && modelSearchQuery.trim()) {
-      // Don't auto-select if it's already the current model
-      if (filteredModels[0] !== aiModels?.currentModel) {
-        handleAiModelChange(filteredModels[0]);
-      }
-    }
-  }, [filteredModels, modelSearchQuery]);
+  const availableModels = aiModels?.availableModels;
+  const filteredModels = useMemo(
+    () => modelsMatching(availableModels, modelSearchQuery),
+    [availableModels, modelSearchQuery]
+  );
 
   // Restore saved model when provider changes
   useEffect(() => {
@@ -119,6 +107,15 @@ const TopBar: React.FC = () => {
     // Store the model selection for this provider
     if (aiProviders?.currentProvider) {
       localStorage.setItem(`selectedModel_${aiProviders.currentProvider}`, value);
+    }
+  };
+
+  // Typing a search that leaves exactly one model selects it at once.
+  const handleModelSearchChange = (query: string) => {
+    setModelSearchQuery(query);
+    const matches = modelsMatching(availableModels, query);
+    if (query.trim() && matches.length === 1 && matches[0] !== aiModels?.currentModel) {
+      handleAiModelChange(matches[0]);
     }
   };
 
@@ -241,9 +238,7 @@ const TopBar: React.FC = () => {
                           ref={searchInputRef}
                           placeholder="Search models..."
                           value={modelSearchQuery}
-                          onChange={(e) => {
-                            setModelSearchQuery(e.target.value);
-                          }}
+                          onChange={(e) => handleModelSearchChange(e.target.value)}
                           onKeyDown={(e) => {
                             // Prevent Select from closing when typing
                             e.stopPropagation();

@@ -37,7 +37,10 @@ const Dashboard: React.FC = () => {
   const { refreshAccounts, currentAccount, loading: accountsLoading, accounts, switchAccount } = useAccount();
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState('email');
+  // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab.
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get('oauth') ? 'accounts' : 'email'
+  );
 
   // Deep-link: select a specific email by UID after account/folder are applied
   const [pendingDeepLink, setPendingDeepLink] = useState<{
@@ -61,7 +64,6 @@ const Dashboard: React.FC = () => {
         description: `Account ${email} linked successfully.`,
       });
       refreshAccounts();
-      setActiveTab('accounts');
     } else if (oauthStatus === 'error') {
       const message = searchParams.get('message') || 'Unknown error';
       toast({
@@ -69,7 +71,6 @@ const Dashboard: React.FC = () => {
         description: message,
         variant: 'destructive',
       });
-      setActiveTab('accounts');
     }
 
     const next = new URLSearchParams(searchParams);

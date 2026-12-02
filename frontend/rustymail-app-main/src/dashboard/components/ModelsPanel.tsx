@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useModelConfigs, useSetModelConfig, useAiProviders, useModelsForProvider } from '../api/hooks';
+import { modelsMatching } from '../utils/modelsMatching';
 
 interface ModelConfig {
   role: string;
@@ -57,15 +58,18 @@ const ModelConfigEditor: React.FC<ModelConfigEditorProps> = ({
   // Fetch models for the selected provider
   const { data: modelsData, isLoading: isLoadingModels } = useModelsForProvider(selectedProvider);
 
-  // Update local state when config changes
-  useEffect(() => {
+  // Update local state when config changes (adjusted during render, as
+  // React recommends, instead of in an effect)
+  const [configShown, setConfigShown] = useState(config);
+  if (configShown !== config) {
+    setConfigShown(config);
     if (config) {
       setSelectedProvider(config.provider);
       setSelectedModel(config.model_name);
       setBaseUrl(config.base_url || '');
       setApiKey(config.api_key || '');
     }
-  }, [config]);
+  }
 
   // Focus search input when dropdown opens
   useEffect(() => {
@@ -77,14 +81,11 @@ const ModelConfigEditor: React.FC<ModelConfigEditorProps> = ({
   }, [isModelSelectOpen]);
 
   // Filter models based on search query
-  const filteredModels = useMemo(() => {
-    if (!modelsData?.available_models) return [];
-    if (!modelSearchQuery.trim()) return modelsData.available_models;
-
-    return modelsData.available_models.filter(model =>
-      model.toLowerCase().includes(modelSearchQuery.toLowerCase())
-    );
-  }, [modelsData?.available_models, modelSearchQuery]);
+  const availableModels = modelsData?.available_models;
+  const filteredModels = useMemo(
+    () => modelsMatching(availableModels, modelSearchQuery),
+    [availableModels, modelSearchQuery]
+  );
 
   const handleProviderChange = (value: string) => {
     setSelectedProvider(value);

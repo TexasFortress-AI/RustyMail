@@ -6,7 +6,8 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, formFor, type ServerFields } from './accountFormFill.ts';
+import type { Account } from '../../types';
 
 const empty: ServerFields = {
   email_address: '', imap_host: '', imap_port: 993, imap_user: '', imap_use_tls: true, imap_use_starttls: false,
@@ -49,4 +50,30 @@ test('the SMTP server is suggested from the IMAP server', () => {
   assert.equal(suggestedSmtpHost('mail.example.org'), null);
   assert.equal(suggestedSmtpHost(''), null);
   assert.equal(suggestedSmtpHost('imap.'), null);
+});
+
+test('a new account starts from a blank form with secure defaults', () => {
+  const form = formFor(null);
+  assert.equal(form.email_address, '');
+  assert.equal(form.imap_port, 993);
+  assert.equal(form.smtp_port, 465);
+  assert.equal(form.imap_use_tls, true);
+  assert.equal(form.validate_connection, true);
+});
+
+test('editing an account fills its settings but never its passwords', () => {
+  const account = {
+    id: 'a1', account_name: 'Work', email_address: 'me@example.test', provider_type: 'Custom',
+    imap_host: 'imap.example.test', imap_port: 993, imap_user: 'me@example.test',
+    imap_use_tls: true, imap_use_starttls: false, smtp_host: 'smtp.example.test',
+    smtp_port: 465, smtp_user: 'me@example.test', smtp_use_tls: true,
+    smtp_use_starttls: false, is_default: true, is_active: true,
+  } as unknown as Account;
+  const form = formFor(account);
+  assert.equal(form.imap_host, 'imap.example.test');
+  assert.equal(form.smtp_host, 'smtp.example.test');
+  assert.equal(form.is_default, true);
+  assert.equal(form.imap_pass, '');
+  assert.equal(form.smtp_pass, '');
+  assert.equal(form.validate_connection, false);
 });
