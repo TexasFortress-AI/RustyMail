@@ -794,7 +794,7 @@ pub async fn send_email_tool(
         .map(String::from);
 
     // This tool is a placeholder - actual SMTP sending is handled by the dashboard handler
-    // which has access to SmtpService. See execute_mcp_tool_inner in dashboard/api/handlers.rs
+    // which has access to SmtpService. See execute_mcp_tool_inner in dashboard/api/handlers/mod.rs
     Ok(json!({
         "success": false,
         "message": "SMTP sending requires dashboard integration",
