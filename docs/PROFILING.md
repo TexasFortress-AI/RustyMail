@@ -205,7 +205,7 @@ static CACHE: Mutex<LruCache<String, Data>> = ...;
 ```
 
 **Fixed in RustyMail**:
-- src/dashboard/services/cache.rs (LruCache with 100 item limit)
+- src/dashboard/services/cache/mod.rs (LruCache with 100 item limit)
 - src/connection_pool.rs (periodic queue rebuild)
 
 ### 3. Forgotten Background Tasks
@@ -275,7 +275,7 @@ RustyMail has fixed these memory leaks (2025-01-25):
    - Fix: Periodic queue rebuild to remove stale UUIDs
 
 3. **Folder Cache Unbounded Growth**
-   - File: src/dashboard/services/cache.rs
+   - Files: src/dashboard/services/cache/ (CacheService, split by concern)
    - Fix: Replaced HashMap with LruCache (100 item limit)
 
 ## Troubleshooting

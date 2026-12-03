@@ -82,9 +82,20 @@ fn test_no_hardcoded_account_id_string() {
 /// Test that CacheService methods accept account_id parameter
 #[test]
 fn test_cache_service_methods_accept_account_id() {
-    let cache_service_path = "src/dashboard/services/cache.rs";
+    // CacheService is split across the files of the cache module.
+    let cache_service_dir = "src/dashboard/services/cache";
+    let content: String = fs::read_dir(cache_service_dir)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+                .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default();
 
-    if let Ok(content) = fs::read_to_string(cache_service_path) {
+    if !content.is_empty() {
         // Key methods that MUST accept account_id parameter
         let critical_methods = vec![
             "cache_email",
@@ -109,7 +120,10 @@ fn test_cache_service_methods_accept_account_id() {
             );
         }
     } else {
-        panic!("Could not read cache service file: {}", cache_service_path);
+        panic!(
+            "Could not read the cache service files in {}",
+            cache_service_dir
+        );
     }
 }
 
