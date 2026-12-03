@@ -70,18 +70,31 @@ fn test_flag_operations() {
 /// as a side effect of caching/syncing.
 #[test]
 fn test_imap_fetch_uses_peek_to_preserve_unseen_flag() {
-    let source =
-        std::fs::read_to_string("src/imap/session.rs").expect("Failed to read src/imap/session.rs");
+    let session_dir = "src/imap/session";
+    let mut files_checked = 0;
+    for entry in std::fs::read_dir(session_dir).expect("Failed to read src/imap/session") {
+        let path = entry.expect("Failed to read a directory entry").path();
+        if path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).expect("Failed to read a session source file");
+        files_checked += 1;
 
-    // Find all uid_fetch calls and ensure none use bare BODY[] without PEEK
-    for (line_num, line) in source.lines().enumerate() {
-        if line.contains("uid_fetch") && line.contains("BODY[]") && !line.contains("BODY.PEEK[]") {
-            panic!(
-                "src/imap/session.rs line {}: uid_fetch uses BODY[] instead of BODY.PEEK[]. \
-                 This will set the \\Seen flag on the server as a side effect of fetching. \
-                 Use BODY.PEEK[] to preserve the original flag state.",
-                line_num + 1
-            );
+        // Find all uid_fetch calls and ensure none use bare BODY[] without PEEK
+        for (line_num, line) in source.lines().enumerate() {
+            if line.contains("uid_fetch")
+                && line.contains("BODY[]")
+                && !line.contains("BODY.PEEK[]")
+            {
+                panic!(
+                    "{} line {}: uid_fetch uses BODY[] instead of BODY.PEEK[]. \
+                     This will set the \\Seen flag on the server as a side effect of fetching. \
+                     Use BODY.PEEK[] to preserve the original flag state.",
+                    path.display(),
+                    line_num + 1
+                );
+            }
         }
     }
+    assert!(files_checked > 0, "no source files found in {session_dir}");
 }
