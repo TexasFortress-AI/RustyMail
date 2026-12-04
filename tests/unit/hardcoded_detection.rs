@@ -130,9 +130,20 @@ fn test_cache_service_methods_accept_account_id() {
 /// Test that SyncService methods accept account_id parameter
 #[test]
 fn test_sync_service_methods_accept_account_id() {
-    let sync_service_path = "src/dashboard/services/sync.rs";
+    // SyncService is split across the files of the sync module.
+    let sync_service_dir = "src/dashboard/services/sync";
+    let content: String = fs::read_dir(sync_service_dir)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+                .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default();
 
-    if let Ok(content) = fs::read_to_string(sync_service_path) {
+    if !content.is_empty() {
         // Key methods that MUST accept account_id parameter
         let critical_methods = vec![
             "sync_all_folders",
@@ -158,7 +169,10 @@ fn test_sync_service_methods_accept_account_id() {
             );
         }
     } else {
-        panic!("Could not read sync service file: {}", sync_service_path);
+        panic!(
+            "Could not read the sync service files in {}",
+            sync_service_dir
+        );
     }
 }
 
