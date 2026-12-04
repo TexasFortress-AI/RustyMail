@@ -122,7 +122,7 @@ pub async fn send_email(
     let account = account_service
         .get_account(&account_email)
         .await
-        .map_err(|e| ApiError::InternalError(format!("Account not found: {}", e)))?;
+        .map_err(|e| ApiError::NotFound(format!("Account not found: {}", e)))?;
     drop(account_service);
 
     // Build from address with properly quoted display name
@@ -283,7 +283,7 @@ pub async fn delete_email(
     let account = account_service
         .get_account(&request.account_email)
         .await
-        .map_err(|e| ApiError::InternalError(format!("Account not found: {}", e)))?;
+        .map_err(|e| ApiError::NotFound(format!("Account not found: {}", e)))?;
     drop(account_service);
 
     // Create IMAP session for this account
