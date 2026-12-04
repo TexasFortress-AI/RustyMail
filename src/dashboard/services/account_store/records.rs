@@ -1,0 +1,121 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! AccountStore: adding, reading, updating and deleting accounts, and the default account.
+
+use super::*;
+
+impl AccountStore {
+    /// Add a new account
+    pub async fn add_account(&self, account: StoredAccount) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+
+        // Check for duplicate email (primary identifier)
+        if config
+            .accounts
+            .iter()
+            .any(|a| a.email_address == account.email_address)
+        {
+            return Err(AccountStoreError::DuplicateAccount(
+                account.email_address.clone(),
+            ));
+        }
+
+        config.accounts.push(account);
+        self.save_config(&config).await?;
+
+        Ok(())
+    }
+
+    /// Get account by email address
+    pub async fn get_account(
+        &self,
+        email_address: &str,
+    ) -> Result<StoredAccount, AccountStoreError> {
+        let config = self.load_config().await?;
+
+        config
+            .accounts
+            .into_iter()
+            .find(|a| a.email_address == email_address)
+            .ok_or_else(|| AccountStoreError::NotFound(email_address.to_string()))
+    }
+
+    /// List all accounts
+    pub async fn list_accounts(&self) -> Result<Vec<StoredAccount>, AccountStoreError> {
+        let config = self.load_config().await?;
+        Ok(config.accounts)
+    }
+
+    /// Update an existing account (matched by email_address)
+    pub async fn update_account(&self, account: StoredAccount) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+
+        let pos = config
+            .accounts
+            .iter()
+            .position(|a| a.email_address == account.email_address)
+            .ok_or_else(|| AccountStoreError::NotFound(account.email_address.clone()))?;
+
+        config.accounts[pos] = account;
+        self.save_config(&config).await?;
+
+        Ok(())
+    }
+
+    /// Delete an account by email address
+    pub async fn delete_account(&self, email_address: &str) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+
+        let initial_len = config.accounts.len();
+        config.accounts.retain(|a| a.email_address != email_address);
+
+        if config.accounts.len() == initial_len {
+            return Err(AccountStoreError::NotFound(email_address.to_string()));
+        }
+
+        // If we deleted the default account, clear the default
+        if config.default_account_id.as_deref() == Some(email_address) {
+            config.default_account_id = None;
+        }
+
+        self.save_config(&config).await?;
+
+        Ok(())
+    }
+
+    /// Get the default account
+    pub async fn get_default_account(&self) -> Result<Option<StoredAccount>, AccountStoreError> {
+        let config = self.load_config().await?;
+
+        if let Some(default_email) = &config.default_account_id {
+            Ok(config
+                .accounts
+                .into_iter()
+                .find(|a| &a.email_address == default_email))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Set the default account by email address
+    pub async fn set_default_account(&self, email_address: &str) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+
+        // Verify account exists
+        if !config
+            .accounts
+            .iter()
+            .any(|a| a.email_address == email_address)
+        {
+            return Err(AccountStoreError::NotFound(email_address.to_string()));
+        }
+
+        config.default_account_id = Some(email_address.to_string());
+        self.save_config(&config).await?;
+
+        Ok(())
+    }
+}
