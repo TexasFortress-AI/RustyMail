@@ -28,7 +28,6 @@ tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 
 # Web Framework (Actix)
-actix = "0.13"
 actix-web = "4"
 actix-rt = "2"
 # Add actix-web-lab for SSE
@@ -36,7 +35,6 @@ actix-web-lab = "0.20"
 # Add actix-files for serving static files
 actix-files = "0.7"
 # Add actix-web-actors for WebSocket support
-actix-web-actors = "4.3"
 # Add CORS support
 actix-cors = "0.7"
 
@@ -117,9 +115,6 @@ lru = "0.12" # For in-memory LRU cache
 # ZIP archive support for attachments
 zip = { version = "9", features = ["deflate"], default-features = false }
 
-# Directory utilities for attachment downloads
-dirs = "5.0"
-
 # Dashboard dependencies
 sysinfo = "0.40" # For system metrics
 
@@ -133,8 +128,6 @@ rand = "0.8" # For random number generation in example metrics
 reqwest = { version = "0.12", features = ["json"] }
 url = "2.5"
 # MCP SDK - official Rust SDK from modelcontextprotocol org (Anthropic/AAIF)
-rmcp = { version = "0.15", features = ["server"] }
-rmcp-macros = "0.15"
 tracing = "0.1.41"
 
 tokio-native-tls = "0.3.0"

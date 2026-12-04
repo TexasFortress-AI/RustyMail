@@ -11,7 +11,6 @@
 use crate::connection_pool::ConnectionPool;
 use crate::dashboard::services::events::AlertLevel;
 use crate::dashboard::services::EventBus;
-use crate::session_manager::SessionManager;
 use chrono::{DateTime, Utc};
 use log::{info, warn};
 use reqwest::Client;
@@ -124,7 +123,6 @@ pub struct HealthService {
     start_time: Instant,
     event_bus: Option<Arc<EventBus>>,
     connection_pool: Option<Arc<ConnectionPool>>,
-    session_manager: Option<Arc<SessionManager>>,
     http_client: Client,
     last_alerts: Arc<RwLock<Vec<HealthAlert>>>,
 }
@@ -157,7 +155,6 @@ impl HealthService {
             start_time: Instant::now(),
             event_bus: None,
             connection_pool: None,
-            session_manager: None,
             http_client: Client::builder()
                 .timeout(Duration::from_secs(5))
                 .build()
@@ -178,11 +175,6 @@ impl HealthService {
 
     pub fn with_connection_pool(mut self, pool: Arc<ConnectionPool>) -> Self {
         self.connection_pool = Some(pool);
-        self
-    }
-
-    pub fn with_session_manager(mut self, manager: Arc<SessionManager>) -> Self {
-        self.session_manager = Some(manager);
         self
     }
 
@@ -212,11 +204,6 @@ impl HealthService {
         // Check IMAP connection pool
         if let Some(pool) = &self.connection_pool {
             self.check_connection_pool(pool).await;
-        }
-
-        // Check session manager
-        if let Some(manager) = &self.session_manager {
-            self.check_session_manager(manager).await;
         }
 
         // Check REST API endpoint (if configured)
@@ -259,36 +246,6 @@ impl HealthService {
 
         let mut components = self.components.write().await;
         components.insert("connection_pool".to_string(), health);
-    }
-
-    // Check session manager health
-    async fn check_session_manager(&self, _manager: &Arc<SessionManager>) {
-        let start = Instant::now();
-
-        // Try to list sessions as a health check
-        let status = match tokio::time::timeout(Duration::from_secs(2), async {
-            // Session manager doesn't have a public list_sessions method
-            // We'll consider it healthy if we can access it
-            HealthStatus::Healthy
-        })
-        .await
-        {
-            Ok(status) => status,
-            Err(_) => HealthStatus::Unhealthy,
-        };
-
-        let response_time = start.elapsed().as_millis() as u64;
-
-        let health = ComponentHealth {
-            name: "session_manager".to_string(),
-            status,
-            message: Some("Session management service".to_string()),
-            last_check: Utc::now(),
-            response_time_ms: Some(response_time),
-        };
-
-        let mut components = self.components.write().await;
-        components.insert("session_manager".to_string(), health);
     }
 
     // Check REST API health
@@ -514,7 +471,7 @@ impl HealthService {
         let components = self.components.read().await;
 
         // Check critical components
-        let critical = ["connection_pool", "session_manager"];
+        let critical = ["connection_pool"];
 
         for name in &critical {
             if let Some(component) = components.get(*name) {
