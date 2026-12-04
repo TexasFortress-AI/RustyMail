@@ -4,26 +4,19 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { useAccount } from '../../contexts/AccountContext';
 import { Button } from '../../components/ui/button';
 import { RefreshCw, Mail, PenSquare, Search } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
-import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
 import { SendMailDialog } from './SendMailDialog';
 import { ConnectionStatusIndicator } from './ConnectionStatusIndicator';
 import { SyncStatusPanel } from './SyncStatusPanel';
-import { accountsApi } from '../api/accounts';
-import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useNow } from '@/hooks/useNow';
 import './EmailBody.css';
 import type {
   Email,
-  EmailListResponse,
   CachedFolderDetail,
-  CachedFoldersResponse,
   EmailListProps,
 } from './emailList/types';
 import { FolderSelect } from './emailList/FolderSelect';
@@ -32,6 +25,11 @@ import { EmailRows } from './emailList/EmailRows';
 import { EmailPagination } from './emailList/EmailPagination';
 import { EmailPreviewModal } from './emailList/EmailPreviewModal';
 import { FolderMovePopup } from './emailList/FolderMovePopup';
+import { useEmailListQueries } from './emailList/useEmailListQueries';
+import { useDeepLinkSelect } from './emailList/useDeepLinkSelect';
+import { useFolderMovePopup } from './emailList/useFolderMovePopup';
+import { useEmailActions } from './emailList/useEmailActions';
+import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
 
 export type { EmailContext } from './emailList/types';
 
@@ -49,30 +47,10 @@ const EmailList: React.FC<EmailListProps> = ({
   const { currentAccount } = useAccount();
   const { toast } = useToast();
 
-  const handleReauthorize = async () => {
-    try {
-      const { authorization_url } = await accountsApi.getMicrosoftAuthUrl();
-      window.location.href = authorization_url;
-    } catch (error: any) {
-      toast({
-        title: 'OAuth Error',
-        description: error.message || 'Failed to initiate Microsoft sign-in',
-        variant: 'destructive',
-      });
-    }
-  };
-
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
   // Account+folder combinations already auto-synced (bookkeeping, not display).
   const autoSynced = useRef<Set<string>>(new Set());
-  // The selected email's attachments, tagged with the email they belong to:
-  // a reply for an email no longer selected is never shown.
-  const [attachmentResult, setAttachmentResult] = useState<{
-    key: string;
-    attachments: AttachmentInfo[];
-    messageId: string;
-  } | null>(null);
   const [composeDialogOpen, setComposeDialogOpen] = useState(false);
   // The compose dialog is mounted only after the Compose button is first
   // clicked, and only that button opens it (it cannot open itself).
@@ -80,7 +58,6 @@ const EmailList: React.FC<EmailListProps> = ({
 
   const [composeMode, setComposeMode] = useState<'compose' | 'reply' | 'forward'>('compose');
   const [composeOriginalEmail, setComposeOriginalEmail] = useState<Email | null>(null);
-  const [folderMovePopup, setFolderMovePopup] = useState<{email: Email, x: number, y: number} | null>(null);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const pageSize = 20;
@@ -118,48 +95,7 @@ const EmailList: React.FC<EmailListProps> = ({
     setCurrentPage(1);
   };
 
-  const { data, isLoading, error, refetch, isFetching } = useQuery<EmailListResponse>({
-    queryKey: ['emails', currentAccount?.id, currentFolder, currentPage],
-    queryFn: async () => {
-      if (!currentAccount) {
-        throw new Error('No account selected');
-      }
-      const offset = (currentPage - 1) * pageSize;
-      const response = await authFetch(
-        `${API_BASE_URL}/dashboard/emails?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&limit=${pageSize}&offset=${offset}`
-      );
-      if (!response.ok) {
-        throw new Error('Failed to fetch emails');
-      }
-      return response.json();
-    },
-    enabled: !!currentAccount,
-    // Poll every 5 seconds for Outbox (to catch rapid changes), 30 seconds for other folders
-    refetchInterval: currentFolder === 'INBOX.Outbox' ? 5000 : 30000,
-  });
-
-  // Fetch available folders from local cache (no IMAP connection needed)
-  const { data: foldersData, isLoading: foldersLoading, error: foldersError, refetch: refetchFolders } = useQuery<CachedFoldersResponse>({
-    queryKey: ['cached-folders', currentAccount?.id],
-    queryFn: async () => {
-      if (!currentAccount) {
-        throw new Error('No account selected');
-      }
-
-      const response = await authFetch(
-        `${API_BASE_URL}/dashboard/cached-folders?account_id=${encodeURIComponent(currentAccount.id)}`
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch cached folders');
-      }
-      return response.json();
-    },
-    enabled: !!currentAccount,
-    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
-  });
-
-
+  const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({ currentAccount, currentFolder, currentPage, pageSize });
 
   // Expose refetch function to parent
   useEffect(() => {
@@ -168,131 +104,7 @@ const EmailList: React.FC<EmailListProps> = ({
     }
   }, [refetch, onRefetchReady]);
 
-  // Deep-link: select email by UID once list data is available for this account/folder.
-  // If the UID is not on the current page, fetch it via get_email_by_uid and select it.
-  useEffect(() => {
-    if (pendingSelectUid == null || !currentAccount || !data) return;
-    // Wait until account/folder match the deep-link targets (avoids selecting against stale list)
-    if (pendingSelectAccountId && currentAccount.id !== pendingSelectAccountId) return;
-    if (pendingSelectFolder && currentFolder !== pendingSelectFolder) return;
-
-    let cancelled = false;
-
-    const selectByUid = async () => {
-      const offset = (currentPage - 1) * pageSize;
-      const idx = data.emails.findIndex((e) => e.uid === pendingSelectUid);
-      if (idx >= 0) {
-        if (cancelled) return;
-        const email = data.emails[idx];
-        const emailIndex = offset + idx;
-        setSelectedEmail(email);
-        onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex });
-        onPendingSelectConsumed?.();
-        return;
-      }
-
-      // Not on this page — fetch the specific email, then try to jump to its page.
-      try {
-        const response = await authFetch(`${API_BASE_URL}/dashboard/mcp/execute`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            tool: 'get_email_by_uid',
-            parameters: {
-              uid: pendingSelectUid,
-              folder: currentFolder,
-              account_id: currentAccount.id,
-            },
-          }),
-        });
-        if (!response.ok) {
-          throw new Error(`Failed to fetch email UID ${pendingSelectUid}`);
-        }
-        const result = await response.json();
-        const fetched = (result?.data ?? result) as Email | null;
-        if (cancelled) return;
-        if (!fetched || typeof fetched.uid !== 'number') {
-          toast({
-            title: 'Email not found',
-            description: `No email with UID ${pendingSelectUid} in ${currentFolder}.`,
-            variant: 'destructive',
-          });
-          onPendingSelectConsumed?.();
-          return;
-        }
-
-        setSelectedEmail(fetched);
-        // EmailBody resolves by uid; index is best-effort until we locate the page.
-        onEmailSelect?.({
-          uid: fetched.uid,
-          message_id: fetched.message_id ?? null,
-          index: 0,
-        });
-
-        // Binary-search pages (list is UID descending) so the row is visible.
-        const total = data.count || 0;
-        if (total > 0) {
-          let lo = 1;
-          let hi = Math.max(1, Math.ceil(total / pageSize));
-          let foundPage: number | null = null;
-          while (lo <= hi) {
-            const mid = Math.floor((lo + hi) / 2);
-            const midOffset = (mid - 1) * pageSize;
-            const pageResp = await authFetch(
-              `${API_BASE_URL}/dashboard/emails?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&limit=${pageSize}&offset=${midOffset}`
-            );
-            if (!pageResp.ok) break;
-            const pageData = (await pageResp.json()) as EmailListResponse;
-            if (cancelled) return;
-            const pageIdx = pageData.emails.findIndex((e) => e.uid === pendingSelectUid);
-            if (pageIdx >= 0) {
-              foundPage = mid;
-              const emailIndex = midOffset + pageIdx;
-              onEmailSelect?.({
-                uid: pageData.emails[pageIdx].uid,
-                message_id: pageData.emails[pageIdx].message_id,
-                index: emailIndex,
-              });
-              break;
-            }
-            if (pageData.emails.length === 0) break;
-            const maxUid = Math.max(...pageData.emails.map((e) => e.uid));
-            const minUid = Math.min(...pageData.emails.map((e) => e.uid));
-            if (pendingSelectUid > maxUid) {
-              hi = mid - 1; // higher UIDs are on earlier pages
-            } else if (pendingSelectUid < minUid) {
-              lo = mid + 1;
-            } else {
-              // UID gap on this page — stop searching
-              break;
-            }
-          }
-          if (foundPage != null && foundPage !== currentPage) {
-            setCurrentPage(foundPage);
-          }
-        }
-
-        onPendingSelectConsumed?.();
-      } catch (err) {
-        if (cancelled) return;
-        console.error('Deep-link email select failed:', err);
-        toast({
-          title: 'Failed to open email',
-          description: err instanceof Error ? err.message : 'Unknown error',
-          variant: 'destructive',
-        });
-        onPendingSelectConsumed?.();
-      }
-    };
-
-    void selectByUid();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingSelectUid, pendingSelectFolder, pendingSelectAccountId, data, currentAccount?.id, currentFolder, currentPage]);
+  useDeepLinkSelect({ pendingSelectUid, pendingSelectFolder, pendingSelectAccountId, onPendingSelectConsumed, onEmailSelect, currentAccount, currentFolder, currentPage, pageSize, data, setSelectedEmail, setCurrentPage, toast });
 
   // Validate currentFolder exists when folders data loads or account changes
   useEffect(() => {
@@ -308,254 +120,10 @@ const EmailList: React.FC<EmailListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentAccount?.id, foldersData]);
 
-  const handleSync = async () => {
-    if (!currentAccount) {
-      toast({
-        title: "No Account Selected",
-        description: "Please select an account before syncing.",
-        variant: "destructive",
-      });
-      return;
-    }
+  const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
+  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, handleMoveToFolder } = useEmailActions({ currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, onEmailSelect, setFolderMovePopup });
 
-    try {
-      toast({
-        title: "Syncing...",
-        description: `Starting sync for ${currentAccount.email_address}`,
-      });
-
-      const response = await authFetch(`${API_BASE_URL}/dashboard/sync/trigger?account_id=${encodeURIComponent(currentAccount.id)}`, {
-        method: 'POST',
-      });
-
-      if (response.ok) {
-        toast({
-          title: "Sync Started",
-          description: "Email sync is running in the background. This may take a few moments.",
-        });
-        // Wait a moment then refetch
-        setTimeout(() => refetch(), 2000);
-      } else {
-        const errorText = await response.text();
-        toast({
-          title: "Sync Failed",
-          description: errorText || "Failed to start email sync",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error('Failed to trigger sync:', error);
-      toast({
-        title: "Sync Error",
-        description: error instanceof Error ? error.message : "An unknown error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const downloadAttachment = async (messageId: string, filename: string) => {
-    if (!currentAccount) return;
-
-    try {
-      const url = `${API_BASE_URL}/dashboard/attachments/${encodeURIComponent(messageId)}/${encodeURIComponent(filename)}?account_id=${encodeURIComponent(currentAccount.id)}`;
-      await downloadWithAuth(url, filename);
-    } catch (error) {
-      console.error('Error downloading attachment:', error);
-      toast({
-        title: "Download Failed",
-        description: "Failed to download attachment",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleDeleteEmail = async (email: Email, event: React.MouseEvent) => {
-    // Prevent the click from triggering email selection
-    event.stopPropagation();
-
-    if (!currentAccount) return;
-
-    if (!window.confirm(`Are you sure you want to delete "${email.subject || '(No subject)'}"`)) {
-      return;
-    }
-
-    try {
-      const response = await authFetch(`${API_BASE_URL}/dashboard/emails/delete`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          folder: currentFolder,
-          uids: [email.uid],
-          account_email: currentAccount.email_address
-        })
-      });
-
-      if (response.ok) {
-        toast({
-          title: "Email Deleted",
-          description: "The email has been deleted successfully.",
-        });
-        // Refetch emails to update the list
-        refetch();
-        // Clear selected email if it was deleted
-        if (selectedEmail?.uid === email.uid) {
-          setSelectedEmail(null);
-          onEmailSelect?.(undefined);
-        }
-      } else {
-        const errorData = await response.json();
-        toast({
-          title: "Delete Failed",
-          description: errorData.error || "Failed to delete email",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error('Error deleting email:', error);
-      toast({
-        title: "Delete Error",
-        description: error instanceof Error ? error.message : "An unknown error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleMoveClick = (email: Email, event: React.MouseEvent) => {
-    event.stopPropagation();
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    setFolderMovePopup({
-      email,
-      x: rect.left,
-      y: rect.bottom + 4
-    });
-  };
-
-  const handleMoveToFolder = async (email: Email, targetFolder: string) => {
-    setFolderMovePopup(null); // Close popup immediately
-
-    if (!currentAccount) {
-      toast({
-        title: "Error",
-        description: "No account selected",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (targetFolder === currentFolder) {
-      toast({
-        title: "Notice",
-        description: "Email is already in this folder",
-      });
-      return;
-    }
-
-    try {
-      const response = await authFetch(`${API_BASE_URL}/dashboard/emails/move`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          account_id: currentAccount.id,
-          uid: email.uid,
-          from_folder: currentFolder,
-          to_folder: targetFolder
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        toast({
-          title: "Success",
-          description: `Email moved to ${targetFolder}`,
-        });
-        // Refetch to update the list
-        refetch();
-      } else {
-        const errorData = await response.json().catch(() => ({ error: 'Failed to parse error' }));
-        toast({
-          title: "Error",
-          description: errorData.error || "Failed to move email",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error('Error moving email:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "An unknown error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Close folder popup when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (folderMovePopup) {
-        setFolderMovePopup(null);
-      }
-    };
-
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [folderMovePopup]);
-
-  // Close folder popup on ESC
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && folderMovePopup) {
-        setFolderMovePopup(null);
-      }
-    };
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [folderMovePopup]);
-
-  // Attachments for the selected email. With none selected, none show.
-  const attachmentsKey =
-    selectedEmail && currentAccount
-      ? `${currentAccount.id}|${currentFolder}|${selectedEmail.uid}`
-      : null;
-  const attachmentsLoaded = attachmentResult !== null && attachmentResult.key === attachmentsKey;
-  const attachments = attachmentsLoaded ? attachmentResult.attachments : [];
-  const currentMessageId = attachmentsLoaded ? attachmentResult.messageId : '';
-  const loadingAttachments = attachmentsKey !== null && !attachmentsLoaded;
-
-  // Fetch them when the selection changes; state changes only in the
-  // callbacks, and a reply for an earlier selection is ignored.
-  useEffect(() => {
-    if (!attachmentsKey || !currentAccount || !selectedEmail) return;
-    let ignore = false;
-    const show = (found: AttachmentInfo[], messageId: string) => {
-      if (!ignore) setAttachmentResult({ key: attachmentsKey, attachments: found, messageId });
-    };
-    authFetch(
-      `${API_BASE_URL}/dashboard/attachments/list?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&uid=${selectedEmail.uid}`
-    )
-      .then(async (response) => {
-        if (!response.ok) {
-          console.error('Failed to fetch attachments');
-          show([], '');
-          return;
-        }
-        const data: ListAttachmentsResponse = await response.json();
-        show(data.attachments, data.message_id);
-      })
-      .catch((error) => {
-        console.error('Error fetching attachments:', error);
-        show([], '');
-      });
-    return () => {
-      ignore = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachmentsKey]);
+  const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
 
   // Auto-sync when cache is empty for the current account/folder combination
   useEffect(() => {
