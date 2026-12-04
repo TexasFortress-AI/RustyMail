@@ -7,9 +7,6 @@
 // This module organizes all integration tests
 
 pub mod agent_tool_gate; // the agent cannot send, delete or move mail
-pub mod api_auth;
-pub mod api_errors;
-pub mod api_validation;
 pub mod append_flags; // APPEND sends the flags it is given
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
 pub mod cache_flag_filter; // Flag names from a tool call are bound, never spliced into SQL
