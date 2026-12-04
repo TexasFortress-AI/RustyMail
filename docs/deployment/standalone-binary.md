@@ -326,9 +326,6 @@ curl http://localhost:9437/health
 # Expected response:
 # {"status":"healthy","version":"1.0.0","uptime":12345}
 
-# Check API endpoints
-curl http://localhost:9437/api/v1/status
-
 # Check Dashboard (if enabled)
 curl http://localhost:9439/
 

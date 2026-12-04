@@ -219,7 +219,7 @@ impl ApiError {
             ]),
             ApiError::FolderNotFound { folder } => Some(vec![
                 format!("Check if folder '{}' exists", folder),
-                "List available folders with GET /api/v1/folders".to_string(),
+                "List the account's folders with GET /api/dashboard/folders".to_string(),
             ]),
             ApiError::PayloadTooLarge { max_size } => Some(vec![
                 format!("Reduce payload size to under {} bytes", max_size),

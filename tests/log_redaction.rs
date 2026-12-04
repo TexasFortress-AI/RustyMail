@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! API key values, and the sender, subject and model reasoning of triaged
-//! mail, must never reach the log.
+//! The sender, subject and model reasoning of triaged mail must never reach
+//! the log.
 //!
 //! Its own test binary, because it installs a process-wide logger that
 //! captures every record.
@@ -19,7 +19,6 @@ mod fake_imap_flags;
 mod fake_imap_server;
 
 use log::{LevelFilter, Log, Metadata, Record};
-use rustymail::api::auth::{ApiKeyStore, ApiScope, ImapCredentials};
 use rustymail::imap::client::ImapClient;
 use rustymail::imap::session::AsyncImapSessionWrapper;
 use rustymail::triage::guards::ModelGuards;
@@ -73,35 +72,6 @@ fn assert_not_logged(secret: &str) {
             line
         );
     }
-}
-
-#[tokio::test]
-async fn api_key_store_never_logs_key_values() {
-    capture_logs();
-
-    let store = ApiKeyStore::new();
-    let created = store
-        .create_api_key(
-            "log-test".to_string(),
-            "log-test@example.test".to_string(),
-            ImapCredentials {
-                username: "u".to_string(),
-                password: "p".to_string(),
-                server: "imap.example.test".to_string(),
-                port: 993,
-            },
-            vec![ApiScope::ReadEmail],
-        )
-        .await;
-    store.validate_key(&created).await.unwrap();
-    store.revoke_key(&created).await.unwrap();
-    assert!(store.validate_key(&created).await.is_err()); // inactive
-
-    let unknown = "unknown-key-that-must-not-be-logged-0123456789";
-    assert!(store.validate_key(unknown).await.is_err());
-
-    assert_not_logged(&created);
-    assert_not_logged(unknown);
 }
 
 const TRIAGE_SENDER: &str = "private.sender@example.test";

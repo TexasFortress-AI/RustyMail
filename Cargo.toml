@@ -176,8 +176,6 @@ tempfile = "3.8" # For temporary directories in tests
 default = []
 # Feature flag for enabling mock integration tests (potentially remove if only live tests)
 integration_tests = []
-# Feature flag for enabling live integration tests
-live_tests = []
 # Feature flag for heap profiling with DHAT
 dhat-heap = ["dep:dhat"]
 # Feature flag to use system allocator instead of jemalloc (for testing memory behavior)
@@ -216,7 +214,3 @@ path = "tests/unit/mod.rs"
 [[test]]
 name = "integration"
 path = "tests/integration/mod.rs"
-
-[[test]]
-name = "e2e"
-path = "tests/e2e/mod.rs"
