@@ -203,7 +203,7 @@ path = "src/bin/mcp_stdio_high_level.rs"
 
 [[bin]]
 name = "rustymail-sync"
-path = "src/bin/sync.rs"
+path = "src/bin/sync/main.rs"
 
 [[bin]]
 name = "rustymail-triage"
