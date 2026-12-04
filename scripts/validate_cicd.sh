@@ -143,7 +143,7 @@ echo ""
 # Check test configuration
 echo -e "${YELLOW}Checking test configuration...${NC}"
 
-if [ -f "tests/integration/mcp_http.rs" ]; then
+if [ -f "tests/integration/mcp_http/mod.rs" ]; then
     echo -e "  ${GREEN}✓${NC} MCP HTTP integration tests exist"
 else
     echo -e "  ${YELLOW}⚠${NC}  MCP HTTP integration tests not found"
