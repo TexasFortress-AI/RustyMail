@@ -18,7 +18,6 @@ use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::Mutex as TokioMutex;
 // Import CloneableImapSessionFactory from prelude
-use crate::connection_pool::ConnectionPool;
 use crate::prelude::CloneableImapSessionFactory;
 
 pub mod account;
@@ -142,7 +141,6 @@ pub struct DashboardState {
     pub health_service: Option<Arc<HealthService>>,
     pub config: web::Data<Settings>,
     pub imap_session_factory: CloneableImapSessionFactory,
-    pub connection_pool: Arc<ConnectionPool>,
     pub jobs: Arc<DashMap<String, JobRecord>>,
     pub job_persistence: Option<Arc<jobs::JobPersistenceService>>,
     pub oauth_service: Arc<OAuthService>,
@@ -152,7 +150,6 @@ pub struct DashboardState {
 pub async fn init(
     config: Data<crate::config::Settings>,
     imap_session_factory: CloneableImapSessionFactory,
-    connection_pool: Arc<ConnectionPool>,
 ) -> Data<DashboardState> {
     info!("Initializing dashboard services...");
 
@@ -238,7 +235,7 @@ pub async fn init(
 
     // Initialize Email Service with cache and account service
     let email_service = Arc::new(
-        EmailService::new(imap_session_factory.clone(), connection_pool.clone())
+        EmailService::new(imap_session_factory.clone())
             .with_cache(cache_service.clone())
             .with_account_service(account_service.clone()),
     );
@@ -318,8 +315,7 @@ pub async fn init(
     // Create health service
     let health_service = Arc::new(
         HealthService::new()
-            .with_event_bus(Arc::clone(&event_bus))
-            .with_connection_pool(Arc::clone(&connection_pool)),
+            .with_event_bus(Arc::clone(&event_bus)),
     );
 
     // Initialize job persistence service
@@ -376,7 +372,6 @@ pub async fn init(
         health_service: Some(health_service),
         config, // Pass the web::Data<Settings>
         imap_session_factory,
-        connection_pool,
         jobs: jobs_map,
         job_persistence: Some(job_persistence),
         oauth_service,

@@ -8,7 +8,6 @@
 // This module provides comprehensive health checking for all system components,
 // resource monitoring, and alerting capabilities.
 
-use crate::connection_pool::ConnectionPool;
 use crate::dashboard::services::events::AlertLevel;
 use crate::dashboard::services::EventBus;
 use chrono::{DateTime, Utc};
@@ -88,8 +87,6 @@ pub struct HealthThresholds {
     pub disk_critical: f32,
     pub response_time_warning_ms: u64,
     pub response_time_critical_ms: u64,
-    pub connection_pool_warning: usize,
-    pub connection_pool_critical: usize,
 }
 
 impl Default for HealthThresholds {
@@ -109,8 +106,6 @@ impl Default for HealthThresholds {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(5000),
-            connection_pool_warning: 50,
-            connection_pool_critical: 80,
         }
     }
 }
@@ -124,7 +119,6 @@ pub struct HealthService {
     thresholds: HealthThresholds,
     start_time: Instant,
     event_bus: Option<Arc<EventBus>>,
-    connection_pool: Option<Arc<ConnectionPool>>,
     http_client: Client,
     last_alerts: Arc<RwLock<Vec<HealthAlert>>>,
 }
@@ -156,7 +150,6 @@ impl HealthService {
             thresholds: HealthThresholds::default(),
             start_time: Instant::now(),
             event_bus: None,
-            connection_pool: None,
             http_client: Client::builder()
                 .timeout(Duration::from_secs(5))
                 .build()
@@ -172,11 +165,6 @@ impl HealthService {
 
     pub fn with_event_bus(mut self, event_bus: Arc<EventBus>) -> Self {
         self.event_bus = Some(event_bus);
-        self
-    }
-
-    pub fn with_connection_pool(mut self, pool: Arc<ConnectionPool>) -> Self {
-        self.connection_pool = Some(pool);
         self
     }
 
@@ -275,7 +263,7 @@ impl HealthService {
         let components = self.components.read().await;
 
         // Check critical components
-        let critical = ["connection_pool"];
+        let critical: [&str; 0] = [];
 
         for name in &critical {
             if let Some(component) = components.get(*name) {

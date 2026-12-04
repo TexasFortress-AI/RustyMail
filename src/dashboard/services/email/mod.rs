@@ -3,7 +3,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-use crate::connection_pool::ConnectionPool;
 use crate::dashboard::services::account::{Account, AccountError, AccountService};
 use crate::dashboard::services::attachment_storage::{self, AttachmentError, AttachmentInfo};
 use crate::dashboard::services::cache::{CacheService, CachedEmail};
@@ -48,19 +47,14 @@ type AccountImapClient =
 #[allow(dead_code)]
 pub struct EmailService {
     imap_factory: CloneableImapSessionFactory,
-    connection_pool: Arc<ConnectionPool>,
     cache_service: Option<Arc<CacheService>>,
     account_service: Option<Arc<TokioMutex<AccountService>>>,
 }
 
 impl EmailService {
-    pub fn new(
-        imap_factory: CloneableImapSessionFactory,
-        connection_pool: Arc<ConnectionPool>,
-    ) -> Self {
+    pub fn new(imap_factory: CloneableImapSessionFactory) -> Self {
         Self {
             imap_factory,
-            connection_pool,
             cache_service: None,
             account_service: None,
         }
