@@ -28,6 +28,9 @@ pub struct HealthCheckResponse {
 pub fn configure_health_routes(cfg: &mut web::ServiceConfig) {
     cfg.service(
         web::scope("/health")
+            // Bare /health is the liveness probe the Dockerfile, compose files
+            // and deploy script call.
+            .route("", web::get().to(liveness))
             .route("/live", web::get().to(liveness))
             .route("/ready", web::get().to(readiness))
             // Liveness and readiness stay open for probes; the detailed
