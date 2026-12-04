@@ -10,8 +10,7 @@ pub mod api_key; // Shared RUSTYMAIL_API_KEY check
 pub mod api_key_source; // Environment, else macOS Keychain
 pub mod errors; // New comprehensive error module
 pub mod rate_limit; // Rate limiting middleware
-pub mod validation;
-// pub mod sse;
+                    // pub mod sse;
 pub mod mcp_http;
 
 // pub mod sse; // Will be added later

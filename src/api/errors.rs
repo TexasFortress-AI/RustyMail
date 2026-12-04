@@ -379,62 +379,6 @@ impl From<DashboardApiError> for ApiError {
     }
 }
 
-impl From<validator::ValidationErrors> for ApiError {
-    fn from(errors: validator::ValidationErrors) -> Self {
-        let validation_errors: Vec<ValidationError> = errors
-            .field_errors()
-            .iter()
-            .flat_map(|(field, field_errors)| {
-                field_errors.iter().map(|e| ValidationError {
-                    field: field.to_string(),
-                    message: e
-                        .message
-                        .as_ref()
-                        .map(|m| m.to_string())
-                        .unwrap_or_else(|| e.code.to_string()),
-                    constraint: Some(e.code.to_string()),
-                })
-            })
-            .collect();
-
-        ApiError::ValidationFailed {
-            message: "Request validation failed".to_string(),
-            errors: validation_errors,
-        }
-    }
-}
-
-// === Helper Functions ===
-
-/// Create a standardized success response
-pub fn success_response<T: Serialize>(data: T) -> HttpResponse {
-    HttpResponse::Ok().json(serde_json::json!({
-        "status": "success",
-        "data": data,
-        "timestamp": chrono::Utc::now(),
-    }))
-}
-
-/// Create a standardized paginated response
-pub fn paginated_response<T: Serialize>(
-    data: Vec<T>,
-    total: usize,
-    limit: usize,
-    offset: usize,
-) -> HttpResponse {
-    HttpResponse::Ok().json(serde_json::json!({
-        "status": "success",
-        "data": data,
-        "pagination": {
-            "total": total,
-            "limit": limit,
-            "offset": offset,
-            "has_more": offset + data.len() < total,
-        },
-        "timestamp": chrono::Utc::now(),
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -510,30 +454,5 @@ mod tests {
             message: "test".to_string(),
         };
         assert!(internal_error.suggestions().is_none());
-    }
-
-    #[test]
-    fn test_validation_error_conversion() {
-        use validator::Validate;
-
-        #[derive(Validate)]
-        struct TestStruct {
-            #[validate(length(min = 1))]
-            field: String,
-        }
-
-        let test = TestStruct {
-            field: "".to_string(),
-        };
-        let validation_result = test.validate();
-        assert!(validation_result.is_err());
-
-        let api_error: ApiError = validation_result.unwrap_err().into();
-        if let ApiError::ValidationFailed { errors, .. } = api_error {
-            assert_eq!(errors.len(), 1);
-            assert_eq!(errors[0].field, "field");
-        } else {
-            panic!("Expected ValidationFailed error");
-        }
     }
 }
