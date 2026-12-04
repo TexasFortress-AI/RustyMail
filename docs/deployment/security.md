@@ -695,7 +695,7 @@ docker run -t owasp/zap2docker-stable zap-baseline.py \
 nikto -h https://rustymail.example.com
 
 # SQLMap test
-sqlmap -u "https://rustymail.example.com/api/v1/search?q=test" \
+sqlmap -u "https://rustymail.example.com/api/dashboard/emails?folder=test" \
   --batch --random-agent
 ```
 

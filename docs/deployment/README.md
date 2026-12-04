@@ -116,4 +116,4 @@ See [Monitoring Guide](monitoring.md) for setup instructions.
 2. Review the [configuration guide](configuration.md)
 3. Implement [security best practices](security.md)
 4. Set up [monitoring](monitoring.md)
-5. Test with the [REST API examples](../REST-EXAMPLES.md)
+5. Check the server answers: `curl http://localhost:9437/health`

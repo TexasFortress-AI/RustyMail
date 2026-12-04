@@ -11,18 +11,11 @@ use rustymail::dashboard::services::child_reaper::reap_in_background;
 // use rustymail::imap::ImapClient;
 use dotenvy::dotenv;
 use log::{error, info, warn};
-use rustymail::api::auth::ApiKeyStore;
 use rustymail::api::rate_limit::{RateLimitConfig, RateLimitMiddleware};
-use rustymail::api::rest::{configure_rest_service, rest_api_v1_enabled, AppState};
 use std::sync::Arc;
 use std::time::Duration;
 // Remove tool registry creation
 // use rustymail::mcp_port::create_mcp_tool_registry;
-// --- Add McpHandler and SdkMcpAdapter imports ---
-use rustymail::mcp::adapters::sdk::SdkMcpAdapter;
-use rustymail::mcp::handler::McpHandler;
-// --- End imports ---
-use rustymail::api::openapi_docs;
 use rustymail::dashboard;
 use rustymail::dashboard::api::SseManager;
 use rustymail::dashboard::services::account_store::AccountStore;
@@ -220,39 +213,13 @@ async fn main() -> std::io::Result<()> {
     // let tool_registry_rest = create_mcp_tool_registry(imap_client_rest.clone());
     // info!("MCP Tool Registry created.");
 
-    // --- Create MCP Handler ---
-    // TODO: Implement SdkMcpAdapter::new properly
-    let mcp_handler: Arc<dyn McpHandler> = Arc::new(
-        SdkMcpAdapter::new(imap_session_factory.clone())
-            .expect("SdkMcpAdapter initialization failed"),
-    );
-    info!("MCP Handler (SdkMcpAdapter) created.");
-
     // --- Create Shared State (SSE not implemented yet) ---
     // let sse_state = Arc::new(TokioMutex::new(SseState::new()));
     // info!("SSE shared state initialized.");
 
-    // --- Create AppState manually (no new method) ---
-    let session_manager = Arc::new(SessionManager::new(Arc::new(settings.clone())));
-    let api_key_store = Arc::new(ApiKeyStore::new());
-    api_key_store.init_from_env().await;
-    let app_state = AppState {
-        settings: Arc::new(settings.clone()),
-        mcp_handler: mcp_handler.clone(),
-        session_manager: session_manager.clone(),
-        dashboard_state: None, // Will be set later
-        api_key_store: api_key_store.clone(),
-    };
-    info!("Application state initialized.");
-    let rest_v1_enabled = rest_api_v1_enabled();
     // One session store for the whole server: actix runs the app factory
     // once per worker, so it must be created here and shared.
     let dashboard_sessions = web::Data::new(DashboardSessions::from_env());
-    if rest_v1_enabled {
-        info!("Legacy REST API /api/v1 enabled (REST_API_V1_ENABLED)");
-    } else {
-        info!("Legacy REST API /api/v1 disabled; set REST_API_V1_ENABLED=true to enable");
-    }
 
     // --- Dashboard Setup (remains largely the same, but might need factory later) ---
     let config = web::Data::new(settings.clone());
@@ -402,8 +369,6 @@ async fn main() -> std::io::Result<()> {
 
         App::new()
             // --- Register updated state ---
-            .app_data(web::Data::new(app_state.clone())) // Core AppState (handler, factory)
-            .app_data(web::Data::new(imap_session_factory.clone())) // Pass factory directly for REST handlers
             // .app_data(web::Data::new(sse_state.clone()))     // SSE not implemented yet
             // --- End updated state ---
             .app_data(config.clone()) // Dashboard config
@@ -415,13 +380,6 @@ async fn main() -> std::io::Result<()> {
             .wrap(actix_web::middleware::Logger::default())
             .wrap(dashboard::api::middleware::Metrics)
             // Configure routes
-            .configure(|cfg| {
-                // Legacy RustyMail REST API, off unless REST_API_V1_ENABLED
-                if rest_v1_enabled {
-                    configure_rest_service(cfg);
-                }
-            })
-            .configure(openapi_docs::configure_openapi) // OpenAPI/Swagger documentation
             // .configure(configure_sse_service)              // SSE not implemented yet
             .configure(dashboard::api::init_routes) // Dashboard API routes
             .configure(rustymail::api::mcp_http::configure_mcp_routes) // MCP Streamable HTTP transport

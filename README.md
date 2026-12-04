@@ -342,9 +342,8 @@ The main groups:
 | Sync | `CACHE_SYNC_INTERVAL_SECONDS` |
 | Dashboard | `DASHBOARD_PATH` (the built frontend the backend serves) |
 
-The legacy REST API under `/api/v1` ([reference](docs/REST-API.md)) is off unless
-`REST_API_V1_ENABLED=true`. The dashboard API (`/api/dashboard/...`) and MCP are always on and
-need the API key.
+Programs talk to RustyMail through the dashboard API (`/api/dashboard/...`) or MCP (`/mcp`).
+Both need the API key.
 
 ---
 
@@ -392,7 +391,6 @@ More documentation:
 
 - [Local models](docs/LOCAL_MODELS.md): which model does what, Ollama or model_serve
 - [MCP account tools](docs/ACCOUNT_TOOLS_QUICKSTART.md)
-- [Legacy REST API](docs/REST-API.md) and [examples](docs/REST-EXAMPLES.md)
 - [Profiling](docs/PROFILING.md)
 
 ## License

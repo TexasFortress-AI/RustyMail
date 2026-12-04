@@ -111,7 +111,6 @@ pub use token_refresh_worker::TokenRefreshWorker;
 // Removed unused imports: ClientInfo, PaginatedClients, ChatbotQuery, ChatbotResponse, DashboardStats
 // Removed unused import: ClientQueryParams
 // Removed unused ApiError import
-// use crate::api::rest::ApiError;
 use crate::config::Settings;
 use crate::dashboard::api::sse::SseManager;
 // Removed unused ImapClient import

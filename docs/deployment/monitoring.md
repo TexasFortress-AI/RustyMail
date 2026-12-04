@@ -717,7 +717,7 @@ find "$METRICS_DIR" -name "*.gz" -mtime +30 -delete
 
 # Generate high error rate
 for i in {1..100}; do
-  curl -X POST http://localhost:9437/api/v1/invalid-endpoint
+  curl -X POST http://localhost:9437/api/invalid-endpoint
 done
 
 # Check if alert fired

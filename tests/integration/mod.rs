@@ -9,7 +9,6 @@
 pub mod agent_tool_gate; // the agent cannot send, delete or move mail
 pub mod api_auth;
 pub mod api_errors;
-pub mod api_rest;
 pub mod api_validation;
 pub mod append_flags; // APPEND sends the flags it is given
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
