@@ -9,81 +9,31 @@ import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { useAccount } from '../../contexts/AccountContext';
 import { Button } from '../../components/ui/button';
-import { Badge } from '../../components/ui/badge';
-import { Input } from '../../components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { RefreshCw, Mail, ChevronLeft, ChevronRight, X, ChevronsLeft, ChevronsRight, Paperclip, Download, PenSquare, Trash2, FolderOpen, Search } from 'lucide-react';
-import { format } from 'date-fns';
+import { RefreshCw, Mail, PenSquare, Search } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
 import { SendMailDialog } from './SendMailDialog';
 import { ConnectionStatusIndicator } from './ConnectionStatusIndicator';
 import { SyncStatusPanel } from './SyncStatusPanel';
 import { accountsApi } from '../api/accounts';
-import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useNow } from '@/hooks/useNow';
 import './EmailBody.css';
+import type {
+  Email,
+  EmailListResponse,
+  CachedFolderDetail,
+  CachedFoldersResponse,
+  EmailListProps,
+} from './emailList/types';
+import { FolderSelect } from './emailList/FolderSelect';
+import { EmailSearchBar } from './emailList/EmailSearchBar';
+import { EmailRows } from './emailList/EmailRows';
+import { EmailPagination } from './emailList/EmailPagination';
+import { EmailPreviewModal } from './emailList/EmailPreviewModal';
+import { FolderMovePopup } from './emailList/FolderMovePopup';
 
-interface Email {
-  id: number;
-  uid: number;
-  message_id: string | null;
-  subject: string | null;
-  from_address: string | null;
-  from_name: string | null;
-  to_addresses: string[];
-  date: string | null;
-  internal_date: string | null;
-  flags: string[];
-  body_text: string | null;
-  body_html?: string | null;
-  has_attachments: boolean;
-}
-
-interface EmailListResponse {
-  emails: Email[];
-  folder: string;
-  count: number;
-}
-
-interface CachedFolderDetail {
-  name: string;
-  total_messages: number;
-  unseen_messages: number;
-  cached_count: number;
-  last_sync: string | null;
-}
-
-interface CachedFoldersResponse {
-  account_id: string;
-  folders: string[];
-  folder_details: CachedFolderDetail[];
-}
-
-export interface EmailContext {
-  uid: number;
-  message_id: string | null;
-  index: number;
-}
-
-interface EmailListProps {
-  currentFolder: string;
-  setCurrentFolder: (folder: string) => void;
-  onEmailSelect?: (context: EmailContext | undefined) => void;
-  onRefetchReady?: (refetch: () => void) => void;
-  /** Deep-link: UID to select once the matching folder/account list has loaded */
-  pendingSelectUid?: number | null;
-  pendingSelectFolder?: string;
-  pendingSelectAccountId?: string;
-  onPendingSelectConsumed?: () => void;
-}
+export type { EmailContext } from './emailList/types';
 
 const EmailList: React.FC<EmailListProps> = ({
   currentFolder,
@@ -567,14 +517,6 @@ const EmailList: React.FC<EmailListProps> = ({
     return () => document.removeEventListener('keydown', handleEscape);
   }, [folderMovePopup]);
 
-  const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
-  };
-
   // Attachments for the selected email. With none selected, none show.
   const attachmentsKey =
     selectedEmail && currentAccount
@@ -660,15 +602,6 @@ const EmailList: React.FC<EmailListProps> = ({
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
   const totalPages = Math.ceil(displayedCount / pageSize);
 
-  const formatFolderName = (folder: string): string => {
-    // Special case for INBOX
-    if (folder === 'INBOX') return 'Inbox';
-    // Remove INBOX. prefix if present
-    const name = folder.replace('INBOX.', '');
-    // Capitalize first letter
-    return name.charAt(0).toUpperCase() + name.slice(1);
-  };
-
   const getFolderDetail = (folderName: string): CachedFolderDetail | undefined => {
     return foldersData?.folder_details?.find(d => d.name === folderName);
   };
@@ -682,22 +615,6 @@ const EmailList: React.FC<EmailListProps> = ({
     const diffHours = Math.floor(diffMins / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
     return `${Math.floor(diffHours / 24)}d ago`;
-  };
-
-  const formatDate = (dateStr: string | null, internalDateStr: string | null) => {
-    const dateToUse = dateStr || internalDateStr;
-    if (!dateToUse) return 'No date';
-    try {
-      return format(new Date(dateToUse), 'MMM d, yyyy HH:mm');
-    } catch {
-      return dateToUse;
-    }
-  };
-
-  const truncateText = (text: string | null, maxLength: number) => {
-    if (!text) return '';
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength) + '...';
   };
 
   // Handle ESC key to close modal
@@ -757,40 +674,7 @@ const EmailList: React.FC<EmailListProps> = ({
       <CardHeader className="flex flex-row items-center justify-between flex-shrink-0">
         <CardTitle className="flex items-center gap-3">
           <Mail className="h-5 w-5" />
-          <Select key={currentAccount?.id} value={currentFolder} onValueChange={setCurrentFolder}>
-            <SelectTrigger className="w-[180px] h-8">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="max-h-[80vh]">
-              {foldersLoading ? (
-                <SelectItem value={currentFolder} disabled>Loading folders...</SelectItem>
-              ) : (foldersData?.folders && foldersData.folders.length > 0) ? (
-                foldersData.folders.map((folder) => {
-                  const detail = getFolderDetail(folder);
-                  const syncTime = detail ? formatSyncTime(detail.last_sync) : null;
-                  return (
-                    <SelectItem key={folder} value={folder}>
-                      <span className="flex items-center gap-2">
-                        {formatFolderName(folder)}
-                        {detail && detail.total_messages > 0 && (
-                          <span className="text-xs text-muted-foreground">
-                            ({detail.cached_count.toLocaleString()} / {detail.total_messages.toLocaleString()})
-                          </span>
-                        )}
-                        {syncTime && (
-                          <span className="text-xs text-muted-foreground">
-                            {syncTime}
-                          </span>
-                        )}
-                      </span>
-                    </SelectItem>
-                  );
-                })
-              ) : (
-                <SelectItem value="INBOX">Inbox</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
+          <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
           {currentAccount?.connection_status?.imap && (
             <ConnectionStatusIndicator
               label="IMAP"
@@ -834,37 +718,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
       {/* Search Input */}
       {searchVisible && (
-        <div className="px-6 pb-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search by subject, sender, recipient, or content..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                // A new search starts on page 1
-                if (e.target.value) setCurrentPage(1);
-              }}
-              className="pl-9 pr-9"
-              autoFocus
-            />
-            {searchQuery && (
-              <button
-                onClick={clearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 hover:bg-muted rounded"
-                title="Clear search"
-              >
-                <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
-              </button>
-            )}
-          </div>
-          {searchQuery && (
-            <p className="text-xs text-muted-foreground mt-1">
-              Found {filteredEmails.length} matching email{filteredEmails.length !== 1 ? 's' : ''}
-            </p>
-          )}
-        </div>
+        <EmailSearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} setCurrentPage={setCurrentPage} clearSearch={clearSearch} filteredEmails={filteredEmails} />
       )}
       <CardContent className="flex-1 flex flex-col overflow-hidden">
         {isLoading ? (
@@ -873,218 +727,16 @@ const EmailList: React.FC<EmailListProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto min-h-0">
-              <div className="space-y-2">
-                {filteredEmails.map((email, arrayIndex) => {
-                  const offset = (currentPage - 1) * pageSize;
-                  const emailIndex = offset + arrayIndex;
-                  return (
-                  <div
-                    key={email.id}
-                    className="group border rounded-lg p-3 hover:bg-gray-50 cursor-pointer transition-colors"
-                    onMouseEnter={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
-                    onClick={() => {
-                      setSelectedEmail(email);
-                      onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex });
-                    }}
-                  >
-                    <div className="flex justify-between items-start mb-1">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-sm">
-                            {(currentFolder === 'INBOX.Sent' || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
-                              ? (email.to_addresses && email.to_addresses.length > 0
-                                  ? email.to_addresses.join(', ')
-                                  : 'No recipients')
-                              : (email.from_name || email.from_address || 'Unknown sender')}
-                          </span>
-                          {email.flags.includes('Seen') ? null : (
-                            <Badge variant="default" className="text-xs">Unread</Badge>
-                          )}
-                        </div>
-                        <div className="text-sm font-semibold mt-1 flex items-center gap-1">
-                          {email.has_attachments && (
-                            <Paperclip className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                          )}
-                          <span>{email.subject || '(No subject)'}</span>
-                        </div>
-                        {email.body_text && (
-                          <div className="text-xs text-gray-600 mt-1">
-                            {truncateText(email.body_text, 100)}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="text-xs text-gray-500">
-                          {formatDate(email.date, email.internal_date)}
-                        </div>
-                        <button
-                          onClick={(e) => handleMoveClick(email, e)}
-                          className="opacity-0 group-hover:opacity-100 hover:bg-blue-100 p-1 rounded transition-all"
-                          title="Move to folder"
-                        >
-                          <FolderOpen className="h-4 w-4 text-blue-600" />
-                        </button>
-                        <button
-                          onClick={(e) => handleDeleteEmail(email, e)}
-                          className="opacity-0 group-hover:opacity-100 hover:bg-red-100 p-1 rounded transition-all"
-                          title="Delete email"
-                        >
-                          <Trash2 className="h-4 w-4 text-red-600" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  );
-                })}
-              </div>
-            </div>
+            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
-            <div className="flex items-center justify-between mt-4 pt-4 border-t flex-shrink-0">
-              <div className="flex gap-1">
-                <Button
-                  onClick={() => setCurrentPage(1)}
-                  disabled={currentPage === 1}
-                  size="sm"
-                  variant="outline"
-                  title="First page"
-                >
-                  <ChevronsLeft className="h-4 w-4" />
-                </Button>
-                <Button
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  size="sm"
-                  variant="outline"
-                >
-                  <ChevronLeft className="h-4 w-4 mr-1" />
-                  Previous
-                </Button>
-              </div>
-              <span className="text-sm text-gray-600">
-                Page {currentPage} of {totalPages}
-              </span>
-              <div className="flex gap-1">
-                <Button
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage >= totalPages}
-                  size="sm"
-                  variant="outline"
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-                <Button
-                  onClick={() => setCurrentPage(totalPages)}
-                  disabled={currentPage >= totalPages}
-                  size="sm"
-                  variant="outline"
-                  title="Last page"
-                >
-                  <ChevronsRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
+            <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />
           </>
         )}
 
         {/* Email Preview Modal — theme tokens (not hardcoded white) so dark mode text stays readable */}
         {selectedEmail && (
-          <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-            <div
-              className="bg-card text-card-foreground rounded-lg p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto relative border shadow-lg"
-              role="dialog"
-              aria-modal="true"
-              aria-label={selectedEmail.subject || 'Email preview'}
-            >
-              <button
-                onClick={() => {
-                  setSelectedEmail(null);
-                  onEmailSelect?.(undefined);
-                }}
-                className="absolute top-4 right-4 p-1 hover:bg-muted rounded-full transition-colors"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
-
-              <div className="mb-4 pr-8">
-                <h3 className="text-lg font-semibold text-foreground">
-                  {selectedEmail.subject || '(No subject)'}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  From: {selectedEmail.from_name || selectedEmail.from_address || 'Unknown'}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Date: {formatDate(selectedEmail.date, selectedEmail.internal_date)}
-                </p>
-              </div>
-              {selectedEmail.body_html ? (
-                <div
-                  className="email-html-content mb-4"
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeEmailHtml(selectedEmail.body_html, {
-                      showImages: false,
-                      messageId: selectedEmail.message_id || undefined,
-                      accountId: currentAccount?.id,
-                    }),
-                  }}
-                />
-              ) : (
-                <div className="mb-4 whitespace-pre-wrap text-foreground">
-                  {selectedEmail.body_text || 'No content'}
-                </div>
-              )}
-
-              {loadingAttachments ? (
-                <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  Loading attachments...
-                </div>
-              ) : attachments.length > 0 ? (
-                <div className="mb-4">
-                  <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
-                    <Paperclip className="h-4 w-4" />
-                    Attachments ({attachments.length})
-                  </h4>
-                  <div className="space-y-2">
-                    {attachments.map((attachment, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between p-2 bg-muted/50 rounded border"
-                      >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <Paperclip className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium truncate">
-                              {attachment.filename}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {formatFileSize(attachment.size_bytes)}
-                              {attachment.content_type && ` • ${attachment.content_type}`}
-                            </div>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => downloadAttachment(currentMessageId, attachment.filename)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <Button onClick={() => {
-                setSelectedEmail(null);
-                onEmailSelect?.(undefined);
-              }}>Close</Button>
-            </div>
-          </div>
+          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} onEmailSelect={onEmailSelect} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
         )}
       </CardContent>
 
@@ -1122,32 +774,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
     {/* Folder Move Popup */}
     {folderMovePopup && foldersData && (
-      <div
-        className="absolute z-50 bg-popover text-popover-foreground border rounded-lg shadow-lg py-2"
-        style={{
-          left: `${folderMovePopup.x}px`,
-          top: `${folderMovePopup.y}px`,
-          minWidth: '200px'
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-3 py-2 text-sm font-semibold border-b">
-          Move to folder:
-        </div>
-        <div className="max-h-64 overflow-y-auto">
-          {foldersData.folders
-            .filter(folder => folder !== currentFolder)
-            .map(folder => (
-              <button
-                key={folder}
-                onClick={() => handleMoveToFolder(folderMovePopup.email, folder)}
-                className="w-full px-3 py-2 text-sm text-left hover:bg-muted transition-colors"
-              >
-                {folder}
-              </button>
-            ))}
-        </div>
-      </div>
+      <FolderMovePopup folderMovePopup={folderMovePopup} foldersData={foldersData} currentFolder={currentFolder} handleMoveToFolder={handleMoveToFolder} />
     )}
     </>
   );

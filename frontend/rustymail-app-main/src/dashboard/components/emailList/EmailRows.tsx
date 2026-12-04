@@ -1,0 +1,103 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// The rows of the email list, with their move and delete buttons.
+
+import React from 'react';
+import { Badge } from '../../../components/ui/badge';
+import { Paperclip, Trash2, FolderOpen } from 'lucide-react';
+import { formatDate, truncateText } from './format';
+import type { Email, EmailContext } from './types';
+
+interface EmailRowsProps {
+  filteredEmails: Email[];
+  currentPage: number;
+  pageSize: number;
+  onEmailSelect?: (context: EmailContext | undefined) => void;
+  setSelectedEmail: (email: Email | null) => void;
+  currentFolder: string;
+  handleMoveClick: (email: Email, event: React.MouseEvent) => void;
+  handleDeleteEmail: (email: Email, event: React.MouseEvent) => void;
+}
+
+export const EmailRows: React.FC<EmailRowsProps> = ({
+  filteredEmails,
+  currentPage,
+  pageSize,
+  onEmailSelect,
+  setSelectedEmail,
+  currentFolder,
+  handleMoveClick,
+  handleDeleteEmail,
+}) => {
+  return (
+    <div className="flex-1 overflow-y-auto min-h-0">
+      <div className="space-y-2">
+        {filteredEmails.map((email, arrayIndex) => {
+          const offset = (currentPage - 1) * pageSize;
+          const emailIndex = offset + arrayIndex;
+          return (
+          <div
+            key={email.id}
+            className="group border rounded-lg p-3 hover:bg-gray-50 cursor-pointer transition-colors"
+            onMouseEnter={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
+            onClick={() => {
+              setSelectedEmail(email);
+              onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex });
+            }}
+          >
+            <div className="flex justify-between items-start mb-1">
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm">
+                    {(currentFolder === 'INBOX.Sent' || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
+                      ? (email.to_addresses && email.to_addresses.length > 0
+                          ? email.to_addresses.join(', ')
+                          : 'No recipients')
+                      : (email.from_name || email.from_address || 'Unknown sender')}
+                  </span>
+                  {email.flags.includes('Seen') ? null : (
+                    <Badge variant="default" className="text-xs">Unread</Badge>
+                  )}
+                </div>
+                <div className="text-sm font-semibold mt-1 flex items-center gap-1">
+                  {email.has_attachments && (
+                    <Paperclip className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                  )}
+                  <span>{email.subject || '(No subject)'}</span>
+                </div>
+                {email.body_text && (
+                  <div className="text-xs text-gray-600 mt-1">
+                    {truncateText(email.body_text, 100)}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="text-xs text-gray-500">
+                  {formatDate(email.date, email.internal_date)}
+                </div>
+                <button
+                  onClick={(e) => handleMoveClick(email, e)}
+                  className="opacity-0 group-hover:opacity-100 hover:bg-blue-100 p-1 rounded transition-all"
+                  title="Move to folder"
+                >
+                  <FolderOpen className="h-4 w-4 text-blue-600" />
+                </button>
+                <button
+                  onClick={(e) => handleDeleteEmail(email, e)}
+                  className="opacity-0 group-hover:opacity-100 hover:bg-red-100 p-1 rounded transition-all"
+                  title="Delete email"
+                >
+                  <Trash2 className="h-4 w-4 text-red-600" />
+                </button>
+              </div>
+            </div>
+          </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
