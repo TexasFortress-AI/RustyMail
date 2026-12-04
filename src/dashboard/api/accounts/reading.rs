@@ -55,13 +55,29 @@ pub async fn list_accounts(state: web::Data<DashboardState>) -> HttpResponse {
 }
 
 /// Get default account
-pub async fn get_default_account(_state: web::Data<DashboardState>) -> HttpResponse {
+pub async fn get_default_account(state: web::Data<DashboardState>) -> HttpResponse {
     info!("Getting default account");
 
-    HttpResponse::NotImplemented().json(serde_json::json!({
-        "success": false,
-        "error": "AccountService not yet integrated into DashboardState"
-    }))
+    let account_service = state.account_service.lock().await;
+
+    match account_service.get_default_account().await {
+        Ok(Some(account)) => HttpResponse::Ok().json(AccountResponse {
+            success: true,
+            message: "Default account retrieved successfully".to_string(),
+            account: Some(account),
+        }),
+        Ok(None) => HttpResponse::NotFound().json(serde_json::json!({
+            "success": false,
+            "error": "No default account is set"
+        })),
+        Err(e) => {
+            error!("Failed to get default account: {}", e);
+            HttpResponse::InternalServerError().json(serde_json::json!({
+                "success": false,
+                "error": format!("Failed to get default account: {}", e)
+            }))
+        }
+    }
 }
 
 /// Get connection status for an account

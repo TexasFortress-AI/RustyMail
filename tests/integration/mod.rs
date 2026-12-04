@@ -13,6 +13,7 @@ pub mod cache_flag_filter; // Flag names from a tool call are bound, never splic
 pub mod chatbot_integration; // Email Assistant chatbot MCP client integration tests
 pub mod connection_pool; // Connection pool integration tests
 pub mod dashboard; // Dashboard API endpoints integration tests
+pub mod dashboard_accounts; // Account endpoints: create, read, update, default, delete
 pub mod dashboard_auth; // Every /api/dashboard route requires the API key
 pub mod dashboard_session; // Browser login: HttpOnly session cookie, same-origin only
 pub mod dashboard_smtp_attachments; // Dashboard SMTP and attachment endpoints integration tests
