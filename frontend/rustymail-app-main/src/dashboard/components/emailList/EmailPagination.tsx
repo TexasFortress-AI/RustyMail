@@ -1,0 +1,70 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// First, previous, next and last page buttons for the email list.
+
+import React from 'react';
+import { Button } from '../../../components/ui/button';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+
+interface EmailPaginationProps {
+  currentPage: number;
+  setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
+  totalPages: number;
+}
+
+export const EmailPagination: React.FC<EmailPaginationProps> = ({
+  currentPage,
+  setCurrentPage,
+  totalPages,
+}) => {
+  return (
+    <div className="flex items-center justify-between mt-4 pt-4 border-t flex-shrink-0">
+      <div className="flex gap-1">
+        <Button
+          onClick={() => setCurrentPage(1)}
+          disabled={currentPage === 1}
+          size="sm"
+          variant="outline"
+          title="First page"
+        >
+          <ChevronsLeft className="h-4 w-4" />
+        </Button>
+        <Button
+          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+          disabled={currentPage === 1}
+          size="sm"
+          variant="outline"
+        >
+          <ChevronLeft className="h-4 w-4 mr-1" />
+          Previous
+        </Button>
+      </div>
+      <span className="text-sm text-gray-600">
+        Page {currentPage} of {totalPages}
+      </span>
+      <div className="flex gap-1">
+        <Button
+          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+          disabled={currentPage >= totalPages}
+          size="sm"
+          variant="outline"
+        >
+          Next
+          <ChevronRight className="h-4 w-4 ml-1" />
+        </Button>
+        <Button
+          onClick={() => setCurrentPage(totalPages)}
+          disabled={currentPage >= totalPages}
+          size="sm"
+          variant="outline"
+          title="Last page"
+        >
+          <ChevronsRight className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
+};

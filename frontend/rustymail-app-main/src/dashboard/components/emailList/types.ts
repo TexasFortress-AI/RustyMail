@@ -1,0 +1,60 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+// Types shared by the email list and its parts.
+
+export interface Email {
+  id: number;
+  uid: number;
+  message_id: string | null;
+  subject: string | null;
+  from_address: string | null;
+  from_name: string | null;
+  to_addresses: string[];
+  date: string | null;
+  internal_date: string | null;
+  flags: string[];
+  body_text: string | null;
+  body_html?: string | null;
+  has_attachments: boolean;
+}
+
+export interface EmailListResponse {
+  emails: Email[];
+  folder: string;
+  count: number;
+}
+
+export interface CachedFolderDetail {
+  name: string;
+  total_messages: number;
+  unseen_messages: number;
+  cached_count: number;
+  last_sync: string | null;
+}
+
+export interface CachedFoldersResponse {
+  account_id: string;
+  folders: string[];
+  folder_details: CachedFolderDetail[];
+}
+
+export interface EmailContext {
+  uid: number;
+  message_id: string | null;
+  index: number;
+}
+
+export interface EmailListProps {
+  currentFolder: string;
+  setCurrentFolder: (folder: string) => void;
+  onEmailSelect?: (context: EmailContext | undefined) => void;
+  onRefetchReady?: (refetch: () => void) => void;
+  /** Deep-link: UID to select once the matching folder/account list has loaded */
+  pendingSelectUid?: number | null;
+  pendingSelectFolder?: string;
+  pendingSelectAccountId?: string;
+  onPendingSelectConsumed?: () => void;
+}
