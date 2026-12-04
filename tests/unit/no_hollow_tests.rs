@@ -67,11 +67,15 @@ fn hollow_tests_in(file: &Path, root: &Path) -> Vec<String> {
         return Vec::new();
     };
     let lines: Vec<&str> = text.lines().collect();
+    // Components joined with '/', so keys match the allowlist on every OS
+    // (Windows paths use backslashes).
     let relative = file
         .strip_prefix(root)
         .unwrap_or(file)
-        .to_string_lossy()
-        .into_owned();
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
     let mut hollow = Vec::new();
     let mut i = 0;
     while i < lines.len() {
