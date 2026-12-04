@@ -27,6 +27,7 @@ pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
 pub mod health_probe; // GET /health is the open liveness probe
 pub mod mcp_http; // MCP HTTP endpoint integration tests
 pub mod mcp_stdio; // MCP stdio proxy integration tests
+pub mod mcp_stdio_roundtrip; // The Claude Desktop path: stdio binaries to /mcp
 pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEADER
 pub mod multi_account_sync;
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
