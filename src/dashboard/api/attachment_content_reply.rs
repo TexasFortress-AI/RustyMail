@@ -4,7 +4,7 @@
 
 //! The success reply of the get_attachment_content tool.
 //!
-//! MCP clients receive only a tool reply's `data` (see api/mcp_http.rs), so
+//! MCP clients receive only a tool reply's `data` (see api/mcp_http/requests.rs), so
 //! the attachment goes there; without it a client got `null` for every
 //! attachment it fetched.
 
