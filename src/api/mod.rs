@@ -13,6 +13,5 @@ pub mod rate_limit; // Rate limiting middleware
 pub mod validation;
 // pub mod sse;
 pub mod mcp_http;
-pub mod mcp_sse; // MCP Streamable HTTP transport
 
 // pub mod sse; // Will be added later

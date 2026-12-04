@@ -14,7 +14,6 @@ pub mod dashboard_model_defaults_tests;
 pub mod dashboard_static_site_tests;
 pub mod imap;
 pub mod model_serve_provider_tests;
-pub mod session_manager;
 pub mod targeted_expunge_tests;
 pub mod transport;
 // pub mod dashboard_client_management; // Disabled
@@ -44,11 +43,11 @@ pub mod hardcoded_detection;
 pub mod health_resources_tests;
 pub mod imap_keepalive_tests;
 pub mod mail_provider_tests;
+pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
 pub mod mcp_uids_schema_tests;
 pub mod message_id_tests;
 pub mod new_tools_tests;
 pub mod oauth_tests;
-pub mod rmcp_sdk_tests;
 pub mod smtp_service_tests;
 pub mod special_folders_tests;
 pub mod sqlite_pool_tests;
