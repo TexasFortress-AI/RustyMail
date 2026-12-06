@@ -41,16 +41,6 @@
   tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_fetch_emails
   tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_list_folders
   tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_search_emails
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_accept_header_handling
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_concurrent_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_invalid_tool_name
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_missing_required_params
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_jsonrpc_batch_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_origin_validation
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_cleanup
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_management
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_reconnection
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_stream_connection
   tests/integration/security_tests/paths_and_auth.rs::test_rest_api_key_validation
   tests/integration/security_tests/rate_limits_and_headers.rs::test_rate_limiting_validators_exist
   tests/integration/security_tests/rate_limits_and_headers.rs::test_security_baseline_summary
