@@ -199,11 +199,14 @@ impl SseManager {
 
     // Register a new SSE client
     pub async fn register_client(&self, client_id: String, sender: mpsc::Sender<SseEvent>) {
-        let mut clients = self.clients.write().await;
-        clients.insert(client_id.clone(), SseClient::new(sender));
-
-        // Update metrics
-        // self.metrics_service.increment_connections().await; // Removed: Metrics now use IMAP count
+        let count = {
+            let mut clients = self.clients.write().await;
+            clients.insert(client_id.clone(), SseClient::new(sender));
+            clients.len()
+        };
+        self.metrics_service
+            .set_active_dashboard_clients(count)
+            .await;
 
         info!("New SSE client registered: {}", client_id);
 
@@ -214,13 +217,17 @@ impl SseManager {
 
     // Remove a client when they disconnect
     pub async fn remove_client(&self, client_id: &str) {
-        let mut clients = self.clients.write().await;
-        clients.remove(client_id);
-        // Update metrics
-        // self.metrics_service.decrement_connections().await; // Removed: Metrics now use IMAP count
+        let count = {
+            let mut clients = self.clients.write().await;
+            clients.remove(client_id);
+            clients.len()
+        };
+        self.metrics_service
+            .set_active_dashboard_clients(count)
+            .await;
         info!("SSE client disconnected: {}", client_id);
 
-        // Broadcast client disconnected event
+        // Broadcast client disconnected event after dropping the clients write lock
         self.broadcast_client_disconnected(client_id).await;
     }
 

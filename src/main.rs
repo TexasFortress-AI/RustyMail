@@ -166,49 +166,6 @@ async fn main() -> std::io::Result<()> {
     let imap_session_factory = CloneableImapSessionFactory::new(raw_imap_session_factory);
     info!("IMAP Session Factory created.");
 
-    // --- Create Connection Pool ---
-    use rustymail::connection_pool::{ConnectionFactory, ConnectionPool, PoolConfig};
-
-    // Create connection factory that uses our IMAP session factory
-    struct ImapConnectionFactory {
-        session_factory: CloneableImapSessionFactory,
-    }
-
-    #[async_trait::async_trait]
-    impl ConnectionFactory for ImapConnectionFactory {
-        async fn create(&self) -> Result<Arc<ImapClient<AsyncImapSessionWrapper>>, ImapError> {
-            let client = self.session_factory.create_session().await?;
-            Ok(Arc::new(client))
-        }
-
-        async fn validate(&self, client: &Arc<ImapClient<AsyncImapSessionWrapper>>) -> bool {
-            // Send NOOP command to verify connection is alive
-            // This serves as both a health check and keepalive
-            match client.noop().await {
-                Ok(_) => {
-                    log::debug!("Connection validated successfully via NOOP");
-                    true
-                }
-                Err(e) => {
-                    log::warn!("Connection validation failed via NOOP: {}", e);
-                    false
-                }
-            }
-        }
-    }
-
-    let pool_config = PoolConfig::default();
-
-    let connection_factory = Arc::new(ImapConnectionFactory {
-        session_factory: imap_session_factory.clone(),
-    });
-
-    let connection_pool = ConnectionPool::new(connection_factory, pool_config.clone());
-    info!(
-        "Connection Pool created with min={}, max={} connections",
-        pool_config.min_connections, pool_config.max_connections
-    );
-
     // --- Create Tool Registry (REMOVED) ---
     // let tool_registry_rest = create_mcp_tool_registry(imap_client_rest.clone());
     // info!("MCP Tool Registry created.");
@@ -225,19 +182,15 @@ async fn main() -> std::io::Result<()> {
     let config = web::Data::new(settings.clone());
     info!("Dashboard configuration initialized.");
 
-    // Dashboard services initialization with connection pool
-    let dashboard_state = dashboard::services::init(
-        config.clone(),
-        imap_session_factory.clone(),
-        connection_pool,
-    )
-    .await;
+    // Dashboard services initialization
+    let dashboard_state =
+        dashboard::services::init(config.clone(), imap_session_factory.clone()).await;
     info!("Dashboard state initialized.");
 
-    // Start background metrics collection task (pass only connection pool to avoid circular reference)
+    // Start background metrics collection task
     dashboard_state
         .metrics_service
-        .start_background_collection(Arc::clone(&dashboard_state.connection_pool));
+        .start_background_collection();
 
     // Start sync process spawner instead of in-process sync
     // This runs sync in a separate process that exits after each cycle,

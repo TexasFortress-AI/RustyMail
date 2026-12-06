@@ -12,7 +12,6 @@ pub mod atomic_imap; // AtomicImapOperations move, missing-UID, and rollback aga
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
 pub mod cache_flag_filter; // Flag names from a tool call are bound, never spliced into SQL
 pub mod chatbot_integration; // Email Assistant chatbot MCP client integration tests
-pub mod connection_pool; // Connection pool integration tests
 pub mod dashboard; // Dashboard API endpoints integration tests
 pub mod dashboard_accounts; // Account endpoints: create, read, update, default, delete
 pub mod dashboard_attachments; // Attachment list, download, ZIP and not-found, end to end

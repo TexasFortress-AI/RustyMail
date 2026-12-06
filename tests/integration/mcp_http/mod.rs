@@ -7,7 +7,6 @@
 //! Tests the JSON-RPC over HTTP implementation at /mcp
 
 use actix_web::{test, web, App};
-use async_trait::async_trait;
 use serde_json::json;
 use serial_test::serial;
 use sqlx::SqlitePool;
@@ -16,14 +15,12 @@ use std::sync::Arc;
 use tokio::sync::Mutex as TokioMutex;
 
 use rustymail::config::Settings;
-use rustymail::connection_pool::{ConnectionFactory, ConnectionPool, PoolConfig};
 use rustymail::dashboard::api::sse::SseManager;
 use rustymail::dashboard::services::{
     AccountService, AiService, CacheConfig, CacheService, ClientManager, ConfigService,
     DashboardState, EmailService, EventBus, MetricsService, OAuthConfig, OAuthService,
     OutboxQueueService, SmtpService, SyncService,
 };
-use rustymail::imap::{AsyncImapSessionWrapper, ImapClient, ImapError};
 use rustymail::prelude::CloneableImapSessionFactory;
 
 mod dashboard_consistency_and_flags;
@@ -118,26 +115,9 @@ pub async fn create_test_dashboard_state(test_name: &str) -> web::Data<Dashboard
     });
     let imap_session_factory = CloneableImapSessionFactory::new(mock_factory);
 
-    // Create mock connection pool with mock factory
-    struct MockConnectionFactory;
-
-    #[async_trait]
-    impl ConnectionFactory for MockConnectionFactory {
-        async fn create(&self) -> Result<Arc<ImapClient<AsyncImapSessionWrapper>>, ImapError> {
-            Err(ImapError::Connection("Mock connection pool".to_string()))
-        }
-
-        async fn validate(&self, _client: &Arc<ImapClient<AsyncImapSessionWrapper>>) -> bool {
-            true
-        }
-    }
-
-    let connection_pool =
-        ConnectionPool::new(Arc::new(MockConnectionFactory), PoolConfig::default());
-
     // Initialize Email Service
     let email_service = Arc::new(
-        EmailService::new(imap_session_factory.clone(), connection_pool.clone())
+        EmailService::new(imap_session_factory.clone())
             .with_cache(cache_service.clone())
             .with_account_service(account_service.clone()),
     );
@@ -189,7 +169,6 @@ pub async fn create_test_dashboard_state(test_name: &str) -> web::Data<Dashboard
         health_service: None,
         config,
         imap_session_factory,
-        connection_pool,
         jobs: std::sync::Arc::new(dashmap::DashMap::new()),
         job_persistence: None,
         oauth_service: Arc::new(OAuthService::new(OAuthConfig { microsoft: None })),
