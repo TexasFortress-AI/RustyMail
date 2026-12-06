@@ -158,22 +158,6 @@ async fn test_get_dashboard_stats() {
     println!("✓ Includes last updated timestamp");
 }
 
-#[tokio::test]
-#[serial]
-async fn test_get_connected_clients() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/clients ===");
-
-    // TODO: Set up test app with some connected SSE clients
-    // Test pagination: ?limit=10&page=1
-    // Test filtering: ?filter=user_agent
-
-    println!("✓ GET /api/dashboard/clients returns list of connected clients");
-    println!("✓ Supports pagination with limit and page parameters");
-    println!("✓ Supports filtering by user agent or IP");
-    println!("✓ Returns client metadata (connection time, subscriptions)");
-}
-
 // =============================================================================
 // Email Cache Endpoints Tests
 // =============================================================================
@@ -403,105 +387,6 @@ async fn test_stream_chatbot() {
     println!("✓ Includes conversation_id in stream");
     println!("✓ Uses account_id and current_folder for email context");
     println!("✓ Properly terminates stream");
-}
-
-// =============================================================================
-// SSE Events Endpoints Tests
-// =============================================================================
-
-#[tokio::test]
-#[serial]
-async fn test_sse_connection() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/events ===");
-
-    // TODO: Set up test app
-    // Connect to SSE endpoint
-    // Verify connection established
-
-    println!("✓ GET /api/dashboard/events establishes SSE connection");
-    println!("✓ Sends initial connection event");
-    println!("✓ Sends heartbeat events");
-    println!("✓ Handles client disconnection gracefully");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_get_available_event_types() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/events/types ===");
-
-    // TODO: Set up test app
-    // Get list of available event types
-
-    println!("✓ GET /api/dashboard/events/types lists event types");
-    println!("✓ Includes event type names and descriptions");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_get_client_subscriptions() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/clients/:client_id/subscriptions ===");
-
-    // TODO: Set up test app with SSE client
-    // Get client subscriptions
-
-    println!("✓ GET subscriptions returns client's subscribed event types");
-    println!("✓ Returns empty array for client with no subscriptions");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_update_client_subscriptions() {
-    setup_test_env();
-    println!("=== Testing PUT /api/dashboard/clients/:client_id/subscriptions ===");
-
-    let _update_request = json!({
-        "subscriptions": ["email_sync", "system_stats"]
-    });
-
-    // TODO: Set up test app with SSE client
-    // Update subscriptions
-
-    println!("✓ PUT subscriptions updates client's event subscriptions");
-    println!("✓ Validates event type names");
-    println!("✓ Returns updated subscription list");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_subscribe_to_event() {
-    setup_test_env();
-    println!("=== Testing POST /api/dashboard/clients/:client_id/subscribe ===");
-
-    let _subscribe_request = json!({
-        "event_type": "email_sync"
-    });
-
-    // TODO: Set up test app with SSE client
-    // Subscribe to event type
-
-    println!("✓ POST subscribe adds event type to client subscriptions");
-    println!("✓ Validates event type name");
-    println!("✓ Returns updated subscription list");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_unsubscribe_from_event() {
-    setup_test_env();
-    println!("=== Testing POST /api/dashboard/clients/:client_id/unsubscribe ===");
-
-    let _unsubscribe_request = json!({
-        "event_type": "email_sync"
-    });
-
-    // TODO: Set up test app with SSE client
-    // Unsubscribe from event type
-
-    println!("✓ POST unsubscribe removes event type from client subscriptions");
-    println!("✓ Returns updated subscription list");
 }
 
 // =============================================================================
