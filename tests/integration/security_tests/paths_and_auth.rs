@@ -104,24 +104,62 @@ async fn test_attachment_path_containment() {
     println!("  Path containment security verified");
 }
 
-/// Test symlink escape prevention (placeholder for Task 27)
+/// Test symlink escape prevention: a symlink inside attachments storage pointing
+/// outside the storage root must be rejected with `AttachmentError::PathTraversal`.
 #[tokio::test]
+#[serial]
 async fn test_attachment_symlink_escape() {
-    println!("=== SECURITY TEST: Symlink Escape Prevention ===");
+    use rustymail::dashboard::services::attachment_storage::{
+        get_attachment_path, sanitize_message_id, AttachmentError,
+    };
 
-    // Create temp directory for testing
+    struct EnvGuard(Option<String>);
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(prev) => std::env::set_var("ATTACHMENTS_STORAGE_PATH", prev),
+                None => std::env::remove_var("ATTACHMENTS_STORAGE_PATH"),
+            }
+        }
+    }
+
+    let _guard = EnvGuard(std::env::var("ATTACHMENTS_STORAGE_PATH").ok());
     let temp_dir = TempDir::new().unwrap();
-    let attachments_dir = temp_dir.path().join("attachments");
-    fs::create_dir_all(&attachments_dir).unwrap();
+    let storage_root = temp_dir.path().join("attachments");
+    let outside_secret = temp_dir.path().join("outside_secret.txt");
+    fs::write(&outside_secret, b"top-secret").unwrap();
 
-    // This test documents what SHOULD happen:
-    // 1. Create a symlink inside attachments/ pointing outside
-    // 2. Attempt to access a file through the symlink
-    // 3. The access should be blocked after canonicalization
+    let account = "user@example.com";
+    let msg_id = "<symlink-msg@example.com>";
+    let msg_dir = storage_root
+        .join(sanitize_message_id(account))
+        .join(sanitize_message_id(msg_id));
+    fs::create_dir_all(&msg_dir).unwrap();
 
-    // For now, document that this check needs to be implemented
-    println!("  NOTE: Symlink escape prevention to be implemented in Task 27");
-    println!("  Test placeholder - actual symlink test requires implementation");
+    std::env::set_var("ATTACHMENTS_STORAGE_PATH", &storage_root);
+
+    // Legitimate file inside storage root is allowed
+    let safe_file = msg_dir.join("safe.txt");
+    fs::write(&safe_file, b"ok").unwrap();
+    let ok_path = get_attachment_path(account, msg_id, "safe.txt")
+        .expect("file inside storage root must be allowed");
+    assert_eq!(
+        fs::canonicalize(&ok_path).unwrap(),
+        fs::canonicalize(&safe_file).unwrap()
+    );
+
+    #[cfg(unix)]
+    {
+        let link_path = msg_dir.join("escape.txt");
+        std::os::unix::fs::symlink(&outside_secret, &link_path).unwrap();
+        let err = get_attachment_path(account, msg_id, "escape.txt")
+            .expect_err("symlink pointing outside storage root must be rejected");
+        assert!(
+            matches!(err, AttachmentError::PathTraversal),
+            "expected PathTraversal for symlink escape, got {:?}",
+            err
+        );
+    }
 }
 
 // ============================================================================
@@ -205,17 +243,13 @@ async fn test_mcp_requires_api_key() {
     println!("  Request with invalid API key correctly rejected with 401");
 }
 
-/// Test API key validation on REST endpoints
+/// Test API key validation on dashboard API endpoints
 #[tokio::test]
 #[serial]
 async fn test_rest_api_key_validation() {
     setup_test_env();
-    println!("=== SECURITY TEST: REST API Key Validation ===");
-
+    let api_key = std::env::var("RUSTYMAIL_API_KEY").expect("setup_test_env sets API key");
     let dashboard_state = create_test_dashboard_state("rest_auth").await;
-
-    // REST endpoints should require API key
-    // This tests the existing REST authentication
 
     let app = test::init_service(
         App::new()
@@ -224,13 +258,46 @@ async fn test_rest_api_key_validation() {
     )
     .await;
 
-    // Request without API key should fail
-    let req = test::TestRequest::get().uri("/api/accounts").to_request();
+    // Request without API key must be rejected with 401
+    let req = test::TestRequest::get()
+        .uri("/api/dashboard/accounts")
+        .to_request();
+    let status_missing = match test::try_call_service(&app, req).await {
+        Ok(resp) => resp.status(),
+        Err(err) => err.as_response_error().status_code(),
+    };
+    assert_eq!(
+        status_missing,
+        StatusCode::UNAUTHORIZED,
+        "dashboard endpoint must return 401 when X-API-Key is missing"
+    );
 
-    let resp = test::call_service(&app, req).await;
+    // Request with wrong API key must be rejected with 401
+    let req_wrong = test::TestRequest::get()
+        .uri("/api/dashboard/accounts")
+        .insert_header(("X-API-Key", "wrong-key"))
+        .to_request();
+    let status_wrong = match test::try_call_service(&app, req_wrong).await {
+        Ok(resp) => resp.status(),
+        Err(err) => err.as_response_error().status_code(),
+    };
+    assert_eq!(
+        status_wrong,
+        StatusCode::UNAUTHORIZED,
+        "dashboard endpoint must return 401 when X-API-Key is invalid"
+    );
 
-    // Should require authentication
-    println!("  Response status without API key: {}", resp.status());
+    // Request with valid API key must succeed
+    let req_ok = test::TestRequest::get()
+        .uri("/api/dashboard/accounts")
+        .insert_header(("X-API-Key", api_key.as_str()))
+        .to_request();
+    let resp_ok = test::call_service(&app, req_ok).await;
+    assert_eq!(
+        resp_ok.status(),
+        StatusCode::OK,
+        "dashboard endpoint must return 200 with valid X-API-Key"
+    );
 }
 
 /// Test that hardcoded test credentials have been removed (Task 24 fix verification)
