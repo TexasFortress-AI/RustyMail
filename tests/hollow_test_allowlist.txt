@@ -38,9 +38,6 @@
   tests/integration/dashboard.rs::test_update_imap_config
   tests/integration/dashboard.rs::test_update_rest_config
   tests/integration/dashboard.rs::test_validate_config
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_fetch_emails
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_list_folders
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_search_emails
   tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_accept_header_handling
   tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_concurrent_requests
   tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_invalid_tool_name
