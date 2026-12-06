@@ -183,6 +183,7 @@ async fn handle_mcp_request(
                     // so the LLM sees the message instead of a protocol error
                     let error_msg = result
                         .get("error")
+                        .or_else(|| result.get("message"))
                         .and_then(|v| v.as_str())
                         .unwrap_or("Tool execution failed");
 
@@ -270,16 +271,34 @@ pub async fn mcp_post_handler(
         }
     }
 
-    // Process the JSON-RPC request
+    // Process JSON-RPC single or batch request (JSON-RPC 2.0 Section 6)
     let request = body.into_inner();
-    let response_opt = handle_mcp_request(request.clone(), state, variant).await;
-
-    // If this is a notification, don't send a response
-    let response = match response_opt {
-        Some(r) => r,
-        None => {
-            // Notification - return 204 No Content
-            return Ok(HttpResponse::NoContent().finish());
+    let response = if let Value::Array(items) = request {
+        if items.is_empty() {
+            json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": {
+                    "code": -32600,
+                    "message": "Invalid Request: empty batch"
+                }
+            })
+        } else {
+            let mut responses = Vec::with_capacity(items.len());
+            for item in items {
+                if let Some(resp) = handle_mcp_request(item, state.clone(), variant).await {
+                    responses.push(resp);
+                }
+            }
+            if responses.is_empty() {
+                return Ok(HttpResponse::NoContent().finish());
+            }
+            Value::Array(responses)
+        }
+    } else {
+        match handle_mcp_request(request, state, variant).await {
+            Some(r) => r,
+            None => return Ok(HttpResponse::NoContent().finish()),
         }
     };
 

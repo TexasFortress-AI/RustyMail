@@ -7,11 +7,8 @@
   tests/integration/dashboard.rs::test_execute_mcp_tool
   tests/integration/dashboard.rs::test_get_ai_models
   tests/integration/dashboard.rs::test_get_ai_providers
-  tests/integration/dashboard.rs::test_get_available_event_types
   tests/integration/dashboard.rs::test_get_cached_emails
-  tests/integration/dashboard.rs::test_get_client_subscriptions
   tests/integration/dashboard.rs::test_get_config
-  tests/integration/dashboard.rs::test_get_connected_clients
   tests/integration/dashboard.rs::test_get_dashboard_stats
   tests/integration/dashboard.rs::test_get_sync_status
   tests/integration/dashboard.rs::test_invalid_account_id
@@ -21,24 +18,10 @@
   tests/integration/dashboard.rs::test_query_chatbot
   tests/integration/dashboard.rs::test_set_ai_model
   tests/integration/dashboard.rs::test_set_ai_provider
-  tests/integration/dashboard.rs::test_sse_connection
   tests/integration/dashboard.rs::test_stream_chatbot
-  tests/integration/dashboard.rs::test_subscribe_to_event
   tests/integration/dashboard.rs::test_trigger_email_sync
   tests/integration/dashboard.rs::test_unauthorized_access
-  tests/integration/dashboard.rs::test_unsubscribe_from_event
-  tests/integration/dashboard.rs::test_update_client_subscriptions
   tests/integration/dashboard.rs::test_update_dashboard_config
   tests/integration/dashboard.rs::test_update_imap_config
   tests/integration/dashboard.rs::test_update_rest_config
   tests/integration/dashboard.rs::test_validate_config
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_accept_header_handling
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_concurrent_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_invalid_tool_name
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_missing_required_params
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_jsonrpc_batch_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_origin_validation
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_cleanup
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_management
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_reconnection
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_stream_connection
