@@ -175,64 +175,6 @@ async fn test_get_connected_clients() {
 }
 
 // =============================================================================
-// Email Cache Endpoints Tests
-// =============================================================================
-
-#[tokio::test]
-#[serial]
-async fn test_get_cached_emails() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/emails ===");
-
-    // TODO: Set up test app with cached emails
-    // Test pagination
-    // Test filtering by account, folder
-
-    println!("✓ GET /api/dashboard/emails returns cached emails");
-    println!("✓ Supports pagination with limit and offset");
-    println!("✓ Filters by account_id and folder");
-    println!("✓ Orders by date (newest first)");
-}
-
-// =============================================================================
-// Email Sync Endpoints Tests
-// =============================================================================
-
-#[tokio::test]
-#[serial]
-async fn test_trigger_email_sync() {
-    setup_test_env();
-    println!("=== Testing POST /api/dashboard/sync/trigger ===");
-
-    let _sync_request = json!({
-        "account_id": "test@example.com"
-    });
-
-    // TODO: Set up test app and send request
-    // Verify sync is triggered
-
-    println!("✓ POST /api/dashboard/sync/trigger starts email sync");
-    println!("✓ Returns sync job ID");
-    println!("✓ Accepts optional account_id to sync specific account");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_get_sync_status() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/sync/status ===");
-
-    // TODO: Trigger sync
-    // Get sync status
-    // Verify response includes progress
-
-    println!("✓ GET /api/dashboard/sync/status returns sync progress");
-    println!("✓ Includes last sync time");
-    println!("✓ Includes current sync status (running/idle)");
-    println!("✓ Includes sync statistics");
-}
-
-// =============================================================================
 // AI Provider Management Tests
 // =============================================================================
 
@@ -303,46 +245,6 @@ async fn test_set_ai_model() {
     println!("✓ POST /api/dashboard/ai/models/set changes active AI model");
     println!("✓ Validates model name for selected provider");
     println!("✓ Returns updated model selection");
-}
-
-// =============================================================================
-// MCP Tools Endpoints Tests
-// =============================================================================
-
-#[tokio::test]
-#[serial]
-async fn test_list_mcp_tools() {
-    setup_test_env();
-    println!("=== Testing GET /api/dashboard/mcp/tools ===");
-
-    // TODO: Set up test app
-    // Get list of MCP tools
-
-    println!("✓ GET /api/dashboard/mcp/tools lists available MCP tools");
-    println!("✓ Includes tool metadata (name, description, parameters)");
-    println!("✓ Returns tool schemas");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_execute_mcp_tool() {
-    setup_test_env();
-    println!("=== Testing POST /api/dashboard/mcp/execute ===");
-
-    let _execute_request = json!({
-        "tool": "list_folders",
-        "arguments": {
-            "account_id": "test@example.com"
-        }
-    });
-
-    // TODO: Set up test app and send request
-    // Verify tool executes
-
-    println!("✓ POST /api/dashboard/mcp/execute runs MCP tool");
-    println!("✓ Validates tool name and arguments");
-    println!("✓ Returns tool execution result");
-    println!("✓ Handles tool execution errors");
 }
 
 // =============================================================================
