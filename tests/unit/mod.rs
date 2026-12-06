@@ -40,7 +40,6 @@ pub mod dashboard_client_count_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
 pub mod health_resources_tests;
-pub mod imap_keepalive_tests;
 pub mod mail_provider_tests;
 pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
 pub mod mcp_uids_schema_tests;

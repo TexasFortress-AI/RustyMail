@@ -188,7 +188,9 @@ async fn main() -> std::io::Result<()> {
     info!("Dashboard state initialized.");
 
     // Start background metrics collection task
-    dashboard_state.metrics_service.start_background_collection();
+    dashboard_state
+        .metrics_service
+        .start_background_collection();
 
     // Start sync process spawner instead of in-process sync
     // This runs sync in a separate process that exits after each cycle,

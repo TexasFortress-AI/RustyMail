@@ -84,7 +84,6 @@ base64 = "0.22"
 
 # High-concurrency data structures
 dashmap = "5.5"
-crossbeam = "0.8"
 
 # Encryption for credential storage
 aes-gcm = "0.10"

@@ -69,10 +69,7 @@ impl MetricsService {
         }
     }
 
-    async fn collect_metrics(
-        sys: Option<&mut System>,
-        store: Arc<RwLock<MetricsStore>>,
-    ) {
+    async fn collect_metrics(sys: Option<&mut System>, store: Arc<RwLock<MetricsStore>>) {
         let mut store_guard = store.write().await;
 
         // System metrics, when this platform reports them
