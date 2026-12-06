@@ -237,19 +237,3 @@ impl AtomicImapOperations {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests will be implemented when we have mock IMAP support
-    #[tokio::test]
-    async fn test_atomic_move() {
-        // TODO: Implement with mock IMAP server
-    }
-
-    #[tokio::test]
-    async fn test_rollback() {
-        // TODO: Implement with mock IMAP server
-    }
-}

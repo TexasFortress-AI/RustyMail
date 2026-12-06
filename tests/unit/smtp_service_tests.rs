@@ -264,23 +264,3 @@ async fn test_account_with_smtp_config_creation() {
 
     cleanup_test_db(test_name);
 }
-
-// TODO: Add these tests once we have mock SMTP server and IMAP session factory:
-// - test_send_email_success
-// - test_send_email_smtp_connection_error
-// - test_send_email_smtp_auth_error
-// - test_send_email_invalid_recipient_error
-// - test_send_email_timeout_handling
-// - test_outbox_pattern_success
-// - test_outbox_cleanup_on_success
-// - test_sent_folder_storage
-// - test_send_email_with_special_characters_in_display_name
-// - test_test_smtp_connection_success
-// - test_test_smtp_connection_failure
-
-#[test]
-fn test_smtp_service_tests_exist() {
-    // This is a placeholder test to ensure the file compiles
-    // Real tests will be added once mock infrastructure is in place
-    let _ = 1 + 1;
-}
