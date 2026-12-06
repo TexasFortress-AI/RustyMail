@@ -17,6 +17,7 @@ pub mod dashboard_attachments; // Attachment list, download, ZIP and not-found, 
 pub mod dashboard_auth; // Every /api/dashboard route requires the API key
 pub mod dashboard_send_email; // POST /emails/send queues exactly the message asked for
 pub mod dashboard_session; // Browser login: HttpOnly session cookie, same-origin only
+pub mod dashboard_sse_events; // Connected clients, SSE stream, event types, and subscriptions
 pub mod dashboard_static_site; // Backend serves the built dashboard at /
 pub mod dashboard_sync_cache_mcp; // Cached emails, sync status/trigger, and MCP tool endpoints
 pub mod fake_imap_append; // APPEND for the fake IMAP server

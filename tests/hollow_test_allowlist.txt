@@ -12,10 +12,7 @@
   tests/integration/chatbot_integration.rs::test_ai_service_mock_initialization
   tests/integration/dashboard.rs::test_get_ai_models
   tests/integration/dashboard.rs::test_get_ai_providers
-  tests/integration/dashboard.rs::test_get_available_event_types
-  tests/integration/dashboard.rs::test_get_client_subscriptions
   tests/integration/dashboard.rs::test_get_config
-  tests/integration/dashboard.rs::test_get_connected_clients
   tests/integration/dashboard.rs::test_get_dashboard_stats
   tests/integration/dashboard.rs::test_invalid_account_id
   tests/integration/dashboard.rs::test_invalid_json_body
@@ -23,33 +20,12 @@
   tests/integration/dashboard.rs::test_query_chatbot
   tests/integration/dashboard.rs::test_set_ai_model
   tests/integration/dashboard.rs::test_set_ai_provider
-  tests/integration/dashboard.rs::test_sse_connection
   tests/integration/dashboard.rs::test_stream_chatbot
-  tests/integration/dashboard.rs::test_subscribe_to_event
   tests/integration/dashboard.rs::test_unauthorized_access
-  tests/integration/dashboard.rs::test_unsubscribe_from_event
-  tests/integration/dashboard.rs::test_update_client_subscriptions
   tests/integration/dashboard.rs::test_update_dashboard_config
   tests/integration/dashboard.rs::test_update_imap_config
   tests/integration/dashboard.rs::test_update_rest_config
   tests/integration/dashboard.rs::test_validate_config
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_fetch_emails
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_list_folders
-  tests/integration/mcp_http/handshake_and_tools.rs::test_mcp_tools_call_search_emails
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_accept_header_handling
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_concurrent_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_invalid_tool_name
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_missing_required_params
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_jsonrpc_batch_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_origin_validation
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_cleanup
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_management
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_reconnection
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_stream_connection
-  tests/integration/security_tests/paths_and_auth.rs::test_rest_api_key_validation
-  tests/integration/security_tests/rate_limits_and_headers.rs::test_rate_limiting_validators_exist
-  tests/integration/security_tests/rate_limits_and_headers.rs::test_security_baseline_summary
-  tests/integration/security_tests/rate_limits_and_headers.rs::test_security_headers_baseline
   tests/unit/ai_service_tests.rs::test_ai_service_new_mock
   tests/unit/attachment_tests.rs::test_attachment_tests_exist
   tests/unit/smtp_service_tests.rs::test_smtp_service_tests_exist

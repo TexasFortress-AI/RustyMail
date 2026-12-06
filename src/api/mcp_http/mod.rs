@@ -258,3 +258,54 @@ pub fn configure_mcp_routes(cfg: &mut web::ServiceConfig) {
             .route(web::get().to(mcp_get_handler)),
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cleanup_removes_expired_sessions_and_keeps_active_ones() {
+        let (tx_expired, _rx1) = mpsc::channel(4);
+        let (tx_active, _rx2) = mpsc::channel(4);
+        let expired_id = format!("test-expired-{}", Uuid::new_v4());
+        let active_id = format!("test-active-{}", Uuid::new_v4());
+
+        let mut expired = SessionData::new(tx_expired, "standard".to_string());
+        expired.last_activity = Instant::now() - SESSION_TIMEOUT - Duration::from_secs(5);
+        let active = SessionData::new(tx_active, "standard".to_string());
+
+        {
+            let mut sessions = SSE_SESSIONS.write().await;
+            sessions.insert(expired_id.clone(), expired);
+            sessions.insert(active_id.clone(), active);
+        }
+
+        cleanup_expired_sessions().await;
+
+        let mut sessions = SSE_SESSIONS.write().await;
+        assert!(
+            !sessions.contains_key(&expired_id),
+            "expired session must be removed by cleanup_expired_sessions"
+        );
+        assert!(
+            sessions.contains_key(&active_id),
+            "active session must be retained by cleanup_expired_sessions"
+        );
+        sessions.remove(&active_id);
+    }
+
+    #[tokio::test]
+    async fn session_event_history_replays_only_missed_events() {
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut session = SessionData::new(tx, "standard".to_string());
+        session.send_event("first".to_string()).await.unwrap();
+        session.send_event("second".to_string()).await.unwrap();
+        session.send_event("third".to_string()).await.unwrap();
+        assert!(rx.try_recv().is_ok());
+
+        let missed = session.get_events_since(1);
+        assert_eq!(missed.len(), 2);
+        assert_eq!(missed[0], "id: 2\ndata: second\n\n");
+        assert_eq!(missed[1], "id: 3\ndata: third\n\n");
+    }
+}
