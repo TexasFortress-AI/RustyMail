@@ -175,6 +175,45 @@ pub async fn create_test_dashboard_state(test_name: &str) -> web::Data<Dashboard
     })
 }
 
+/// Helper to register an account backed by the in-process TLS fake IMAP server.
+pub async fn register_fake_imap_account(state: &web::Data<DashboardState>, email: &str, port: u16) {
+    use rustymail::dashboard::services::account::Account;
+
+    std::env::set_var("RUSTYMAIL_ALLOW_INVALID_MAIL_CERTS", "true");
+    let account = Account {
+        email_address: email.to_string(),
+        id: email.to_string(),
+        display_name: email.to_string(),
+        provider_type: None,
+        imap_host: "127.0.0.1".to_string(),
+        imap_port: port as i64,
+        imap_user: email.to_string(),
+        imap_pass: "pw".to_string(),
+        imap_use_tls: true,
+        imap_use_starttls: false,
+        smtp_host: None,
+        smtp_port: None,
+        smtp_user: None,
+        smtp_pass: None,
+        smtp_use_tls: None,
+        smtp_use_starttls: None,
+        is_active: true,
+        is_default: true,
+        connection_status: None,
+        oauth_provider: None,
+        oauth_access_token: None,
+        oauth_refresh_token: None,
+        oauth_token_expiry: None,
+    };
+    state
+        .account_service
+        .lock()
+        .await
+        .create_account(account)
+        .await
+        .expect("create fake IMAP account");
+}
+
 /// Helper function to clean up test database files
 pub fn cleanup_test_db(test_name: &str) {
     let db_path = format!("test_data/mcp_{}_test.db", test_name);

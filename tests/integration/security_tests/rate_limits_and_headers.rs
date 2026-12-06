@@ -11,19 +11,83 @@ use super::*;
 // Rate Limiting Tests (for Task 28)
 // ============================================================================
 
-/// Test that rate limiting validators exist
+/// Test that rate limiting isolates distinct client IPs and honours whitelisted IPs
 #[tokio::test]
+#[serial]
 async fn test_rate_limiting_validators_exist() {
-    println!("=== SECURITY TEST: Rate Limiting Validators ===");
+    use rustymail::api::rate_limit::{RateLimitConfig, RateLimitMiddleware};
 
-    // The rate limiting logic exists but may not be wired into all routes
-    // This test verifies the validators are available
+    setup_test_env();
+    let rate_limit_config = RateLimitConfig {
+        per_ip_per_minute: 1,
+        per_ip_per_hour: 100,
+        whitelist_ips: vec!["10.0.0.99".to_string()],
+    };
 
-    // Test IP rate limiting function exists and works
-    // Note: This tests the validation module, not the middleware integration
+    let app = test::init_service(
+        App::new()
+            .wrap(RateLimitMiddleware::new(rate_limit_config))
+            .route("/api/health", web::get().to(|| async { "ok" })),
+    )
+    .await;
 
-    println!("  Rate limiting validation module exists");
-    println!("  NOTE: Integration with REST/MCP routes to be verified in Task 28");
+    // Client A exhausts its quota on request 1 and is blocked on request 2
+    let resp_a1 = test::call_service(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/health")
+            .insert_header(("X-Forwarded-For", "203.0.113.10"))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(resp_a1.status(), StatusCode::OK);
+
+    let resp_a2 = test::call_service(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/health")
+            .insert_header(("X-Forwarded-For", "203.0.113.10"))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(
+        resp_a2.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "second request from same IP must be rate-limited"
+    );
+
+    // Client B has an independent counter and still succeeds
+    let resp_b1 = test::call_service(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/health")
+            .insert_header(("X-Forwarded-For", "203.0.113.20"))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(
+        resp_b1.status(),
+        StatusCode::OK,
+        "distinct client IP must have an independent rate limit bucket"
+    );
+
+    // Whitelisted IP bypasses the per-minute limit
+    for attempt in 0..3 {
+        let resp_wl = test::call_service(
+            &app,
+            test::TestRequest::get()
+                .uri("/api/health")
+                .insert_header(("X-Forwarded-For", "10.0.0.99"))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(
+            resp_wl.status(),
+            StatusCode::OK,
+            "whitelisted IP attempt {} must bypass rate limit",
+            attempt + 1
+        );
+    }
 }
 
 /// Test rate limit response headers are present (Task 28)
@@ -159,79 +223,49 @@ async fn test_rate_limit_429_response() {
 // Combined Security Tests
 // ============================================================================
 
-/// Test security headers are present in responses
+/// Test security-relevant response headers emitted by RustyMail routes
+/// (WWW-Authenticate on 401 from /mcp and Cache-Control: no-cache on the dashboard site).
 #[tokio::test]
 #[serial]
 async fn test_security_headers_baseline() {
     setup_test_env();
-    println!("=== SECURITY TEST: Security Headers (Baseline) ===");
-
     let dashboard_state = create_test_dashboard_state("security_headers").await;
+    let temp_dir = TempDir::new().unwrap();
+    fs::write(temp_dir.path().join("index.html"), "<html>ok</html>").unwrap();
 
     let app = test::init_service(
         App::new()
             .app_data(dashboard_state.clone())
-            .route("/api/health", web::get().to(|| async { "ok" })),
+            .configure(rustymail::api::mcp_http::configure_mcp_routes)
+            .configure(|cfg| {
+                rustymail::dashboard::static_site::configure_dashboard_site(cfg, temp_dir.path())
+            }),
     )
     .await;
 
-    let req = test::TestRequest::get().uri("/api/health").to_request();
+    // Unauthenticated /mcp must return 401 with WWW-Authenticate challenge header
+    let mcp_req = test::TestRequest::post()
+        .uri("/mcp")
+        .set_json(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}))
+        .to_request();
+    let mcp_resp = test::call_service(&app, mcp_req).await;
+    assert_eq!(mcp_resp.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        mcp_resp.headers().contains_key(header::WWW_AUTHENTICATE),
+        "401 from /mcp must include WWW-Authenticate header"
+    );
 
-    let resp = test::call_service(&app, req).await;
-
-    // Check for recommended security headers
-    let headers_to_check = vec![
-        ("X-Content-Type-Options", "nosniff"),
-        ("X-Frame-Options", "DENY"),
-        ("X-XSS-Protection", "1; mode=block"),
-    ];
-
-    for (header_name, _expected) in headers_to_check {
-        if resp.headers().contains_key(header_name) {
-            println!("  {} header present", header_name);
-        } else {
-            println!("  BASELINE: {} header not present", header_name);
-        }
-    }
-}
-
-/// Summary test that documents all security baselines
-#[tokio::test]
-async fn test_security_baseline_summary() {
-    println!("\n========================================");
-    println!("SECURITY BASELINE SUMMARY");
-    println!("========================================\n");
-
-    println!("Task 22 (CORS): FIXED");
-    println!("  - Implemented: Whitelist via ALLOWED_ORIGINS env var");
-    println!("  - Default: localhost:9439 and 127.0.0.1:9439 for development");
-    println!("  - Supports credentials, specific methods/headers\n");
-
-    println!("Task 23 (Origin Validation): FIXED");
-    println!("  - Implemented: Exact origin matching using ALLOWED_ORIGINS env var");
-    println!("  - Missing Origin header still allowed for CLI clients (intentional)");
-    println!("  - Blocks substring attacks like 'evil.localhost.com'\n");
-
-    println!("Task 24 (Hardcoded Credentials): FIXED");
-    println!("  - Implemented: init_from_env() loads API key from RUSTYMAIL_API_KEY");
-    println!("  - .env.example uses placeholder with security guidance");
-    println!("  - init_with_test_defaults() is now #[cfg(test)] only\n");
-
-    println!("Task 25 (MCP Authentication): FIXED");
-    println!("  - Implemented: validate_api_key() in mcp_http.rs");
-    println!("  - Extracts key from X-Api-Key or Authorization: Bearer headers");
-    println!("  - Returns 401 with WWW-Authenticate header for invalid/missing key\n");
-
-    println!("Task 27 (Path Traversal):");
-    println!("  - Current: Basic character sanitization only");
-    println!("  - Fix: Add canonicalization + containment checks\n");
-
-    println!("Task 28 (Rate Limiting):");
-    println!("  - Current: Validators exist but not wired to all routes");
-    println!("  - Fix: Add middleware to REST and MCP paths\n");
-
-    println!("========================================");
-    println!("Run: cargo test --test integration security_tests");
-    println!("to verify security fixes as they are implemented");
-    println!("========================================\n");
+    // Built dashboard static site must emit Cache-Control: no-cache
+    let site_req = test::TestRequest::get().uri("/").to_request();
+    let site_resp = test::call_service(&app, site_req).await;
+    assert_eq!(site_resp.status(), StatusCode::OK);
+    let cache_control = site_resp
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .and_then(|v| v.to_str().ok());
+    assert_eq!(
+        cache_control,
+        Some("no-cache"),
+        "dashboard static site must send Cache-Control: no-cache"
+    );
 }

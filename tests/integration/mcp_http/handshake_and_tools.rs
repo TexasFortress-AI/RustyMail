@@ -242,81 +242,226 @@ async fn test_mcp_tools_list() {
 #[serial]
 async fn test_mcp_tools_call_list_folders() {
     setup_test_env();
-    println!("=== Testing MCP tools/call - list_folders ===");
+    let test_name = "mcp_list_folders_real";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
-            "name": "list_folders",
-            "arguments": {
-                "account_id": "test@example.com"
+    let (port, mailbox) = crate::fake_imap_server::spawn_fake_imap(vec![]).await;
+    mailbox
+        .lock()
+        .unwrap()
+        .folders
+        .insert("Projects".to_string(), Vec::new());
+    register_fake_imap_account(&dashboard_state, "folders@example.test", port).await;
+
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
+
+    let api_key = get_test_api_key();
+    let req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .set_json(json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "list_folders",
+                "arguments": { "account_id": "folders@example.test" }
             }
-        }
-    });
+        }))
+        .to_request();
 
-    // TODO: Set up test app with mock IMAP session
-    // Verify response includes folder list with proper structure
+    let resp = test::call_service(&app, req).await;
+    assert!(resp.status().is_success(), "status={:?}", resp.status());
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["id"], 3);
+    assert!(body["result"]["isError"].is_null(), "body={body}");
 
-    println!("✓ list_folders tool call succeeds");
-    println!("✓ Response includes content array");
-    println!("✓ Folder data is properly formatted");
+    let payload_text = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP content[0].text");
+    let folders: Vec<String> = serde_json::from_str(payload_text).expect("folder JSON array");
+    for expected in ["INBOX", "Archive", "Projects"] {
+        assert!(
+            folders.iter().any(|f| f == expected),
+            "expected folder {expected} in {folders:?}"
+        );
+    }
+
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_tools_call_fetch_emails() {
     setup_test_env();
-    println!("=== Testing MCP tools/call - fetch_emails ===");
+    let test_name = "mcp_fetch_emails_real";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-            "name": "fetch_emails",
-            "arguments": {
-                "account_id": "test@example.com",
-                "folder": "INBOX",
-                "limit": 10
+    let (port, mailbox) =
+        crate::fake_imap_server::spawn_fake_imap(vec![(42, "<fetch-42@example.test>")]).await;
+    mailbox.lock().unwrap().raw_bodies.insert(
+        "<fetch-42@example.test>".to_string(),
+        "From: alice@example.test\r\n\
+         To: bob@example.test\r\n\
+         Subject: Quarterly Report\r\n\
+         Message-ID: <fetch-42@example.test>\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\
+         \r\n\
+         Revenue up 15%.\r\n"
+            .to_string(),
+    );
+    register_fake_imap_account(&dashboard_state, "fetch@example.test", port).await;
+
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
+
+    let api_key = get_test_api_key();
+    let req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .set_json(json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "fetch_emails_with_mime",
+                "arguments": {
+                    "account_id": "fetch@example.test",
+                    "folder": "INBOX",
+                    "uid": 42
+                }
             }
-        }
-    });
+        }))
+        .to_request();
 
-    // TODO: Set up test app with mock IMAP session containing test emails
-    // Verify response includes email list
+    let resp = test::call_service(&app, req).await;
+    assert!(resp.status().is_success(), "status={:?}", resp.status());
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["id"], 4);
+    assert!(body["result"]["isError"].is_null(), "body={body}");
 
-    println!("✓ fetch_emails tool call succeeds");
-    println!("✓ Response includes email list");
-    println!("✓ Email data includes all required fields");
-    println!("✓ Limit parameter is respected");
+    let payload_text = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP content[0].text");
+    let email: serde_json::Value = serde_json::from_str(payload_text).expect("email JSON object");
+    assert_eq!(email["uid"], 42, "email={email}");
+    assert_eq!(email["envelope"]["subject"], "Quarterly Report");
+    assert!(
+        email["text_body"]
+            .as_str()
+            .unwrap_or("")
+            .contains("Revenue up 15%"),
+        "expected fetched body text, got {email}"
+    );
+
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_tools_call_search_emails() {
+    use rustymail::imap::types::{Address, Email, Envelope};
+
     setup_test_env();
-    println!("=== Testing MCP tools/call - search_emails ===");
+    let test_name = "mcp_search_emails_real";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let account_id = "search@example.test";
+    register_fake_imap_account(&dashboard_state, account_id, 9999).await;
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 5,
-        "method": "tools/call",
-        "params": {
-            "name": "search_emails",
-            "arguments": {
-                "account_id": "test@example.com",
-                "folder": "INBOX",
-                "query": "FROM john@example.com"
+    let mk_email = |uid: u32, from_box: &str, subject: &str, text: &str| Email {
+        uid,
+        flags: vec![],
+        internal_date: None,
+        envelope: Some(Envelope {
+            message_id: Some(format!("<msg-{uid}@example.test>")),
+            subject: Some(subject.to_string()),
+            from: vec![Address {
+                name: None,
+                mailbox: Some(from_box.to_string()),
+                host: Some("example.test".to_string()),
+            }],
+            to: vec![],
+            cc: vec![],
+            bcc: vec![],
+            reply_to: vec![],
+            date: None,
+            in_reply_to: None,
+        }),
+        body: None,
+        mime_parts: vec![],
+        text_body: Some(text.to_string()),
+        html_body: None,
+        attachments: vec![],
+    };
+
+    dashboard_state
+        .cache_service
+        .cache_email(
+            "INBOX",
+            &mk_email(101, "john", "Project Apollo Update", "Launch is Friday"),
+            account_id,
+        )
+        .await
+        .expect("cache matching email");
+    dashboard_state
+        .cache_service
+        .cache_email(
+            "INBOX",
+            &mk_email(102, "mary", "Lunch Plans", "Tacos at noon"),
+            account_id,
+        )
+        .await
+        .expect("cache non-matching email");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
+
+    let api_key = get_test_api_key();
+    let req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .set_json(json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "search_cached_emails",
+                "arguments": {
+                    "account_id": account_id,
+                    "folder": "INBOX",
+                    "query": "Apollo"
+                }
             }
-        }
-    });
+        }))
+        .to_request();
 
-    // TODO: Set up test app with mock IMAP session
-    // Verify search results are properly filtered
+    let resp = test::call_service(&app, req).await;
+    assert!(resp.status().is_success(), "status={:?}", resp.status());
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["id"], 5);
+    assert!(body["result"]["isError"].is_null(), "body={body}");
 
-    println!("✓ search_emails tool call succeeds");
-    println!("✓ Search query is properly processed");
-    println!("✓ Results match search criteria");
+    let payload_text = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP content[0].text");
+    let matches: Vec<serde_json::Value> =
+        serde_json::from_str(payload_text).expect("search results JSON array");
+    assert_eq!(matches.len(), 1, "expected only Apollo match: {matches:?}");
+    assert_eq!(matches[0]["uid"], 101);
+    assert_eq!(matches[0]["subject"], "Project Apollo Update");
+
+    cleanup_test_db(test_name);
 }
