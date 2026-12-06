@@ -45,6 +45,7 @@ pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
 pub mod mcp_uids_schema_tests;
 pub mod message_id_tests;
 pub mod new_tools_tests;
+pub mod no_hollow_tests;
 pub mod oauth_tests;
 pub mod smtp_service_tests;
 pub mod special_folders_tests;
@@ -68,4 +69,4 @@ pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
-pub mod wire_flag_tests; // "Active Connections" counts connected dashboards
+pub mod wire_flag_tests;
