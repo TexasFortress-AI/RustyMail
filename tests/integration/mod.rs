@@ -15,6 +15,7 @@ pub mod dashboard; // Dashboard API endpoints integration tests
 pub mod dashboard_accounts; // Account endpoints: create, read, update, default, delete
 pub mod dashboard_attachments; // Attachment list, download, ZIP and not-found, end to end
 pub mod dashboard_auth; // Every /api/dashboard route requires the API key
+pub mod dashboard_config_stats; // Config, stats, and error-handling endpoints
 pub mod dashboard_send_email; // POST /emails/send queues exactly the message asked for
 pub mod dashboard_session; // Browser login: HttpOnly session cookie, same-origin only
 pub mod dashboard_static_site; // Backend serves the built dashboard at /
