@@ -15,7 +15,7 @@ use tokio::sync::RwLock;
 // Store for metrics data
 #[derive(Debug)]
 struct MetricsStore {
-    active_imap_connections: usize, // Now tracks actual IMAP connections from pool
+    active_dashboard_clients: usize, // Dashboards connected to the event stream
     cpu_usage: f32,
     memory_usage: f32,
     #[allow(dead_code)] // Keep for potential future uptime calculation
@@ -30,7 +30,7 @@ struct MetricsStore {
 impl Default for MetricsStore {
     fn default() -> Self {
         Self {
-            active_imap_connections: 0, // Now tracks actual IMAP connections from pool
+            active_dashboard_clients: 0,
             cpu_usage: 0.0,
             memory_usage: 0.0,
             start_time: Instant::now(),
@@ -55,6 +55,11 @@ impl MetricsService {
         // and potentially store it in a global registry
     }
 
+    /// Records how many dashboards are connected to the event stream.
+    pub async fn set_active_dashboard_clients(&self, count: usize) {
+        self.metrics_store.write().await.active_dashboard_clients = count;
+    }
+
     pub fn new(collection_interval: Duration) -> Self {
         let metrics_store = Arc::new(RwLock::new(MetricsStore::default()));
         // Don't spawn task here, will be spawned from main.rs after state is created
@@ -64,11 +69,7 @@ impl MetricsService {
         }
     }
 
-    async fn collect_metrics(
-        sys: Option<&mut System>,
-        store: Arc<RwLock<MetricsStore>>,
-        connection_pool: Arc<crate::connection_pool::ConnectionPool>,
-    ) {
+    async fn collect_metrics(sys: Option<&mut System>, store: Arc<RwLock<MetricsStore>>) {
         let mut store_guard = store.write().await;
 
         // System metrics, when this platform reports them
@@ -83,17 +84,6 @@ impl MetricsService {
                 (sys.used_memory() as f32 / sys.total_memory() as f32) * 100.0;
         }
 
-        // --- Get active IMAP connection count from connection pool ---
-        let pool_stats = connection_pool.stats().await;
-        store_guard.active_imap_connections = pool_stats.active_connections;
-        debug!(
-            "Collected IMAP connection pool stats: active={}, total={}, available={}",
-            pool_stats.active_connections,
-            pool_stats.total_connections,
-            pool_stats.available_connections
-        );
-        // --- End connection count ---
-
         // TODO: Update request_rate_points (needs tracking mechanism)
         if store_guard.request_timestamps.len() >= 24 {
             store_guard.request_timestamps.pop_front();
@@ -102,8 +92,8 @@ impl MetricsService {
 
         store_guard.last_updated = Utc::now();
         debug!(
-            "Collected metrics - CPU: {:.1}%, Mem: {:.1}%, Active IMAP Connections: {}",
-            store_guard.cpu_usage, store_guard.memory_usage, store_guard.active_imap_connections
+            "Collected metrics - CPU: {:.1}%, Mem: {:.1}%, connected dashboards: {}",
+            store_guard.cpu_usage, store_guard.memory_usage, store_guard.active_dashboard_clients
         );
     }
 
@@ -140,7 +130,7 @@ impl MetricsService {
         };
 
         DashboardStats {
-            active_dashboard_sse_clients: store.active_imap_connections, // Now tracks actual IMAP connections
+            active_dashboard_sse_clients: store.active_dashboard_clients,
             requests_per_minute,
             average_response_time_ms,
             system_health: SystemHealth {
@@ -192,11 +182,8 @@ impl MetricsService {
         }
     }
 
-    // Start background collection task with only the connection pool (breaks circular reference)
-    pub fn start_background_collection(
-        &self,
-        connection_pool: Arc<crate::connection_pool::ConnectionPool>,
-    ) {
+    // Start the background task that refreshes the system metrics
+    pub fn start_background_collection(&self) {
         let metrics_store_clone = Arc::clone(&self.metrics_store);
         let collection_interval = self.collection_interval;
 
@@ -211,13 +198,7 @@ impl MetricsService {
 
             loop {
                 interval.tick().await;
-                // Only pass the connection pool, not the entire DashboardState
-                MetricsService::collect_metrics(
-                    sys.as_mut(),
-                    metrics_store_clone.clone(),
-                    connection_pool.clone(),
-                )
-                .await;
+                MetricsService::collect_metrics(sys.as_mut(), metrics_store_clone.clone()).await;
             }
         });
         info!("Started background metrics collection task");

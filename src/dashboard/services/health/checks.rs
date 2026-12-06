@@ -10,11 +10,6 @@ use super::*;
 impl HealthService {
     // Check all system components
     pub(super) async fn check_all_components(&self) {
-        // Check IMAP connection pool
-        if let Some(pool) = &self.connection_pool {
-            self.check_connection_pool(pool).await;
-        }
-
         // Check REST API endpoint (if configured)
         self.check_rest_api_health().await;
 
@@ -26,35 +21,6 @@ impl HealthService {
 
         // Update resource metrics
         self.update_resource_metrics().await;
-    }
-
-    // Check connection pool health
-    async fn check_connection_pool(&self, pool: &Arc<ConnectionPool>) {
-        let start = Instant::now();
-        let stats = pool.stats().await;
-        let response_time = start.elapsed().as_millis() as u64;
-
-        let status = if stats.acquire_timeouts > 10 {
-            HealthStatus::Unhealthy
-        } else if stats.active_connections > self.thresholds.connection_pool_warning {
-            HealthStatus::Degraded
-        } else {
-            HealthStatus::Healthy
-        };
-
-        let health = ComponentHealth {
-            name: "connection_pool".to_string(),
-            status,
-            message: Some(format!(
-                "Active: {}, Available: {}, Timeouts: {}",
-                stats.active_connections, stats.available_connections, stats.acquire_timeouts
-            )),
-            last_check: Utc::now(),
-            response_time_ms: Some(response_time),
-        };
-
-        let mut components = self.components.write().await;
-        components.insert("connection_pool".to_string(), health);
     }
 
     // Check REST API health

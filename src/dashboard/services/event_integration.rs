@@ -106,25 +106,6 @@ async fn start_health_monitor(dashboard_state: Arc<DashboardState>) {
                     .await;
             }
 
-            // Check connection pool health
-            let pool_stats = dashboard_state.connection_pool.stats().await;
-            if pool_stats.acquire_timeouts > 10 {
-                issues.push("Connection pool experiencing timeouts".to_string());
-                healthy = false;
-
-                dashboard_state
-                    .event_bus
-                    .publish_system_alert(
-                        AlertLevel::Error,
-                        format!(
-                            "Connection pool has {} acquire timeouts",
-                            pool_stats.acquire_timeouts
-                        ),
-                        None,
-                    )
-                    .await;
-            }
-
             // Publish health change event if status changed
             if healthy != last_health_status {
                 dashboard_state

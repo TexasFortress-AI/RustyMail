@@ -17,7 +17,6 @@
 //! updated as security fixes are implemented to verify the fixes work.
 
 use actix_web::{http::header, http::StatusCode, test, web, App};
-use async_trait::async_trait;
 use serde_json::json;
 use serial_test::serial;
 use sqlx::SqlitePool;
@@ -28,14 +27,12 @@ use tokio::sync::Mutex as TokioMutex;
 
 use dashmap::DashMap;
 use rustymail::config::Settings;
-use rustymail::connection_pool::{ConnectionFactory, ConnectionPool, PoolConfig};
 use rustymail::dashboard::api::sse::SseManager;
 use rustymail::dashboard::services::{
     AccountService, AiService, CacheConfig, CacheService, ClientManager, ConfigService,
     DashboardState, EmailService, EventBus, MetricsService, OAuthConfig, OAuthService,
     OutboxQueueService, SmtpService, SyncService,
 };
-use rustymail::imap::{AsyncImapSessionWrapper, ImapClient, ImapError};
 use rustymail::prelude::CloneableImapSessionFactory;
 
 mod cors;
@@ -113,24 +110,8 @@ async fn create_test_dashboard_state(test_name: &str) -> web::Data<DashboardStat
     });
     let imap_session_factory = CloneableImapSessionFactory::new(mock_factory);
 
-    struct MockConnectionFactory;
-
-    #[async_trait]
-    impl ConnectionFactory for MockConnectionFactory {
-        async fn create(&self) -> Result<Arc<ImapClient<AsyncImapSessionWrapper>>, ImapError> {
-            Err(ImapError::Connection("Mock connection pool".to_string()))
-        }
-
-        async fn validate(&self, _client: &Arc<ImapClient<AsyncImapSessionWrapper>>) -> bool {
-            true
-        }
-    }
-
-    let connection_pool =
-        ConnectionPool::new(Arc::new(MockConnectionFactory), PoolConfig::default());
-
     let email_service = Arc::new(
-        EmailService::new(imap_session_factory.clone(), connection_pool.clone())
+        EmailService::new(imap_session_factory.clone())
             .with_cache(cache_service.clone())
             .with_account_service(account_service.clone()),
     );
@@ -174,7 +155,6 @@ async fn create_test_dashboard_state(test_name: &str) -> web::Data<DashboardStat
         health_service: None,
         config,
         imap_session_factory,
-        connection_pool,
         jobs: Arc::new(DashMap::new()),
         job_persistence: None,
         oauth_service: Arc::new(OAuthService::new(OAuthConfig { microsoft: None })),
