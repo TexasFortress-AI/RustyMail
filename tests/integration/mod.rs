@@ -22,6 +22,7 @@ pub mod fake_imap_append; // APPEND for the fake IMAP server
 pub mod fake_imap_flags; // \Seen and CONDSTORE for the fake IMAP server
 pub mod fake_imap_server; // TLS fake IMAP server shared by account-routing tests
 pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
+pub mod folder_sync_and_jobs; // SyncService folder sync & JobPersistenceService lifecycle
 pub mod health_probe; // GET /health is the open liveness probe
 pub mod mcp_http; // MCP HTTP endpoint integration tests
 pub mod mcp_stdio; // MCP stdio proxy integration tests

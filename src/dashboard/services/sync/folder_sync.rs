@@ -31,10 +31,25 @@ impl SyncService {
         // Use the email address directly as the account ID
         let account_email = &account.email_address;
 
+        // Preserve existing watermark while marking Syncing (or resetting to Idle on error)
+        let existing_last_uid = self
+            .cache_service
+            .get_sync_state(folder_name, account_email)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|s| s.last_uid_synced)
+            .unwrap_or(0);
+
         // Update sync status
         if let Err(e) = self
             .cache_service
-            .update_sync_state(folder_name, 0, SyncStatus::Syncing, account_email)
+            .update_sync_state(
+                folder_name,
+                existing_last_uid,
+                SyncStatus::Syncing,
+                account_email,
+            )
             .await
         {
             warn!("Failed to update sync state: {}", e);
@@ -52,7 +67,12 @@ impl SyncService {
             );
             if let Err(reset_err) = self
                 .cache_service
-                .update_sync_state(folder_name, 0, SyncStatus::Idle, account_email)
+                .update_sync_state(
+                    folder_name,
+                    existing_last_uid,
+                    SyncStatus::Idle,
+                    account_email,
+                )
                 .await
             {
                 warn!("Failed to reset sync state after error: {}", reset_err);
