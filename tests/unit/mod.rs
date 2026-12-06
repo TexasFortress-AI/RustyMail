@@ -36,10 +36,10 @@ pub mod cache_service_tests;
 pub mod chat_closing_tests;
 pub mod chat_tool_gate_tests;
 pub mod child_reaper_tests;
+pub mod dashboard_client_count_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
 pub mod health_resources_tests;
-pub mod imap_keepalive_tests;
 pub mod mail_provider_tests;
 pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
 pub mod mcp_uids_schema_tests;
@@ -69,4 +69,4 @@ pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
-pub mod wire_flag_tests; // Every test must be able to fail
+pub mod wire_flag_tests;

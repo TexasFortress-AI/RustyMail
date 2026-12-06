@@ -10,19 +10,6 @@
   src/test_mail_parser_leak.rs::test_mail_parser_memory_leak
   src/test_mail_parser_leak.rs::test_our_email_struct_memory
   tests/integration/chatbot_integration.rs::test_ai_service_mock_initialization
-  tests/integration/connection_pool.rs::test_cleanup_disconnected
-  tests/integration/connection_pool.rs::test_concurrent_acquisition
-  tests/integration/connection_pool.rs::test_concurrent_creation_limit
-  tests/integration/connection_pool.rs::test_connection_reuse
-  tests/integration/connection_pool.rs::test_connection_validation
-  tests/integration/connection_pool.rs::test_force_disconnect
-  tests/integration/connection_pool.rs::test_health_checks
-  tests/integration/connection_pool.rs::test_idle_timeout
-  tests/integration/connection_pool.rs::test_maintains_min_connections
-  tests/integration/connection_pool.rs::test_max_session_duration
-  tests/integration/connection_pool.rs::test_pool_exhaustion
-  tests/integration/connection_pool.rs::test_session_handle_lifecycle
-  tests/integration/connection_pool.rs::test_session_info
   tests/integration/dashboard.rs::test_execute_mcp_tool
   tests/integration/dashboard.rs::test_get_ai_models
   tests/integration/dashboard.rs::test_get_ai_providers
@@ -70,6 +57,4 @@
   tests/integration/security_tests/rate_limits_and_headers.rs::test_security_headers_baseline
   tests/unit/ai_service_tests.rs::test_ai_service_new_mock
   tests/unit/attachment_tests.rs::test_attachment_tests_exist
-  tests/unit/imap_keepalive_tests.rs::test_connection_pool_health_check
-  tests/unit/imap_keepalive_tests.rs::test_health_check_interval
   tests/unit/smtp_service_tests.rs::test_smtp_service_tests_exist

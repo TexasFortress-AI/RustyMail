@@ -8,7 +8,6 @@
 //! Each account gets a real TCP fake IMAP server, so routing is exercised end to end.
 
 use super::fake_imap_server::{spawn_fake_imap, FakeMessage, MoveBehavior, SharedMailbox};
-use rustymail::connection_pool::{ConnectionPool, ImapConnectionFactory, PoolConfig};
 use rustymail::dashboard::services::account::{Account, AccountService};
 use rustymail::dashboard::services::email::EmailService;
 use rustymail::imap::error::ImapError;
@@ -91,15 +90,8 @@ pub(super) async fn harness(messages_in_b: Vec<(u32, &str)>) -> RoutingHarness {
         uses.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Err(ImapError::Connection("default session used".to_string())) })
     }));
-    let pool_factory = Arc::new(ImapConnectionFactory::new(
-        "127.0.0.1".to_string(),
-        1,
-        "unused".to_string(),
-        "unused".to_string(),
-    ));
-    let connection_pool = ConnectionPool::new(pool_factory, PoolConfig::default());
-    let service = EmailService::new(imap_factory, connection_pool)
-        .with_account_service(Arc::new(TokioMutex::new(accounts)));
+    let service =
+        EmailService::new(imap_factory).with_account_service(Arc::new(TokioMutex::new(accounts)));
 
     RoutingHarness {
         service,
