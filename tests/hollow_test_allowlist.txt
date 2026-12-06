@@ -38,16 +38,6 @@
   tests/integration/dashboard.rs::test_update_imap_config
   tests/integration/dashboard.rs::test_update_rest_config
   tests/integration/dashboard.rs::test_validate_config
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_accept_header_handling
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_concurrent_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_invalid_tool_name
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_error_handling_missing_required_params
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_jsonrpc_batch_requests
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_origin_validation
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_cleanup
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_session_management
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_reconnection
-  tests/integration/mcp_http/protocol_errors_and_transport.rs::test_mcp_sse_stream_connection
   tests/unit/ai_service_tests.rs::test_ai_service_new_mock
   tests/unit/attachment_tests.rs::test_attachment_tests_exist
   tests/unit/smtp_service_tests.rs::test_smtp_service_tests_exist
