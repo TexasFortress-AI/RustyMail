@@ -50,20 +50,37 @@ pub fn reply_text(body: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Ids of the models that can chat in an OpenAI-compatible model list.
+/// Ids of the models that can chat in an OpenAI-compatible model list,
+/// including any llama-swap aliases advertised under `meta.llamaswap.aliases`.
 /// model_serve may report a model's capabilities under
 /// meta.model_serve.capabilities; models without "completion" are left out.
 pub fn model_ids(body: &Value) -> Vec<String> {
-    body["data"]
-        .as_array()
-        .map(|models| {
-            models
-                .iter()
-                .filter(|model| can_chat(capabilities(model).as_deref()))
-                .filter_map(|model| model["id"].as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+    let Some(models) = body["data"].as_array() else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut ids = Vec::new();
+    for model in models
+        .iter()
+        .filter(|model| can_chat(capabilities(model).as_deref()))
+    {
+        let primary = model["id"].as_str().into_iter();
+        let aliases = model["meta"]["llamaswap"]["aliases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        for name in primary
+            .chain(aliases)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if seen.insert(name.to_string()) {
+                ids.push(name.to_string());
+            }
+        }
+    }
+    ids
 }
 
 fn capabilities(model: &Value) -> Option<Vec<String>> {
