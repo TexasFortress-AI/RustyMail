@@ -76,10 +76,22 @@ pub async fn trigger_email_sync(
             let pid = child.id();
             info!("Spawned sync process (pid: {})", pid);
 
-            // Wait briefly to see if it exits immediately with "already running" code
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            // Poll briefly to see if it exits immediately (e.g. exit code 2 = already running)
+            let wait_ms = std::env::var("RUSTYMAIL_SYNC_CHECK_WAIT_MS")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(100);
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
+            let wait_result = loop {
+                match child.try_wait() {
+                    Ok(None) if tokio::time::Instant::now() < deadline => {
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                    other => break other,
+                }
+            };
 
-            match child.try_wait() {
+            match wait_result {
                 Ok(Some(status)) => {
                     // Process exited already
                     if status.code() == Some(2) {

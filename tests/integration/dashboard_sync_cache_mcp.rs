@@ -18,12 +18,29 @@ fn api_key() -> String {
     std::env::var("RUSTYMAIL_API_KEY").expect("setup_test_env sets RUSTYMAIL_API_KEY")
 }
 
-struct SyncBinEnvGuard(Option<String>);
+struct SyncBinEnvGuard {
+    prev_bin: Option<String>,
+    prev_wait: Option<String>,
+}
+impl SyncBinEnvGuard {
+    fn new() -> Self {
+        let guard = Self {
+            prev_bin: std::env::var("RUSTYMAIL_SYNC_BINARY").ok(),
+            prev_wait: std::env::var("RUSTYMAIL_SYNC_CHECK_WAIT_MS").ok(),
+        };
+        std::env::set_var("RUSTYMAIL_SYNC_CHECK_WAIT_MS", "2000");
+        guard
+    }
+}
 impl Drop for SyncBinEnvGuard {
     fn drop(&mut self) {
-        match &self.0 {
+        match &self.prev_bin {
             Some(prev) => std::env::set_var("RUSTYMAIL_SYNC_BINARY", prev),
             None => std::env::remove_var("RUSTYMAIL_SYNC_BINARY"),
+        }
+        match &self.prev_wait {
+            Some(prev) => std::env::set_var("RUSTYMAIL_SYNC_CHECK_WAIT_MS", prev),
+            None => std::env::remove_var("RUSTYMAIL_SYNC_CHECK_WAIT_MS"),
         }
     }
 }
@@ -257,7 +274,7 @@ async fn get_sync_status_reports_never_synced_and_persisted_sync_state() {
 async fn trigger_email_sync_passes_args_and_handles_exit_codes() {
     let name = "dash_sync_trigger";
     let (_state, app) = dashboard_app!(name);
-    let _guard = SyncBinEnvGuard(std::env::var("RUSTYMAIL_SYNC_BINARY").ok());
+    let _guard = SyncBinEnvGuard::new();
     let temp = tempfile::tempdir().unwrap();
     let args_log = temp.path().join("args.txt");
 
