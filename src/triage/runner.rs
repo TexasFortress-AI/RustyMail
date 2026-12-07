@@ -384,9 +384,17 @@ impl<C: Classifier> TriageRunner<C> {
                 });
             }
         }
+        let held = self.guards.hold(&proposal, message).is_some();
+        let model_bucket = proposal.bucket;
         let checked = self
             .guards
             .check(proposal, message, known, chrono::Utc::now());
+        // A guard hold or overrule (new sender to verify, prompt injection,
+        // correspondent, already replied) stays Keep even when the message
+        // carries bulk headers such as List-Unsubscribe or Precedence: list.
+        if held || (checked.bucket == Bucket::Keep && model_bucket != Bucket::Keep) {
+            return Ok(checked);
+        }
         // In the spam folder an unsubscribe header is no evidence of a real
         // newsletter (bulk phishing carries one too), so it never overrules a
         // Spam verdict there; measured on 405 rescued messages before shipping.

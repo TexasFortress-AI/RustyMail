@@ -16,6 +16,7 @@
 
 use super::codes::expiring_code;
 use super::message::TriageMessage;
+use super::spam_tag::untagged_subject;
 use super::{Bucket, Proposal};
 use chrono::Duration;
 use regex::Regex;
@@ -215,8 +216,12 @@ fn debt_collection(message: &TriageMessage) -> Option<Proposal> {
 }
 
 /// Bulk mail is Noise unless the model says it is accounting, legal, credit or
-/// an alert.
+/// an alert, or the mail server already tagged the subject as spam and the
+/// model agrees it is Spam.
 pub fn bulk_mail_default(message: &TriageMessage, model: Proposal) -> Proposal {
+    if model.bucket == Bucket::Spam && untagged_subject(&message.subject).is_some() {
+        return model;
+    }
     match bulk_mail(message) {
         Some(noise)
             if !matches!(
