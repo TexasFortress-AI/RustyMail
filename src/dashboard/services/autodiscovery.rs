@@ -268,7 +268,7 @@ impl AutodiscoveryService {
     }
 
     /// The first autoconfig document among `urls` that parses.
-    async fn fetch_autoconfig(
+    pub async fn fetch_autoconfig(
         &self,
         urls: Vec<String>,
         domain: &str,
