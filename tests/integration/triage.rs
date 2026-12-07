@@ -133,7 +133,7 @@ pub(super) async fn store() -> TriageStore {
 
 /// Record that the account has written to `address`: one cached message in
 /// a Sent folder, where KnownPeople reads correspondents from.
-async fn record_correspondent(store: &TriageStore, address: &str) {
+pub(super) async fn record_correspondent(store: &TriageStore, address: &str) {
     let pool = store.pool();
     sqlx::query(
         "INSERT OR IGNORE INTO accounts (email_address, display_name, imap_host, imap_user, imap_pass)
