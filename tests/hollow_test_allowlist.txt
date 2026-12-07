@@ -4,12 +4,6 @@
 # not listed here, and on any entry here that has been fixed or removed.
 # Written down on 2026-12-04 with 69 entries; see REPORT_fake_tests_2026-12-04.md.
 
-  src/client_test.rs::test_imap_client_basic
-  src/imap/atomic.rs::test_atomic_move
-  src/imap/atomic.rs::test_rollback
-  src/test_mail_parser_leak.rs::test_mail_parser_memory_leak
-  src/test_mail_parser_leak.rs::test_our_email_struct_memory
-  tests/integration/chatbot_integration.rs::test_ai_service_mock_initialization
   tests/integration/dashboard.rs::test_get_ai_models
   tests/integration/dashboard.rs::test_get_ai_providers
   tests/integration/dashboard.rs::test_get_config
@@ -26,6 +20,3 @@
   tests/integration/dashboard.rs::test_update_imap_config
   tests/integration/dashboard.rs::test_update_rest_config
   tests/integration/dashboard.rs::test_validate_config
-  tests/unit/ai_service_tests.rs::test_ai_service_new_mock
-  tests/unit/attachment_tests.rs::test_attachment_tests_exist
-  tests/unit/smtp_service_tests.rs::test_smtp_service_tests_exist

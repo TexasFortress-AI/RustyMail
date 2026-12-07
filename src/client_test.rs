@@ -6,16 +6,6 @@
 use crate::config::Settings;
 use crate::imap::client::ImapClient;
 
-#[cfg(test)]
-mod tests {
-    use tokio::test;
-
-    #[test]
-    async fn test_imap_client_basic() {
-        // Add tests here when needed
-    }
-}
-
 #[tokio::test]
 async fn test_config_loading() {
     // Use centralized test environment setup

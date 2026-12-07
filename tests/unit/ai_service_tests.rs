@@ -13,15 +13,6 @@ use rustymail::dashboard::services::ai::provider_manager::{
 use rustymail::dashboard::services::ai::AiService;
 
 #[tokio::test]
-async fn test_ai_service_new_mock() {
-    // Test creating a mock AI service
-    let service = AiService::new_mock();
-
-    // Verify mock service constructed (size_of_val keeps it "used" without assert!(true))
-    let _ = std::mem::size_of_val(&service);
-}
-
-#[tokio::test]
 async fn test_ai_service_mock_response_simple() {
     // Test that mock service accepts queries (without triggering MCP calls)
     let service = AiService::new_mock();

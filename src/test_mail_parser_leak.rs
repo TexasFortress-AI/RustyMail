@@ -3,15 +3,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Diagnostic helpers around mail_parser / Email memory behaviour.
+//! Deterministic Drop/parse tests for mail_parser and Email memory behaviour.
 //!
-//! Historical RSS-based "leak" tests lived here. Process RSS is not a reliable
-//! heap-leak detector under jemalloc (RustyMail's default allocator) or the
-//! system allocator: freed pages commonly remain mapped to the process, so CI
-//! runners saw large "leaks" after dropping ~50 MB of temporary buffers even
-//! though the values were dropped correctly. Those RSS checks are retained as
-//! `#[ignore]` diagnostics for local investigation; the active tests below are
-//! deterministic Drop/parse checks.
+//! Historical RSS-based "leak" checks were removed because process RSS is not a
+//! reliable heap-leak detector under jemalloc or the system allocator: freed
+//! pages commonly remain mapped to the process. The tests below verify parsing
+//! and dropping large buffers deterministically.
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use mail_parser::MessageParser;
@@ -82,20 +79,5 @@ mod tests {
         }
         assert_eq!(emails.len(), 5);
         drop(emails);
-    }
-
-    /// Local diagnostic only: RSS before/after allocating via mail_parser.
-    /// Ignored in normal CI — see module docs.
-    #[test]
-    #[ignore = "RSS-based leak detection is unreliable under jemalloc; run manually with --ignored --nocapture"]
-    fn test_mail_parser_memory_leak() {
-        eprintln!("Skipped in default test runs; enable with --ignored for local RSS diagnostics.");
-    }
-
-    /// Local diagnostic only: RSS before/after Email struct allocation.
-    #[test]
-    #[ignore = "RSS-based leak detection is unreliable under jemalloc; run manually with --ignored --nocapture"]
-    fn test_our_email_struct_memory() {
-        eprintln!("Skipped in default test runs; enable with --ignored for local RSS diagnostics.");
     }
 }
