@@ -2,15 +2,5 @@
 # Each must be made to check the behaviour it is named after, or deleted.
 # This list may only shrink: tests/unit/no_hollow_tests.rs fails on any hollow test
 # not listed here, and on any entry here that has been fixed or removed.
-# Written down on 2026-12-04 with 69 entries; see REPORT_fake_tests_2026-12-04.md.
-
-  tests/integration/dashboard.rs::test_get_config
-  tests/integration/dashboard.rs::test_get_dashboard_stats
-  tests/integration/dashboard.rs::test_invalid_account_id
-  tests/integration/dashboard.rs::test_invalid_json_body
-  tests/integration/dashboard.rs::test_missing_required_fields
-  tests/integration/dashboard.rs::test_unauthorized_access
-  tests/integration/dashboard.rs::test_update_dashboard_config
-  tests/integration/dashboard.rs::test_update_imap_config
-  tests/integration/dashboard.rs::test_update_rest_config
-  tests/integration/dashboard.rs::test_validate_config
+# Written down on 2026-12-04 with 69 entries (see REPORT_fake_tests_2026-12-04.md);
+# all 69 entries have been replaced or removed (0 remaining).
