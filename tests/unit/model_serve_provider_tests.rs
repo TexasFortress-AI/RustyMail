@@ -122,3 +122,35 @@ fn models_that_cannot_chat_are_left_out_of_the_menu() {
     ]});
     assert_eq!(model_ids(&list), vec!["ms/gemma4", "ms/llama-swap-model"]);
 }
+
+#[test]
+fn llama_swap_aliases_are_included_deduplicated_and_respect_chat_filter() {
+    let list = json!({"data": [
+        {
+            "id": "ms/hf.co-google-gemma-4-26b-a4b-it-qat-q4_0-gguf-25.2b-latest",
+            "meta": {
+                "llamaswap": {
+                    "aliases": [
+                        "ms/gemma4-26b-a4b-it-q4_k_m",
+                        "ms/gemma4-26b-a4b-it-q4_k_m",
+                        ""
+                    ]
+                }
+            }
+        },
+        {
+            "id": "ms/autotrust-jev-9b",
+            "meta": {
+                "model_serve": {"capabilities": ["decision"]},
+                "llamaswap": {"aliases": ["ms/jev-alias"]}
+            }
+        }
+    ]});
+    assert_eq!(
+        model_ids(&list),
+        vec![
+            "ms/hf.co-google-gemma-4-26b-a4b-it-qat-q4_0-gguf-25.2b-latest",
+            "ms/gemma4-26b-a4b-it-q4_k_m",
+        ]
+    );
+}
