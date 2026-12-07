@@ -30,6 +30,7 @@ pub mod fake_smtp_server; // TLS fake SMTP server shared by outbox/sending tests
 pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
 pub mod folder_sync_and_jobs; // SyncService folder sync & JobPersistenceService lifecycle
 pub mod health_probe; // GET /health is the open liveness probe
+pub mod jobs_and_events; // Dashboard jobs HTTP handlers and EventBus integration wrappers
 pub mod mcp_http; // MCP HTTP endpoint integration tests
 pub mod mcp_read_tools; // MCP analysis, filter, and lookup tool handlers
 pub mod mcp_stdio; // MCP stdio proxy integration tests
