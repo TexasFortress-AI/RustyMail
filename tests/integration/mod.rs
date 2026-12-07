@@ -19,6 +19,7 @@ pub mod dashboard_send_email; // POST /emails/send queues exactly the message as
 pub mod dashboard_session; // Browser login: HttpOnly session cookie, same-origin only
 pub mod dashboard_sse_events; // Connected clients, SSE stream, event types, and subscriptions
 pub mod dashboard_static_site; // Backend serves the built dashboard at /
+pub mod dashboard_sync_cache_mcp; // Cached emails, sync status/trigger, and MCP tool endpoints
 pub mod fake_imap_append; // APPEND for the fake IMAP server
 pub mod fake_imap_flags; // \Seen and CONDSTORE for the fake IMAP server
 pub mod fake_imap_server; // TLS fake IMAP server shared by account-routing tests

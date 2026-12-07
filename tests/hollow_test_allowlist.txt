@@ -10,22 +10,17 @@
   src/test_mail_parser_leak.rs::test_mail_parser_memory_leak
   src/test_mail_parser_leak.rs::test_our_email_struct_memory
   tests/integration/chatbot_integration.rs::test_ai_service_mock_initialization
-  tests/integration/dashboard.rs::test_execute_mcp_tool
   tests/integration/dashboard.rs::test_get_ai_models
   tests/integration/dashboard.rs::test_get_ai_providers
-  tests/integration/dashboard.rs::test_get_cached_emails
   tests/integration/dashboard.rs::test_get_config
   tests/integration/dashboard.rs::test_get_dashboard_stats
-  tests/integration/dashboard.rs::test_get_sync_status
   tests/integration/dashboard.rs::test_invalid_account_id
   tests/integration/dashboard.rs::test_invalid_json_body
-  tests/integration/dashboard.rs::test_list_mcp_tools
   tests/integration/dashboard.rs::test_missing_required_fields
   tests/integration/dashboard.rs::test_query_chatbot
   tests/integration/dashboard.rs::test_set_ai_model
   tests/integration/dashboard.rs::test_set_ai_provider
   tests/integration/dashboard.rs::test_stream_chatbot
-  tests/integration/dashboard.rs::test_trigger_email_sync
   tests/integration/dashboard.rs::test_unauthorized_access
   tests/integration/dashboard.rs::test_update_dashboard_config
   tests/integration/dashboard.rs::test_update_imap_config
