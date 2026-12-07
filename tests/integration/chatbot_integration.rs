@@ -120,14 +120,30 @@ This shouldn't parse."#;
         assert!(!prompt.contains("list ALL of the tools"), "{prompt}");
     }
 
-    /// Test AiService initialization in mock mode
-    #[test]
-    fn test_ai_service_mock_initialization() {
-        let _ai_service = AiService::new_mock();
+    /// Test AiService initialization and query handling in mock mode
+    #[tokio::test]
+    async fn test_ai_service_mock_initialization() {
+        use rustymail::dashboard::api::models::ChatbotQuery;
 
-        // Mock service should initialize without errors
-        // This tests that the service can be created for testing
-        let _ = _ai_service; // mock service constructed successfully
+        let ai_service = AiService::new_mock();
+        let response = ai_service
+            .process_query(ChatbotQuery {
+                query: "Hello".to_string(),
+                conversation_id: Some("mock-init-conv".to_string()),
+                provider_override: None,
+                model_override: None,
+                current_folder: Some("INBOX".to_string()),
+                account_id: None,
+                enabled_tools: None,
+            })
+            .await
+            .expect("mock AiService should answer queries without external providers");
+
+        assert_eq!(response.conversation_id, "mock-init-conv");
+        assert!(
+            !response.text.trim().is_empty(),
+            "mock AiService response text must not be empty"
+        );
     }
 
     /// Test that account_id is properly extracted from ChatbotQuery

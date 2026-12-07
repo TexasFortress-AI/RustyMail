@@ -83,245 +83,257 @@ async fn test_mcp_error_handling_invalid_method() {
     cleanup_test_db(test_name);
 }
 
+use actix_web::http::{header, StatusCode};
+
+async fn post_mcp(
+    app: &impl actix_web::dev::Service<
+        actix_http::Request,
+        Response = actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,
+        Error = actix_web::Error,
+    >,
+    payload: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    let api_key = get_test_api_key();
+    let req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .set_json(&payload)
+        .to_request();
+    let resp = test::call_service(app, req).await;
+    let status = resp.status();
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    (status, body)
+}
+
 #[tokio::test]
 #[serial]
 async fn test_mcp_error_handling_invalid_tool_name() {
     setup_test_env();
-    println!("=== Testing MCP Error Handling - Invalid Tool Name ===");
+    let test_name = "invalid_tool_name";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 7,
-        "method": "tools/call",
-        "params": {
-            "name": "nonexistent_tool",
-            "arguments": {}
-        }
-    });
+    let (status, body) = post_mcp(
+        &app,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "nonexistent_tool",
+                "arguments": {}
+            }
+        }),
+    )
+    .await;
 
-    // TODO: Verify error response for unknown tool
-
-    println!("✓ Unknown tool returns error");
-    println!("✓ Error includes tool name in message");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], 7);
+    assert_eq!(body["result"]["isError"], true, "body={body}");
+    let msg = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error content text");
+    assert!(
+        msg.contains("nonexistent_tool"),
+        "error message should name the unknown tool, got: {msg}"
+    );
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_error_handling_missing_required_params() {
     setup_test_env();
-    println!("=== Testing MCP Error Handling - Missing Required Params ===");
+    let test_name = "missing_required_params";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 8,
-        "method": "tools/call",
-        "params": {
-            "name": "fetch_emails",
-            "arguments": {
-                // Missing required "account_id" and "folder"
-                "limit": 10
+    let (status, body) = post_mcp(
+        &app,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "fetch_emails_with_mime",
+                "arguments": {}
             }
-        }
-    });
+        }),
+    )
+    .await;
 
-    // TODO: Verify error response for missing parameters
-
-    println!("✓ Missing required parameters returns error");
-    println!("✓ Error indicates which parameters are missing");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], 8);
+    assert_eq!(body["result"]["isError"], true, "body={body}");
+    let msg = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error content text");
+    assert!(
+        msg.contains("folder"),
+        "expected missing 'folder' parameter error, got: {msg}"
+    );
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_origin_validation() {
     setup_test_env();
-    println!("=== Testing MCP Origin Header Validation ===");
+    let test_name = "mcp_origin_validation";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
+    let api_key = get_test_api_key();
+    let payload = json!({"jsonrpc": "2.0", "id": 9, "method": "initialize", "params": {}});
 
-    // Test 1: Valid localhost origin
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 9,
-        "method": "initialize",
-        "params": {}
-    });
+    for origin in ["http://localhost:9439", "http://127.0.0.1:9439"] {
+        let req = test::TestRequest::post()
+            .uri("/mcp")
+            .insert_header(("X-Api-Key", api_key.as_str()))
+            .insert_header((header::ORIGIN, origin))
+            .set_json(&payload)
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::OK, "origin {origin} allowed");
+    }
 
-    // TODO: Send request with Origin: http://localhost:9439
-    // Verify request is accepted
+    let evil_req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .insert_header((header::ORIGIN, "http://evil.example.com"))
+        .set_json(&payload)
+        .to_request();
+    let evil_resp = test::call_service(&app, evil_req).await;
+    assert_eq!(evil_resp.status(), StatusCode::FORBIDDEN);
+    let evil_body: serde_json::Value = test::read_body_json(evil_resp).await;
+    assert_eq!(evil_body["error"]["code"], -32600);
 
-    println!("✓ Requests from localhost are accepted");
-
-    // Test 2: Valid 127.0.0.1 origin
-    // TODO: Send request with Origin: http://127.0.0.1:9439
-    // Verify request is accepted
-
-    println!("✓ Requests from 127.0.0.1 are accepted");
-
-    // Test 3: Invalid external origin
-    // TODO: Send request with Origin: http://evil.example.com
-    // Verify request is rejected with 403
-
-    println!("✓ Requests from external origins are rejected");
-
-    // Test 4: No Origin header (non-browser client)
-    // TODO: Send request without Origin header
-    // Verify request is accepted
-
-    println!("✓ Requests without Origin header are accepted (CLI clients)");
+    let no_origin_req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .set_json(&payload)
+        .to_request();
+    let no_origin_resp = test::call_service(&app, no_origin_req).await;
+    assert_eq!(no_origin_resp.status(), StatusCode::OK);
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_accept_header_handling() {
     setup_test_env();
-    println!("=== Testing MCP Accept Header Handling ===");
+    let test_name = "mcp_accept_header";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
+    let api_key = get_test_api_key();
+    let payload = json!({"jsonrpc": "2.0", "id": 10, "method": "initialize", "params": {}});
 
-    let _request = json!({
-        "jsonrpc": "2.0",
-        "id": 10,
-        "method": "initialize",
-        "params": {}
-    });
+    // JSON response
+    let json_req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .insert_header((header::ACCEPT, "application/json"))
+        .set_json(&payload)
+        .to_request();
+    let json_resp = test::call_service(&app, json_req).await;
+    assert_eq!(json_resp.status(), StatusCode::OK);
+    let ct = json_resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(ct.contains("application/json"), "ct={ct}");
 
-    // Test 1: Accept: application/json
-    // TODO: Send request with application/json
-    // Verify response is JSON with Content-Type: application/json
+    // SSE response
+    let sse_req = test::TestRequest::post()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .insert_header((header::ACCEPT, "text/event-stream"))
+        .set_json(&payload)
+        .to_request();
+    let sse_resp = test::call_service(&app, sse_req).await;
+    assert_eq!(sse_resp.status(), StatusCode::OK);
+    let sse_ct = sse_resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(sse_ct.contains("text/event-stream"), "sse_ct={sse_ct}");
+    let raw = String::from_utf8(test::read_body(sse_resp).await.to_vec()).unwrap();
+    assert!(
+        raw.starts_with("data: ") && raw.ends_with("\n\n"),
+        "raw={raw}"
+    );
+    let parsed: serde_json::Value =
+        serde_json::from_str(raw.trim_start_matches("data: ").trim()).expect("valid JSON in SSE");
+    assert_eq!(parsed["id"], 10);
 
-    println!("✓ application/json requests return JSON response");
-
-    // Test 2: Accept: text/event-stream
-    // TODO: Send request with text/event-stream
-    // Verify response is SSE format with data: prefix
-
-    println!("✓ text/event-stream requests return SSE format");
-    println!("✓ SSE format includes 'data:' prefix and double newline");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_mcp_session_management() {
-    setup_test_env();
-    println!("=== Testing MCP Session Management ===");
-
-    // Test 1: Initialize creates session
-    let _init_request = json!({
-        "jsonrpc": "2.0",
-        "id": 11,
-        "method": "initialize",
-        "params": {}
-    });
-
-    // TODO: Send initialize request
-    // Verify response includes sessionId in _meta
-    // Verify Mcp-Session-Id header is set
-
-    println!("✓ Initialize returns session ID");
-    println!("✓ Session ID is included in response header");
-
-    // Test 2: Subsequent requests use session ID
-    // TODO: Send tools/list with Mcp-Session-Id header
-    // Verify session is reused
-
-    println!("✓ Session ID can be used in subsequent requests");
-
-    // Test 3: Session activity is updated
-    // TODO: Verify session last_activity is updated on each request
-
-    println!("✓ Session activity timestamp is updated");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_mcp_sse_stream_connection() {
-    setup_test_env();
-    println!("=== Testing MCP SSE Stream Connection ===");
-
-    // Test GET /mcp with Accept: text/event-stream
-    // TODO: Create GET request with proper headers
-    // Verify SSE stream is established
-    // Verify initial connection message
-    // Verify heartbeat messages
-
-    println!("✓ GET /mcp with text/event-stream opens SSE stream");
-    println!("✓ Connection message is sent");
-    println!("✓ Heartbeat messages are sent every 30 seconds");
-    println!("✓ Stream includes proper SSE headers (Cache-Control, Connection)");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_mcp_sse_reconnection() {
-    setup_test_env();
-    println!("=== Testing MCP SSE Reconnection with Last-Event-ID ===");
-
-    // Test 1: Establish initial connection
-    // TODO: Open SSE stream
-    // Receive some events
-    // Close connection
-
-    // Test 2: Reconnect with Last-Event-ID
-    // TODO: Reconnect with Last-Event-ID header
-    // Verify missed events are sent
-    // Verify reconnection message
-
-    println!("✓ Last-Event-ID header is processed");
-    println!("✓ Missed events are replayed on reconnection");
-    println!("✓ Reconnection message is sent");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_mcp_session_cleanup() {
-    setup_test_env();
-    println!("=== Testing MCP Session Cleanup ===");
-
-    // Test expired session cleanup
-    // TODO: Create session
-    // Wait for SESSION_TIMEOUT + cleanup interval
-    // Verify session is removed
-
-    println!("✓ Expired sessions are cleaned up");
-    println!("✓ Cleanup runs periodically");
-}
-
-#[tokio::test]
-#[serial]
-async fn test_mcp_concurrent_requests() {
-    setup_test_env();
-    println!("=== Testing MCP Concurrent Requests ===");
-
-    // Test multiple simultaneous requests
-    // TODO: Send 10 concurrent initialize requests
-    // Verify all succeed
-    // Verify unique session IDs
-
-    println!("✓ Multiple concurrent requests are handled correctly");
-    println!("✓ Each request gets unique session ID");
+    // GET without text/event-stream returns 405 with Allow: POST
+    let bad_get = test::TestRequest::get()
+        .uri("/mcp")
+        .insert_header(("X-Api-Key", api_key.as_str()))
+        .insert_header((header::ACCEPT, "application/json"))
+        .to_request();
+    let bad_get_resp = test::call_service(&app, bad_get).await;
+    assert_eq!(bad_get_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        bad_get_resp
+            .headers()
+            .get(header::ALLOW)
+            .and_then(|v| v.to_str().ok()),
+        Some("POST")
+    );
+    cleanup_test_db(test_name);
 }
 
 #[tokio::test]
 #[serial]
 async fn test_mcp_jsonrpc_batch_requests() {
     setup_test_env();
-    println!("=== Testing MCP JSON-RPC Batch Requests ===");
+    let test_name = "mcp_jsonrpc_batch";
+    let dashboard_state = create_test_dashboard_state(test_name).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(dashboard_state.clone())
+            .configure(rustymail::api::mcp_http::configure_mcp_routes),
+    )
+    .await;
 
-    let _batch_request = json!([
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {}
-        },
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/list",
-            "params": {}
-        }
-    ]);
+    let (status, body) = post_mcp(
+        &app,
+        json!([
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+        ]),
+    )
+    .await;
 
-    // TODO: Send batch request
-    // Verify batch response with array of results
-
-    println!("✓ Batch requests are supported");
-    println!("✓ Batch responses maintain request order");
-    println!("✓ Each response has correct ID");
+    assert_eq!(status, StatusCode::OK, "body={body}");
+    let items = body.as_array().expect("batch response must be JSON array");
+    assert_eq!(items.len(), 2, "notification omitted from batch: {items:?}");
+    assert_eq!(items[0]["id"], 1);
+    assert_eq!(items[0]["result"]["serverInfo"]["name"], "rustymail-mcp");
+    assert_eq!(items[1]["id"], 2);
+    assert!(items[1]["result"]["tools"].is_array());
+    cleanup_test_db(test_name);
 }

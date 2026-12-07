@@ -633,9 +633,3 @@ async fn test_attachment_content_type_preservation() {
 
     cleanup_test_db(test_name);
 }
-
-#[test]
-fn test_attachment_tests_exist() {
-    // This is a placeholder test to ensure the file compiles
-    let _ = 1 + 1;
-}

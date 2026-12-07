@@ -42,6 +42,8 @@ pub struct FakeMailbox {
     pub deleted: HashSet<(String, u32)>,
     /// Whether CAPABILITY advertises UIDPLUS (UID EXPUNGE).
     pub uidplus: bool,
+    /// When true, UID EXPUNGE / EXPUNGE fail with NO so rollback paths can be exercised.
+    pub fail_expunge: bool,
     /// Full raw messages by Message-ID, for `BODY.PEEK[]` fetches; a message
     /// without one is served as just its Message-ID header.
     pub raw_bodies: HashMap<String, String>,
@@ -115,6 +117,16 @@ impl FakeMailbox {
                 .extend(uids.into_iter().map(|uid| (selected.clone(), uid)));
             return format!("{} OK done\r\n", tag);
         }
+        if upper.starts_with("UID STORE ")
+            && upper.contains("-FLAGS")
+            && upper.contains("\\DELETED")
+        {
+            let uids = uid_list(command.split_whitespace().nth(2).unwrap());
+            for uid in uids {
+                self.deleted.remove(&(selected.clone(), uid));
+            }
+            return format!("{} OK done\r\n", tag);
+        }
         if upper.starts_with("UID SEARCH DELETED") {
             let hits: String = self
                 .deleted
@@ -125,11 +137,17 @@ impl FakeMailbox {
             return format!("* SEARCH{}\r\n{} OK done\r\n", hits, tag);
         }
         if upper.starts_with("UID EXPUNGE ") {
+            if self.fail_expunge {
+                return format!("{} NO expunge refused\r\n", tag);
+            }
             let only = uid_list(command.split_whitespace().nth(2).unwrap());
             self.expunge(selected, Some(&only));
             return format!("{} OK done\r\n", tag);
         }
         if upper.starts_with("EXPUNGE") {
+            if self.fail_expunge {
+                return format!("{} NO expunge refused\r\n", tag);
+            }
             self.expunge(selected, None);
             return format!("{} OK done\r\n", tag);
         }
@@ -362,6 +380,7 @@ pub async fn spawn_fake_imap(messages: Vec<(u32, &str)>) -> (u16, SharedMailbox)
         move_behavior: MoveBehavior::Normal,
         deleted: HashSet::new(),
         uidplus: true,
+        fail_expunge: false,
         raw_bodies: HashMap::new(),
         internal_dates: HashMap::new(),
         answered: HashSet::new(),

@@ -13,7 +13,6 @@
 
 use std::collections::HashSet;
 
-use futures_util::stream::TryStreamExt;
 use log::warn;
 
 use crate::imap::error::ImapError;
@@ -78,24 +77,18 @@ pub async fn expunge_only(
     match &plan {
         ExpungePlan::UidExpunge => {
             let uid_set = uid_set(uids);
-            let stream = session
-                .uid_expunge(&uid_set)
+            // Use run_command_and_check_ok: async-imap 0.10's uid_expunge() stream
+            // terminates on any tagged Done without checking OK vs NO/BAD.
+            session
+                .run_command_and_check_ok(&format!("UID EXPUNGE {}", uid_set))
                 .await
                 .map_err(|e| ImapError::Other(format!("Failed to UID EXPUNGE: {}", e)))?;
-            stream
-                .try_collect::<Vec<_>>()
-                .await
-                .map_err(|e| ImapError::Other(format!("Failed to process UID EXPUNGE: {}", e)))?;
         }
         ExpungePlan::PlainExpunge => {
-            let stream = session
-                .expunge()
+            session
+                .run_command_and_check_ok("EXPUNGE")
                 .await
                 .map_err(|e| ImapError::Other(format!("Failed to expunge: {}", e)))?;
-            stream
-                .try_collect::<Vec<_>>()
-                .await
-                .map_err(|e| ImapError::Other(format!("Failed to process expunge: {}", e)))?;
         }
         ExpungePlan::LeaveFlagged { other_deleted } => warn!(
             "Server lacks UIDPLUS and {} other message(s) are marked \\Deleted; \
