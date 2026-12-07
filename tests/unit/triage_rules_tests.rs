@@ -277,3 +277,31 @@ fn a_sender_domain_whose_ending_does_not_exist_is_spam() {
         assert_eq!(bucket(&parse("", from)), None, "{from}");
     }
 }
+
+#[test]
+fn bulk_headers_do_not_downgrade_spam_tagged_spam_to_noise() {
+    for (header, subject) in [
+        (UNSUBSCRIBE, "***SPAM*** Luxury Sheets"),
+        ("Precedence: bulk\r\n", "[SPAM] Too good to be true"),
+    ] {
+        let bytes = format!(
+            "{header}From: promo@spammer.example\r\nTo: chris@example.test\r\n\
+             Subject: {subject}\r\nMessage-ID: <s@example.test>\r\n\
+             Content-Type: text/plain; charset=utf-8\r\n\r\nBuy now\r\n"
+        );
+        let msg = TriageMessage::from_raw(9, bytes.as_bytes(), 100).unwrap();
+        let spam = bulk_mail_default(&msg, model(Bucket::Spam));
+        assert_eq!(
+            (spam.bucket, spam.source),
+            (Bucket::Spam, ProposalSource::Model),
+            "server spam tag + model Spam must not be downgraded to Noise for {subject}"
+        );
+        // False-positive server spam tag on a real newsletter still files as Noise.
+        let noise = bulk_mail_default(&msg, model(Bucket::Noise));
+        assert_eq!(
+            (noise.bucket, noise.source),
+            (Bucket::Noise, ProposalSource::Rule),
+            "non-Spam model verdict on bulk mail still becomes Noise"
+        );
+    }
+}
