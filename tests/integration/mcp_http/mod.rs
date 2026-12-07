@@ -28,6 +28,7 @@ mod folders_and_write_routing;
 mod handshake_and_tools;
 mod protocol_errors_and_transport;
 mod sending_and_attachments;
+mod sessions_and_sse;
 
 /// Helper to get the test API key from environment
 fn get_test_api_key() -> String {

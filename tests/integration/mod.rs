@@ -8,21 +8,25 @@
 
 pub mod agent_tool_gate; // the agent cannot send, delete or move mail
 pub mod append_flags; // APPEND sends the flags it is given
+pub mod atomic_imap; // AtomicImapOperations move, missing-UID, and rollback against fake IMAP
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
 pub mod cache_flag_filter; // Flag names from a tool call are bound, never spliced into SQL
 pub mod chatbot_integration; // Email Assistant chatbot MCP client integration tests
-pub mod dashboard; // Dashboard API endpoints integration tests
 pub mod dashboard_accounts; // Account endpoints: create, read, update, default, delete
+pub mod dashboard_ai_chatbot; // AI provider/model management and chatbot query/stream endpoints
 pub mod dashboard_attachments; // Attachment list, download, ZIP and not-found, end to end
 pub mod dashboard_auth; // Every /api/dashboard route requires the API key
 pub mod dashboard_config_stats; // Config, stats, and error-handling endpoints
 pub mod dashboard_send_email; // POST /emails/send queues exactly the message asked for
 pub mod dashboard_session; // Browser login: HttpOnly session cookie, same-origin only
+pub mod dashboard_sse_events; // Connected clients, SSE stream, event types, and subscriptions
 pub mod dashboard_static_site; // Backend serves the built dashboard at /
+pub mod dashboard_sync_cache_mcp; // Cached emails, sync status/trigger, and MCP tool endpoints
 pub mod fake_imap_append; // APPEND for the fake IMAP server
 pub mod fake_imap_flags; // \Seen and CONDSTORE for the fake IMAP server
 pub mod fake_imap_server; // TLS fake IMAP server shared by account-routing tests
 pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
+pub mod folder_sync_and_jobs; // SyncService folder sync & JobPersistenceService lifecycle
 pub mod health_probe; // GET /health is the open liveness probe
 pub mod mcp_http; // MCP HTTP endpoint integration tests
 pub mod mcp_stdio; // MCP stdio proxy integration tests
