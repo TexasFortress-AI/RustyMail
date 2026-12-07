@@ -16,6 +16,7 @@ use super::codes::is_due;
 use super::destinations::FolderResolver;
 use super::folders::FolderMap;
 use super::runner::Client;
+use super::spam_tag::untagged_subject;
 use super::store::{StoredProposal, TriageStore};
 use super::untag_move::move_untagged;
 use super::{Bucket, ProposalSource};
@@ -230,7 +231,17 @@ pub async fn apply_folder(
         let mut lost_connection = false;
         let outcome = match resolved {
             Ok(target) => {
-                match move_one(client, role, proposal.uid, folder, &target, &mut summary).await {
+                match move_one(
+                    client,
+                    bucket,
+                    &proposal.subject,
+                    proposal.uid,
+                    folder,
+                    &target,
+                    &mut summary,
+                )
+                .await
+                {
                     Ok(confirmed) => Ok((target, confirmed)),
                     Err(e) => {
                         lost_connection = matches!(e, ImapError::Connection(_));
@@ -290,17 +301,22 @@ pub async fn apply_folder(
     Ok(summary)
 }
 
-/// Move one message: in the INBOX a verified move; out of the spam folder an
-/// untagged copy when its subject carries the spam filter's tag.
+/// Move one message: strip a leading spam-filter tag ("***SPAM***", "[SPAM]")
+/// when filing into a non-spam, non-trash destination; otherwise do a plain
+/// verified move. Checking the stored subject first avoids fetching the body
+/// of normal untagged mail.
 async fn move_one(
     client: &Client,
-    role: ApplyIn<'_>,
+    bucket: Bucket,
+    subject: &str,
     uid: u32,
     from: &str,
     to: &str,
     summary: &mut ApplySummary,
 ) -> Result<bool, ImapError> {
-    if let ApplyIn::SpamFolder { .. } = role {
+    let should_untag =
+        !matches!(bucket, Bucket::Spam | Bucket::Trash) && untagged_subject(subject).is_some();
+    if should_untag {
         if let Some(confirmed) = move_untagged(client, uid, from, to).await? {
             summary.untagged += 1;
             return Ok(confirmed);

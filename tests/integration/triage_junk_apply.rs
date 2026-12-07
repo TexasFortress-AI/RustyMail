@@ -160,3 +160,85 @@ async fn a_rescued_subject_loses_the_spam_tag_and_keeps_flags_and_date() {
         "one copy in Noise"
     );
 }
+
+#[tokio::test]
+#[serial]
+async fn an_inbox_move_to_a_non_spam_folder_strips_the_spam_tag_but_spam_keeps_it() {
+    let (client, mailbox) = super::triage::inbox().await;
+    {
+        let mut state = mailbox.lock().unwrap();
+        state.raw_bodies.insert(
+            "<news@x.test>".into(),
+            super::triage::raw(
+                "news@shop.test",
+                "***SPAM*** Deals",
+                "List-Unsubscribe: <mailto:u@shop.test>\r\n",
+                "<news@x.test>",
+                "Sale",
+            ),
+        );
+        state.raw_bodies.insert(
+            "<scam@x.test>".into(),
+            super::triage::raw(
+                "prize@lottery.test",
+                "***SPAM*** You won",
+                "",
+                "<scam@x.test>",
+                "Claim now",
+            ),
+        );
+    }
+    let store = super::triage::store().await;
+    let triage = super::triage::runner(
+        store,
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+    triage
+        .triage_folder(&client, ACCOUNT, RunOptions::default())
+        .await
+        .unwrap();
+    // Model or owner files the mis-tagged message to Legal (not Spam).
+    sqlx::query(
+        "UPDATE triage_proposals SET correction = 'Legal' WHERE subject = '***SPAM*** Deals'",
+    )
+    .execute(triage.store.pool())
+    .await
+    .unwrap();
+
+    let inbox_options = ApplyOptions {
+        min_confidence: 0.8,
+        buckets: vec![Bucket::Spam, Bucket::Legal],
+        limit: None,
+    };
+    let summary = rustymail::triage::apply::apply_account(
+        &triage.store,
+        &client,
+        ACCOUNT,
+        "INBOX",
+        &FolderMap::default(),
+        &inbox_options,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(summary.moved, 2, "{:?}", summary.failures);
+    assert_eq!(
+        summary.untagged, 1,
+        "only the non-spam move from INBOX should be untagged"
+    );
+    let state = mailbox.lock().unwrap();
+    let news_body = &state.raw_bodies["<news@x.test>"];
+    assert!(
+        news_body.contains("\r\nSubject: Deals\r\n"),
+        "Legal copy must lose the spam tag: {news_body}"
+    );
+    assert!(
+        !news_body.contains("SPAM"),
+        "Legal copy must not retain SPAM tag: {news_body}"
+    );
+    let scam_body = &state.raw_bodies["<scam@x.test>"];
+    assert!(
+        scam_body.contains("\r\nSubject: ***SPAM*** You won\r\n"),
+        "Spam destination must keep its spam tag: {scam_body}"
+    );
+}
