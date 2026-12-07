@@ -36,6 +36,7 @@ pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEA
 pub mod multi_account_sync;
 pub mod outbox_worker; // OutboxWorker: Outbox -> SMTP -> Sent, retries, orphan cleanup
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
+pub mod session_sync; // SyncService::sync_all_folders (shared session) and full_sync_folder
 pub mod smtp_send_lock; // send_email must not deadlock on the account-service lock
 pub mod targeted_expunge; // Moves and deletes never purge other \Deleted messages
 pub mod tool_dispatch; // High-level tools reach the dispatcher that has them
