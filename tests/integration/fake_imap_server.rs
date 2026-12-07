@@ -82,6 +82,28 @@ impl FakeMailbox {
                 .collect();
             return format!("* SEARCH{}\r\n{} OK done\r\n", hits, tag);
         }
+        if upper.starts_with("UID SEARCH SUBJECT ") {
+            let needle = command[19..]
+                .trim()
+                .trim_matches('"')
+                .replace("\\\"", "\"")
+                .to_ascii_lowercase();
+            let hits: String = self.folders[selected.as_str()]
+                .iter()
+                .filter(|m| {
+                    self.raw_bodies.get(&m.message_id).is_some_and(|raw| {
+                        raw.lines().any(|line| {
+                            line.split_once(':').is_some_and(|(h, v)| {
+                                h.eq_ignore_ascii_case("Subject")
+                                    && v.to_ascii_lowercase().contains(&needle)
+                            })
+                        })
+                    })
+                })
+                .map(|m| format!(" {}", m.uid))
+                .collect();
+            return format!("* SEARCH{}\r\n{} OK done\r\n", hits, tag);
+        }
         if upper.starts_with("UID FETCH ") && upper.ends_with(" FLAGS") {
             return self.fetch_flags(selected, tag, command);
         }
@@ -350,7 +372,7 @@ fn uid_list(set: &str) -> Vec<u32> {
 pub type SharedMailbox = Arc<Mutex<FakeMailbox>>;
 
 /// The client refuses plaintext IMAP, so the fake server terminates real TLS.
-fn self_signed_tls_acceptor() -> TlsAcceptor {
+pub(crate) fn self_signed_tls_acceptor() -> TlsAcceptor {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let certified = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));

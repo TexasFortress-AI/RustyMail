@@ -82,7 +82,7 @@ impl OutboxWorker {
     }
 
     /// Process next item in the queue
-    async fn process_next(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn process_next(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Get next pending item
         let item = match self.queue_service.get_next_pending().await? {
             Some(item) => item,
@@ -340,7 +340,7 @@ impl OutboxWorker {
 
     /// Clean up orphaned emails from Outbox folders
     /// This handles emails that were saved to Outbox but never removed (due to crashes, etc.)
-    async fn cleanup_orphaned_outbox_emails(
+    pub async fn cleanup_orphaned_outbox_emails(
         &self,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         use chrono::{Duration as ChronoDuration, Utc};
