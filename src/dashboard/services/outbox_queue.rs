@@ -272,10 +272,14 @@ impl OutboxQueueService {
         .await?;
 
         if record.retry_count < record.max_retries {
-            sqlx::query!(
-                r#"UPDATE outbox_queue SET status = 'pending' WHERE id = ?"#,
-                id
+            sqlx::query(
+                r#"UPDATE outbox_queue
+                   SET status = 'pending',
+                       retry_count = retry_count + 1,
+                       last_retry_at = CURRENT_TIMESTAMP
+                   WHERE id = ?"#,
             )
+            .bind(id)
             .execute(&self.pool)
             .await?;
 

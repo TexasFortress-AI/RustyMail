@@ -25,6 +25,7 @@ pub mod dashboard_sync_cache_mcp; // Cached emails, sync status/trigger, and MCP
 pub mod fake_imap_append; // APPEND for the fake IMAP server
 pub mod fake_imap_flags; // \Seen and CONDSTORE for the fake IMAP server
 pub mod fake_imap_server; // TLS fake IMAP server shared by account-routing tests
+pub mod fake_smtp_server; // TLS fake SMTP server shared by outbox/sending tests
 pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
 pub mod folder_sync_and_jobs; // SyncService folder sync & JobPersistenceService lifecycle
 pub mod health_probe; // GET /health is the open liveness probe
@@ -33,6 +34,7 @@ pub mod mcp_stdio; // MCP stdio proxy integration tests
 pub mod mcp_stdio_roundtrip; // The Claude Desktop path: stdio binaries to /mcp
 pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEADER
 pub mod multi_account_sync;
+pub mod outbox_worker; // OutboxWorker: Outbox -> SMTP -> Sent, retries, orphan cleanup
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
 pub mod smtp_send_lock; // send_email must not deadlock on the account-service lock
 pub mod targeted_expunge; // Moves and deletes never purge other \Deleted messages
