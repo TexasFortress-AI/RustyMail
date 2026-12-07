@@ -20,8 +20,13 @@ pub fn microsoft_auth_url() -> String {
     )
 }
 
-/// Microsoft OAuth2 token endpoint (tenant-specific or "common").
+/// Microsoft OAuth2 token endpoint (tenant-specific or "common", or overridden via MICROSOFT_TOKEN_URL).
 pub fn microsoft_token_url() -> String {
+    if let Ok(url) = std::env::var("MICROSOFT_TOKEN_URL") {
+        if !url.is_empty() {
+            return url;
+        }
+    }
     let tenant = std::env::var("MICROSOFT_TENANT_ID").unwrap_or_else(|_| "common".to_string());
     format!(
         "https://login.microsoftonline.com/{}/oauth2/v2.0/token",

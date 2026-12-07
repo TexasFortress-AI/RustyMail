@@ -9,6 +9,7 @@
 pub mod agent_tool_gate; // the agent cannot send, delete or move mail
 pub mod append_flags; // APPEND sends the flags it is given
 pub mod atomic_imap; // AtomicImapOperations move, missing-UID, and rollback against fake IMAP
+pub mod autodiscovery_and_oauth; // AutodiscoveryService HTTP/XML fallback and Microsoft OAuth2 routes
 pub mod cache_after_move; // Moves and deletes drop the source folder's cached rows
 pub mod cache_flag_filter; // Flag names from a tool call are bound, never spliced into SQL
 pub mod chatbot_integration; // Email Assistant chatbot MCP client integration tests
