@@ -20,7 +20,8 @@ import { Button } from '../../components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useToast } from '../../components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
-import { suggestedSmtpHost, withDiscovered, withEmailAddress, discoveredAccountName, formFor, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
+import { suggestedSmtpHost, withDiscovered, withEmailAddress, discoveredAccountName, microsoftSetupMessage, formFor, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
+import { config as dashboardConfig } from '../config';
 import { BasicTab } from './accountForm/BasicTab';
 import { ImapTab } from './accountForm/ImapTab';
 import { SmtpTab } from './accountForm/SmtpTab';
@@ -60,12 +61,16 @@ export function AccountFormDialog({
 
   const [autoConfigResult, setAutoConfigResult] = useState<AutoConfigResult | null>(null);
 
+  // Shown under the sign-in button when sign-in cannot start yet.
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
+
   // The form is rebuilt when the dialog opens or switches account. React
   // recommends adjusting state during render for this rather than an effect.
   const [formBuiltFor, setFormBuiltFor] = useState({ account, open });
   if (formBuiltFor.account !== account || formBuiltFor.open !== open) {
     setFormBuiltFor({ account, open });
     setFormData(formFor(account));
+    setSignInNotice(null);
     if (!account) {
       setAutoConfigResult(null);
       setValidationResult(null);
@@ -76,6 +81,14 @@ export function AccountFormDialog({
   const handleMicrosoftOAuth = async () => {
     try {
       setOauthLoading(true);
+      // Not set up is not an error: say where to set it up, and save nothing.
+      const { microsoft } = await accountsApi.getOAuthStatus();
+      if (!microsoft) {
+        setSignInNotice(microsoftSetupMessage(dashboardConfig.dashboard.microsoftSetupHint));
+        setOauthLoading(false);
+        return;
+      }
+      setSignInNotice(null);
       // Asked for first: it fails when the server has no Microsoft sign-in set up, and
       // then nothing should be saved.
       const email = account?.email_address || formData.email_address;
@@ -313,7 +326,7 @@ export function AccountFormDialog({
               <TabsTrigger value="smtp">SMTP</TabsTrigger>
             </TabsList>
 
-            <BasicTab account={account} formData={formData} setFormData={setFormData} applyRecommendedPorts={applyRecommendedPorts} autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring} handleAutoConfig={handleAutoConfig} handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading} handleValidate={handleValidate} validating={validating} validationResult={validationResult} />
+            <BasicTab account={account} formData={formData} setFormData={setFormData} applyRecommendedPorts={applyRecommendedPorts} autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring} handleAutoConfig={handleAutoConfig} handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading} signInNotice={signInNotice} handleValidate={handleValidate} validating={validating} validationResult={validationResult} />
 
             <ImapTab account={account} formData={formData} setFormData={setFormData} />
 

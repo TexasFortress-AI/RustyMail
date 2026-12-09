@@ -26,6 +26,7 @@ interface BasicTabProps {
   handleAutoConfig: () => Promise<void>;
   handleMicrosoftOAuth: () => Promise<void>;
   oauthLoading: boolean;
+  signInNotice: string | null;
   handleValidate: () => Promise<void>;
   validating: boolean;
   validationResult: { success: boolean; message?: string } | null;
@@ -41,10 +42,18 @@ export const BasicTab: React.FC<BasicTabProps> = ({
   handleAutoConfig,
   handleMicrosoftOAuth,
   oauthLoading,
+  signInNotice,
   handleValidate,
   validating,
   validationResult,
 }) => {
+  // Takes the place of the help text under a sign-in button that cannot start yet.
+  const notice = signInNotice && (
+    <p className="text-sm text-amber-600 dark:text-amber-400 text-center" role="status" data-testid="sign-in-notice">
+      {signInNotice}
+    </p>
+  );
+
   return (
     <TabsContent value="basic" className="space-y-4">
       <div className="space-y-2">
@@ -107,10 +116,12 @@ export const BasicTab: React.FC<BasicTabProps> = ({
             )}
             Sign in with Microsoft
           </Button>
-          <p className="text-xs text-muted-foreground text-center">
-            Microsoft no longer accepts a password for mail. Sign in on its page instead,
-            and leave the password below empty: none is stored.
-          </p>
+          {notice || (
+            <p className="text-xs text-muted-foreground text-center">
+              Microsoft no longer accepts a password for mail. Sign in on its page instead,
+              and leave the password below empty: none is stored.
+            </p>
+          )}
         </div>
       )}
 
@@ -189,9 +200,11 @@ export const BasicTab: React.FC<BasicTabProps> = ({
             )}
             Authorize Microsoft 365
           </Button>
-          <p className="text-xs text-muted-foreground text-center">
-            Sign in with Microsoft to authorize IMAP access
-          </p>
+          {notice || (
+            <p className="text-xs text-muted-foreground text-center">
+              Sign in with Microsoft to authorize IMAP access
+            </p>
+          )}
         </div>
       )}
 

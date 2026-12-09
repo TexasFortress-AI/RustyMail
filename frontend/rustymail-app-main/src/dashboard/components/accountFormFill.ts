@@ -77,6 +77,15 @@ export function discoveredAccountName(typedName: string, emailAddress: string): 
   return blank(typedName) ? emailAddress : typedName;
 }
 
+/// What someone is told when the server has no Microsoft sign-in set up.
+export const MICROSOFT_SETUP_ON_SERVER =
+  'Microsoft sign-in is not set up yet. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and OAUTH_REDIRECT_BASE_URL on the server, then restart it.';
+
+/// A packaged build says where its own settings are; otherwise the server's are named.
+export function microsoftSetupMessage(packagedHint: string | undefined): string {
+  return blank(packagedHint) ? MICROSOFT_SETUP_ON_SERVER : (packagedHint as string).trim();
+}
+
 /// The SMTP server most providers pair with an IMAP server ("imap.x" ->
 /// "smtp.x"), or null when there is nothing to suggest.
 export function suggestedSmtpHost(imapHost: string | undefined): string | null {

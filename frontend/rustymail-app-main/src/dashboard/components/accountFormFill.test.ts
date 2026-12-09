@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -48,6 +48,13 @@ test('a discovered account is named after its address unless a name was typed', 
   assert.equal(discoveredAccountName('', 'me@example.test'), 'me@example.test');
   assert.equal(discoveredAccountName('   ', 'me@example.test'), 'me@example.test');
   assert.equal(discoveredAccountName('Work', 'me@example.test'), 'Work');
+});
+
+test('a packaged build says where Microsoft sign-in is set up; otherwise the server settings are named', () => {
+  assert.equal(microsoftSetupMessage('Open Settings, then Microsoft.'), 'Open Settings, then Microsoft.');
+  assert.equal(microsoftSetupMessage(''), MICROSOFT_SETUP_ON_SERVER);
+  assert.equal(microsoftSetupMessage(undefined), MICROSOFT_SETUP_ON_SERVER);
+  assert.match(MICROSOFT_SETUP_ON_SERVER, /MICROSOFT_CLIENT_ID/);
 });
 
 test('the SMTP server is suggested from the IMAP server', () => {
