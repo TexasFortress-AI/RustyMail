@@ -144,4 +144,24 @@ port = 8080
         env::remove_var("IMAP_PASS");
         // temp_dir will be cleaned up automatically when it goes out of scope
     }
+
+    #[test]
+    #[serial]
+    fn test_loads_without_single_account_imap_settings() {
+        setup_test_env();
+        // A fresh install: accounts live in accounts.json, so none of the
+        // single-account IMAP variables are set.
+        env::remove_var("IMAP_HOST");
+        env::remove_var("IMAP_USER");
+        env::remove_var("IMAP_PASS");
+
+        let settings = Settings::new(None).expect("Settings must load without IMAP_HOST");
+
+        assert_eq!(settings.imap_host, "");
+        assert_eq!(settings.imap_user, "");
+        assert_eq!(settings.imap_pass, "");
+
+        // Restore what the other tests in this file expect.
+        env::set_var("IMAP_HOST", "localhost");
+    }
 }
