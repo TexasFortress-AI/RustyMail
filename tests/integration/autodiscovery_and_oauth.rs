@@ -23,13 +23,13 @@ use std::sync::Arc;
 
 const API_KEY: &str = "test-rustymail-key-2024";
 
-struct EnvGuard {
+pub(super) struct EnvGuard {
     key: &'static str,
     prev: Option<String>,
 }
 
 impl EnvGuard {
-    fn set(key: &'static str, val: &str) -> Self {
+    pub(super) fn set(key: &'static str, val: &str) -> Self {
         let prev = std::env::var(key).ok();
         std::env::set_var(key, val);
         Self { key, prev }
@@ -45,7 +45,7 @@ impl Drop for EnvGuard {
     }
 }
 
-fn state_with_oauth(
+pub(super) fn state_with_oauth(
     base: &DashboardState,
     oauth_service: Arc<OAuthService>,
 ) -> web::Data<DashboardState> {

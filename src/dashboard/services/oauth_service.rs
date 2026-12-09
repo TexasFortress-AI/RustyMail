@@ -22,7 +22,9 @@ use tokio::sync::Mutex;
 
 #[cfg(test)]
 use super::oauth_config::OAuthProviderConfig;
-use super::oauth_config::{microsoft_auth_url, microsoft_token_url, OAuthConfig, MICROSOFT_SCOPES};
+use super::oauth_config::{
+    microsoft_auth_url, microsoft_token_url, OAuthConfig, MICROSOFT_PROVIDER, MICROSOFT_SCOPES,
+};
 
 /// Errors from OAuth2 operations.
 #[derive(Error, Debug)]
@@ -76,6 +78,7 @@ impl OAuthTokens {
 struct PendingAuth {
     code_verifier: String,
     provider: String,
+    email: Option<String>, // the account this sign-in was started for, if named
 }
 
 /// OAuth2 service managing the authorization code flow with PKCE.
@@ -115,6 +118,21 @@ impl OAuthService {
     /// Returns `(authorization_url, state)`. The state is used to correlate
     /// the callback with this request.
     pub async fn generate_microsoft_auth_url(&self) -> Result<(String, String), OAuthError> {
+        self.generate_microsoft_auth_url_for(None).await
+    }
+
+    /// The account a pending sign-in was started for, if the dashboard named one.
+    pub async fn pending_email(&self, state: &str) -> Option<String> {
+        let pending = self.pending_auths.lock().await;
+        pending.get(state).and_then(|auth| auth.email.clone())
+    }
+
+    /// As `generate_microsoft_auth_url`, for one account: Microsoft's page opens on that
+    /// address (`login_hint`) and the callback stores the tokens under it.
+    pub async fn generate_microsoft_auth_url_for(
+        &self,
+        email: Option<&str>,
+    ) -> Result<(String, String), OAuthError> {
         let ms_config = self
             .config
             .microsoft
@@ -132,7 +150,8 @@ impl OAuthService {
                 state.clone(),
                 PendingAuth {
                     code_verifier,
-                    provider: "microsoft".to_string(),
+                    provider: MICROSOFT_PROVIDER.to_string(),
+                    email: email.map(str::to_string),
                 },
             );
         }
@@ -150,6 +169,10 @@ impl OAuthService {
             urlencoding::encode(&code_challenge),
         );
 
+        let auth_url = match email {
+            Some(email) => format!("{}&login_hint={}", auth_url, urlencoding::encode(email)),
+            None => auth_url,
+        };
         debug!(
             "Generated Microsoft OAuth2 authorization URL (state={})",
             &state[..8]

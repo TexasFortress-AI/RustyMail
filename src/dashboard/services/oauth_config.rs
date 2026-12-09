@@ -34,10 +34,30 @@ pub fn microsoft_token_url() -> String {
     )
 }
 
-/// Required scopes for IMAP + SMTP access via OAuth2.
+/// The `oauth_provider` value of an account that signs in with Microsoft.
+pub const MICROSOFT_PROVIDER: &str = "microsoft";
+
+/// IMAP servers that belong to Microsoft: Microsoft 365, and Outlook.com, Hotmail and Live.
+/// Microsoft no longer accepts a password on them, so their accounts sign in with OAuth2.
+pub const MICROSOFT_IMAP_HOSTS: &[&str] = &[
+    "outlook.office365.com",
+    "outlook.office.com",
+    "imap-mail.outlook.com",
+];
+
+/// Whether an IMAP server is one of Microsoft's.
+pub fn is_microsoft_imap_host(host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.');
+    MICROSOFT_IMAP_HOSTS
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(host))
+}
+
+/// Required scopes for IMAP + SMTP access via OAuth2. These are the strings Microsoft
+/// documents for both Microsoft 365 and Outlook.com mailboxes.
 pub const MICROSOFT_SCOPES: &[&str] = &[
-    "https://outlook.office365.com/IMAP.AccessAsUser.All",
-    "https://outlook.office365.com/SMTP.Send",
+    "https://outlook.office.com/IMAP.AccessAsUser.All",
+    "https://outlook.office.com/SMTP.Send",
     "offline_access",
 ];
 

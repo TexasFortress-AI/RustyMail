@@ -136,6 +136,49 @@ async fn test_oauth_service_generates_valid_auth_url() {
 }
 
 #[tokio::test]
+async fn test_auth_url_for_an_account_names_it_and_remembers_it() {
+    let service = OAuthService::new(OAuthConfig {
+        microsoft: Some(OAuthProviderConfig {
+            client_id: "test-id".to_string(),
+            client_secret: "test-secret".to_string(),
+            redirect_base_url: "http://localhost:9439".to_string(),
+        }),
+    });
+
+    let (url, state) = service
+        .generate_microsoft_auth_url_for(Some("user@hotmail.com"))
+        .await
+        .unwrap();
+    assert!(url.contains("login_hint=user%40hotmail.com"), "{url}");
+    assert_eq!(
+        service.pending_email(&state).await.as_deref(),
+        Some("user@hotmail.com")
+    );
+
+    // Without an account the URL and the pending sign-in are as before.
+    let (url, state) = service.generate_microsoft_auth_url().await.unwrap();
+    assert!(!url.contains("login_hint"), "{url}");
+    assert_eq!(service.pending_email(&state).await, None);
+    assert_eq!(service.pending_email("unknown-state").await, None);
+}
+
+#[test]
+fn test_scopes_are_the_ones_microsoft_documents_for_both_account_kinds() {
+    assert!(MICROSOFT_SCOPES.contains(&"https://outlook.office.com/IMAP.AccessAsUser.All"));
+    assert!(MICROSOFT_SCOPES.contains(&"https://outlook.office.com/SMTP.Send"));
+    assert!(MICROSOFT_SCOPES.contains(&"offline_access"));
+}
+
+#[test]
+fn test_microsoft_imap_hosts_are_recognised() {
+    assert!(is_microsoft_imap_host("outlook.office365.com"));
+    assert!(is_microsoft_imap_host("Outlook.Office365.com."));
+    assert!(!is_microsoft_imap_host("imap.gmail.com"));
+    assert!(!is_microsoft_imap_host("outlook.office365.com.example.org"));
+    assert!(!is_microsoft_imap_host(""));
+}
+
+#[tokio::test]
 async fn test_oauth_service_unique_states() {
     let config = OAuthConfig {
         microsoft: Some(OAuthProviderConfig {

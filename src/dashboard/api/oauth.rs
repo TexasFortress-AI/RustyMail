@@ -21,6 +21,14 @@ struct AuthorizeResponse {
 }
 
 /// Query parameters from the Microsoft OAuth callback.
+/// Query of the authorize endpoint.
+#[derive(Debug, Deserialize)]
+pub struct AuthorizeQuery {
+    /// The account being signed in. Optional: without it the callback reads the address
+    /// from the access token, which works for Microsoft 365 but not for Outlook.com.
+    pub email: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct OAuthCallbackQuery {
     pub code: Option<String>,
@@ -41,7 +49,10 @@ struct CallbackResponse {
 /// GET /api/dashboard/oauth/microsoft/authorize
 ///
 /// Returns the Microsoft OAuth2 authorization URL for the frontend to redirect to.
-pub async fn microsoft_authorize(state: web::Data<DashboardState>) -> HttpResponse {
+pub async fn microsoft_authorize(
+    query: web::Query<AuthorizeQuery>,
+    state: web::Data<DashboardState>,
+) -> HttpResponse {
     let oauth_service = &state.oauth_service;
 
     if !oauth_service.is_microsoft_configured() {
@@ -50,7 +61,8 @@ pub async fn microsoft_authorize(state: web::Data<DashboardState>) -> HttpRespon
         }));
     }
 
-    match oauth_service.generate_microsoft_auth_url().await {
+    let email = query.email.as_deref().filter(|email| !email.is_empty());
+    match oauth_service.generate_microsoft_auth_url_for(email).await {
         Ok((auth_url, oauth_state)) => {
             info!("Generated Microsoft OAuth2 authorization URL");
             HttpResponse::Ok().json(AuthorizeResponse {
@@ -128,6 +140,8 @@ pub async fn microsoft_callback(
     };
 
     // Exchange authorization code for tokens
+    // Read before the exchange, which consumes the pending sign-in.
+    let named_email = oauth_service.pending_email(oauth_state).await;
     let token_response = match oauth_service.exchange_code(oauth_state, code).await {
         Ok(tokens) => tokens,
         Err(e) => {
@@ -149,7 +163,8 @@ pub async fn microsoft_callback(
     );
 
     // Extract email from the JWT access token's preferred_username claim
-    let email = match extract_email_from_jwt(&token_response.access_token) {
+    // The account the dashboard named comes first: an Outlook.com access token is opaque.
+    let email = match named_email.or_else(|| extract_email_from_jwt(&token_response.access_token)) {
         Some(e) => e,
         None => {
             error!("Could not extract email from access token JWT");

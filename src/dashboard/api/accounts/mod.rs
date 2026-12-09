@@ -3,6 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+use crate::dashboard::services::oauth_config::{is_microsoft_imap_host, MICROSOFT_PROVIDER};
 use crate::dashboard::services::{Account, AutoConfigResult, DashboardState};
 use actix_web::{web, HttpResponse};
 use log::{error, info};
@@ -42,6 +43,11 @@ pub struct CreateAccountRequest {
     #[serde(default)]
     pub is_default: bool,
     pub validate_connection: Option<bool>,
+    /// Set to "microsoft" for an account that signs in with Microsoft instead of a
+    /// password. It is saved without a connection test, since it has no token until the
+    /// sign-in that follows.
+    #[serde(default)]
+    pub oauth_provider: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -111,6 +117,9 @@ pub async fn auto_configure(
         Ok(config) => {
             info!("Autodiscovery successful for {}", req.email_address);
 
+            // Microsoft's servers refuse a password, so the dashboard offers its sign-in.
+            let microsoft = is_microsoft_imap_host(&config.imap_host);
+
             // Convert EmailConfig to AutoConfigResult
             let result = AutoConfigResult {
                 provider_found: true,
@@ -124,8 +133,8 @@ pub async fn auto_configure(
                 smtp_port: config.smtp_port.map(|p| p as i64),
                 smtp_use_tls: config.smtp_use_tls,
                 smtp_use_starttls: config.smtp_use_starttls,
-                supports_oauth: false,
-                oauth_provider: None,
+                supports_oauth: microsoft,
+                oauth_provider: microsoft.then(|| MICROSOFT_PROVIDER.to_string()),
             };
 
             HttpResponse::Ok().json(AutoConfigResponse {
@@ -150,6 +159,17 @@ pub async fn create_account(
 ) -> HttpResponse {
     info!("Creating account: {}", req.display_name);
 
+    let oauth_provider = req.oauth_provider.clone().filter(|p| !p.is_empty());
+    if oauth_provider
+        .as_deref()
+        .is_some_and(|p| p != MICROSOFT_PROVIDER)
+    {
+        return HttpResponse::BadRequest().json(serde_json::json!({
+            "success": false,
+            "error": format!("Unsupported sign-in provider; only \"{}\" is supported", MICROSOFT_PROVIDER)
+        }));
+    }
+
     let account_service = state.account_service.lock().await;
 
     // Build Account struct from request
@@ -170,7 +190,7 @@ pub async fn create_account(
         smtp_pass: req.smtp_pass.clone(),
         smtp_use_tls: req.smtp_use_tls,
         smtp_use_starttls: req.smtp_use_starttls,
-        oauth_provider: None,
+        oauth_provider: oauth_provider.clone(),
         oauth_access_token: None,
         oauth_refresh_token: None,
         oauth_token_expiry: None,
@@ -179,8 +199,8 @@ pub async fn create_account(
         connection_status: None, // Will be populated after validation
     };
 
-    // Validate connection if requested
-    if req.validate_connection.unwrap_or(true) {
+    // Validate connection if requested. A sign-in account cannot connect before it has a token.
+    if oauth_provider.is_none() && req.validate_connection.unwrap_or(true) {
         if let Err(e) = account_service.validate_connection(&new_account).await {
             error!(
                 "Connection validation failed for account {}: {}",
