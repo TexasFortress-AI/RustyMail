@@ -1,0 +1,4 @@
+.build/
+build/
+# The certificate build-app.sh last signed with; it differs per Mac.
+.local-signing-identity
