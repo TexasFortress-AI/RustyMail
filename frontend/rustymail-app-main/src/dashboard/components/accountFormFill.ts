@@ -71,6 +71,12 @@ export function withDiscovered<T extends ServerFields>(prev: T, found: Discovere
   return next;
 }
 
+/// A discovered account is named after its address unless the user typed a name.
+/// The server's label for how the settings were found ("Auto-discovered") is not a name.
+export function discoveredAccountName(typedName: string, emailAddress: string): string {
+  return blank(typedName) ? emailAddress : typedName;
+}
+
 /// The SMTP server most providers pair with an IMAP server ("imap.x" ->
 /// "smtp.x"), or null when there is nothing to suggest.
 export function suggestedSmtpHost(imapHost: string | undefined): string | null {

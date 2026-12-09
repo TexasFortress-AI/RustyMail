@@ -20,7 +20,7 @@ import { Button } from '../../components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useToast } from '../../components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
-import { suggestedSmtpHost, withDiscovered, withEmailAddress, formFor, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
+import { suggestedSmtpHost, withDiscovered, withEmailAddress, discoveredAccountName, formFor, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
 import { BasicTab } from './accountForm/BasicTab';
 import { ImapTab } from './accountForm/ImapTab';
 import { SmtpTab } from './accountForm/SmtpTab';
@@ -120,7 +120,7 @@ export function AccountFormDialog({
         setFormData((prev) => ({
           ...withDiscovered(prev, result),
           provider_type: result.provider_type || 'Auto-discovered',
-          account_name: prev.account_name || result.display_name || prev.email_address,
+          account_name: discoveredAccountName(prev.account_name, prev.email_address),
         }));
 
         // Save once the discovered settings are in the form. An account that signs in

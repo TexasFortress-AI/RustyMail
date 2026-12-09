@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -42,6 +42,12 @@ test('auto-discovery never overwrites a server the user filled in', () => {
 test('auto-discovery fills a blank SMTP server with all its settings', () => {
   const form = withDiscovered(withEmailAddress(empty, 'me@gmail.com'), { smtp_host: 'smtp.gmail.com', smtp_port: 587, smtp_use_tls: false, smtp_use_starttls: true });
   assert.deepEqual([form.smtp_host, form.smtp_port, form.smtp_use_tls, form.smtp_use_starttls], ['smtp.gmail.com', 587, false, true]);
+});
+
+test('a discovered account is named after its address unless a name was typed', () => {
+  assert.equal(discoveredAccountName('', 'me@example.test'), 'me@example.test');
+  assert.equal(discoveredAccountName('   ', 'me@example.test'), 'me@example.test');
+  assert.equal(discoveredAccountName('Work', 'me@example.test'), 'Work');
 });
 
 test('the SMTP server is suggested from the IMAP server', () => {
