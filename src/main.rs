@@ -7,6 +7,7 @@ use actix_cors::Cors;
 use actix_web::{web, App, HttpServer};
 use rustymail::config::Settings;
 use rustymail::dashboard::services::child_reaper::reap_in_background;
+use rustymail::dashboard::services::sync_binary::sync_binary;
 // Remove direct ImapClient import if only used for connect check, keep if factory needs it explicitly
 // use rustymail::imap::ImapClient;
 use dotenvy::dotenv;
@@ -387,17 +388,9 @@ fn start_sync_process_spawner() {
         loop {
             interval.tick().await;
 
-            // Find the sync binary - check multiple locations
-            let sync_binary = if std::path::Path::new("./target/release/rustymail-sync").exists() {
-                "./target/release/rustymail-sync"
-            } else if std::path::Path::new("./rustymail-sync").exists() {
-                "./rustymail-sync"
-            } else {
-                // Try to find it in PATH
-                "rustymail-sync"
-            };
+            let sync_binary = sync_binary();
 
-            match std::process::Command::new(sync_binary).spawn() {
+            match std::process::Command::new(&sync_binary).spawn() {
                 Ok(child) => {
                     info!("Spawned sync process (pid: {:?})", child.id());
                     reap_in_background(child, "Sync");
