@@ -39,9 +39,10 @@ const Dashboard: React.FC = () => {
   const { refreshAccounts, currentAccount, loading: accountsLoading, accounts, switchAccount } = useAccount();
 
   // Active tab state
-  // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab.
+  // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
+  // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') ? 'accounts' : 'email'
+    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : 'email'
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
