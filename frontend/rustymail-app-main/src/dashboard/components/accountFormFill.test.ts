@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, formFor, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -76,4 +76,14 @@ test('editing an account fills its settings but never its passwords', () => {
   assert.equal(form.imap_pass, '');
   assert.equal(form.smtp_pass, '');
   assert.equal(form.validate_connection, false);
+});
+
+test('an account that signs in with Microsoft is saved without the password that was typed', () => {
+  const form = { ...formFor(null), email_address: 'me@hotmail.test', imap_pass: 'typed', smtp_pass: 'typed' };
+  const saved = asSignInAccount(form, MICROSOFT_PROVIDER);
+  assert.equal(saved.oauth_provider, 'microsoft');
+  assert.equal(saved.imap_pass, '');
+  assert.equal(saved.smtp_pass, '');
+  assert.equal(saved.account_name, 'me@hotmail.test');
+  assert.equal(asSignInAccount({ ...form, account_name: 'Home' }, MICROSOFT_PROVIDER).account_name, 'Home');
 });

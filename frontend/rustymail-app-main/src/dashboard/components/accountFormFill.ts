@@ -122,3 +122,20 @@ export function formFor(account: Account | null | undefined): AccountFormData {
     validate_connection: false,
   };
 }
+
+/** The `oauth_provider` of an account that signs in with Microsoft. */
+export const MICROSOFT_PROVIDER = 'microsoft';
+
+/**
+ * The form as it is saved for an account that signs in with its provider instead of a
+ * password: no password is stored, and the name falls back to the address.
+ */
+export function asSignInAccount(form: AccountFormData, provider: string): AccountFormData {
+  return {
+    ...form,
+    account_name: form.account_name || form.email_address,
+    imap_pass: '',
+    smtp_pass: '',
+    oauth_provider: provider,
+  };
+}

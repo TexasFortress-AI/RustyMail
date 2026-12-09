@@ -108,7 +108,8 @@ export const BasicTab: React.FC<BasicTabProps> = ({
             Sign in with Microsoft
           </Button>
           <p className="text-xs text-muted-foreground text-center">
-            Use OAuth2 for secure authentication without storing your password
+            Microsoft no longer accepts a password for mail. Sign in on its page instead,
+            and leave the password below empty: none is stored.
           </p>
         </div>
       )}
