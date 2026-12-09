@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// What `require_default_account` reports when no default account exists.
+pub const NO_DEFAULT_ACCOUNT: &str = "no default account is configured; add an account first";
+
 impl AccountStore {
     /// Add a new account
     pub async fn add_account(&self, account: StoredAccount) -> Result<(), AccountStoreError> {
@@ -98,6 +101,14 @@ impl AccountStore {
         } else {
             Ok(None)
         }
+    }
+
+    /// The default account, or `NotFound` when none is configured yet (a
+    /// fresh install before the first account is added).
+    pub async fn require_default_account(&self) -> Result<StoredAccount, AccountStoreError> {
+        self.get_default_account()
+            .await?
+            .ok_or_else(|| AccountStoreError::NotFound(NO_DEFAULT_ACCOUNT.to_string()))
     }
 
     /// Set the default account by email address
