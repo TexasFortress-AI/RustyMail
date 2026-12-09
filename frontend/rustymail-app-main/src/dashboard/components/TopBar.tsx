@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { useConfig, useSetActiveAdapter, useAiProviders, useSetAiProvider, useAiModels, useSetAiModel } from '@/dashboard/api/hooks';
 import { Loader2, Bot, Search, Sun, Moon, Monitor, X, LogOut } from 'lucide-react';
 import { logOut } from '@/dashboard/api/session';
+import { config as dashboardConfig } from '@/dashboard/config';
 import { useTheme } from '@/contexts/ThemeContext';
 import {
   DropdownMenu,
@@ -127,7 +128,7 @@ const TopBar: React.FC = () => {
       <div className="container mx-auto px-4 py-3 flex items-center justify-between">
         <div className="flex items-center">
           <div className="font-semibold text-xl text-foreground">
-            RustyMail Dashboard
+            {dashboardConfig.dashboard.title}
           </div>
         </div>
         
