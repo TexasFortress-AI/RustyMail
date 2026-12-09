@@ -14,16 +14,31 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { ChevronDown, Mail, Check } from 'lucide-react';
+import { ChevronDown, Mail, Check, Plus } from 'lucide-react';
+import { accountBoxState } from './accountPresence';
 
-export function AccountSelector() {
+interface AccountSelectorProps {
+  onAddAccount?: () => void;
+}
+
+export function AccountSelector({ onAddAccount }: AccountSelectorProps) {
   const { currentAccount, accounts, switchAccount, loading } = useAccount();
+  const boxState = accountBoxState(loading, currentAccount !== null);
 
-  if (loading || !currentAccount) {
+  if (boxState === 'loading') {
     return (
       <Button variant="outline" disabled>
         <Mail className="mr-2 h-4 w-4" />
         Loading...
+      </Button>
+    );
+  }
+
+  if (boxState === 'none' || !currentAccount) {
+    return (
+      <Button variant="outline" onClick={onAddAccount} disabled={!onAddAccount} data-testid="no-account-button">
+        <Plus className="mr-2 h-4 w-4" />
+        No account yet
       </Button>
     );
   }

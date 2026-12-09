@@ -152,7 +152,12 @@ const Dashboard: React.FC = () => {
       className="h-screen bg-gradient-to-br from-background to-secondary/30 flex flex-col"
       data-testid="dashboard-layout"
     >
-      <TopBar />
+      <TopBar
+        onAddAccount={() => {
+          setSelectedAccount(null);
+          setAccountFormOpen(true);
+        }}
+      />
 
       <div
         className="container mx-auto px-4 py-6 flex-1 flex flex-col h-full min-h-0"

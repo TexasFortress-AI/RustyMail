@@ -26,10 +26,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { AccountSelector } from './AccountSelector';
+import { showsMailControls } from './accountPresence';
+import { useAccount } from '@/contexts/AccountContext';
 import { modelsMatching } from '../utils/modelsMatching';
 
-const TopBar: React.FC = () => {
+interface TopBarProps {
+  onAddAccount?: () => void;
+}
+
+const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
   const { theme, setTheme } = useTheme();
+  const { accounts, loading: isAccountsLoading } = useAccount();
+  const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length);
   const { data: config, isLoading: isConfigLoading, error: configError } = useConfig();
   const setActiveAdapterMutation = useSetActiveAdapter();
 
@@ -133,8 +141,9 @@ const TopBar: React.FC = () => {
         </div>
         
         <div className="flex items-center space-x-4">
-          <AccountSelector />
+          <AccountSelector onAddAccount={onAddAccount} />
 
+          {mailControlsShown && (<>
           <div className="flex items-center space-x-3">
             <span className="text-sm text-muted-foreground">IMAP Adapter:</span>
 
@@ -313,6 +322,7 @@ const TopBar: React.FC = () => {
               </span>
             </div>
           )}
+          </>)}
 
           <Button
             variant="ghost"
