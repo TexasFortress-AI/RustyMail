@@ -108,6 +108,12 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::get().to(handlers::list_cached_folders),
         )
         .route("/emails", web::get().to(handlers::get_cached_emails))
+        // Search over every folder and account
+        .route("/search", web::get().to(handlers::search_mail))
+        .route(
+            "/search/person",
+            web::get().to(handlers::get_person_summary),
+        )
         // SMTP email sending endpoint
         .route("/emails/send", web::post().to(handlers::send_email))
         // Email deletion endpoint

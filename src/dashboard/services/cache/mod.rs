@@ -18,7 +18,10 @@ use tokio::sync::RwLock;
 mod email_reads;
 mod email_writes;
 mod folders;
+mod mail_search;
+mod person_summary;
 mod search;
+mod search_index;
 mod stored_mail;
 mod sync_state;
 

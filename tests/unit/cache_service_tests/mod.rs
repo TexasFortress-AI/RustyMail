@@ -12,7 +12,9 @@ use std::path::Path;
 
 mod emails;
 mod folders_and_sync;
+mod mail_search;
 mod search_and_accounts;
+mod search_index;
 mod stored_mail;
 
 // Helper function to create a test database configuration
