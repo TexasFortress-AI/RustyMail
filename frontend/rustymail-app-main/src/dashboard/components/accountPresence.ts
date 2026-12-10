@@ -14,6 +14,10 @@ export function accountBoxState(loading: boolean, hasCurrentAccount: boolean): A
   return hasCurrentAccount ? 'ready' : 'none';
 }
 
+// Where the adapter, AI provider and model pickers live. Upstream's dashboard keeps
+// them in the top bar; a packaged mail app moves them to the Models tab.
+export type ServerPickersPlace = 'top-bar' | 'models-tab';
+
 // The adapter, AI provider and model controls act on mail, so they stay out of the
 // way until there is an account. They show while loading to avoid a flicker.
 export function showsMailControls(loading: boolean, accountCount: number): boolean {
