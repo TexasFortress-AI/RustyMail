@@ -36,11 +36,12 @@ export const SEARCH_TAB = 'search';
 export const PROCESS_TAB = 'process';
 export const WAITING_TAB = 'waiting';
 export const TASKS_TAB = 'tasks';
+export const ACCOUNTS_TAB = 'accounts';
 
 const EMAIL: DashboardTab = { value: EMAIL_TAB, label: 'Email' };
 const ASSISTANT: DashboardTab = { value: ASSISTANT_TAB, label: 'Assistant' };
 const ADMIN_TABS: DashboardTab[] = [
-  { value: 'accounts', label: 'Accounts' },
+  { value: ACCOUNTS_TAB, label: 'Accounts' },
   { value: 'jobs', label: 'Jobs' },
   { value: 'models', label: 'Models' },
   { value: 'system', label: 'System' },

@@ -35,6 +35,7 @@ import TopSearchBox from './search/TopSearchBox';
 import {
   ASSISTANT_TAB,
   DEVELOPER_TABS,
+  ACCOUNTS_TAB,
   EMAIL_TAB,
   PROCESS_TAB,
   SEARCH_TAB,
@@ -73,7 +74,7 @@ const Dashboard: React.FC = () => {
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : startTab(layout)
+    searchParams.get('oauth') || searchParams.get('tab') === ACCOUNTS_TAB ? ACCOUNTS_TAB : startTab(layout)
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
@@ -232,7 +233,7 @@ const Dashboard: React.FC = () => {
           {railShown && (
             <>
               <TabsContent value={PROCESS_TAB} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="process-tab-container">
-                <ProcessScreen isActive={activeTab === PROCESS_TAB} />
+                <ProcessScreen isActive={activeTab === PROCESS_TAB} onAddAccount={() => setActiveTab(ACCOUNTS_TAB)} />
               </TabsContent>
               <TabsContent value={WAITING_TAB} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden">
                 <FollowUpList kind="waiting" />

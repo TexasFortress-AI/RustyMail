@@ -44,7 +44,14 @@ const suggestedFolder = (item: QueueItem): PickedFolder | null =>
 const pressesAButton = (event: KeyboardEvent) =>
   event.key === 'Enter' && event.target instanceof HTMLElement && event.target.closest('button, a') !== null;
 
-const ProcessScreen: React.FC<{ isActive: boolean }> = ({ isActive }) => {
+interface ProcessScreenProps {
+  // Whether this screen is the one showing, so its keys only act then.
+  isActive: boolean;
+  // Takes an owner with no mail account yet to where one is added.
+  onAddAccount: () => void;
+}
+
+const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }) => {
   const { currentAccount } = useAccount();
   const accountId = currentAccount?.id;
   const { data: queue, isLoading, isError } = useProcessQueue(accountId);
@@ -156,7 +163,14 @@ const ProcessScreen: React.FC<{ isActive: boolean }> = ({ isActive }) => {
           )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card p-4">
-          {!accountId && <p className="text-sm text-muted-foreground">Add a mail account to start.</p>}
+          {!accountId && (
+            <div className="space-y-3 text-sm text-muted-foreground">
+              <p>There is no mail to work through yet.</p>
+              <Button size="sm" onClick={onAddAccount}>
+                Add a mail account
+              </Button>
+            </div>
+          )}
           {isLoading && <p className="text-sm text-muted-foreground">Reading the inbox…</p>}
           {isError && <p className="text-sm text-destructive">The inbox could not be read.</p>}
           {lane === 'one' && queue && !item && (
