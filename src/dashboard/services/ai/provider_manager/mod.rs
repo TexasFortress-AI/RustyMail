@@ -25,6 +25,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 mod conversation;
+mod env_providers;
 mod generation;
 mod init;
 mod models;
