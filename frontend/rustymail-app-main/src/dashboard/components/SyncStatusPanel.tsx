@@ -114,7 +114,7 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
   // While syncing, show inline progress bar (no dropdown needed)
   if (isSyncing) {
     return (
-      <div className="flex items-center gap-2 min-w-[150px]">
+      <div data-syncing className="flex items-center gap-2 min-w-[150px]">
         <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500 shrink-0" />
         <Progress value={progressPercent} className="h-2 flex-1" />
         <span className="text-xs text-muted-foreground whitespace-nowrap">

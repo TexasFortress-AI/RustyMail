@@ -51,7 +51,11 @@ test('the Email and Assistant tabs stay alive while hidden only when they are ap
   assert.equal(keepsMailTabsMounted('mail-first'), true);
 });
 
-test('the mail list starts at half the width, or about 38% when it has the full height', () => {
+test('the mail list starts at half the width, or 44% when it has the full height', () => {
   assert.equal(initialEmailListWidth('four-pane'), 50);
-  assert.equal(initialEmailListWidth('mail-first'), 38);
+  assert.equal(initialEmailListWidth('mail-first'), 44);
+});
+
+test('the mail-first list starts narrower than the reading pane beside it', () => {
+  assert.ok(initialEmailListWidth('mail-first') < 50);
 });

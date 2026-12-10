@@ -54,7 +54,9 @@ export function keepsMailTabsMounted(layout: DashboardLayout): boolean {
 }
 
 const FOUR_PANE_EMAIL_LIST_WIDTH = 50;
-const MAIL_FIRST_EMAIL_LIST_WIDTH = 38;
+// The smallest share at which the list's toolbar has room for the mail count and the
+// word "Compose" in a 1280-wide window (it shows them from 30.5rem, see EmailList.tsx).
+const MAIL_FIRST_EMAIL_LIST_WIDTH = 44;
 
 // The mail list's share of the width, in percent, before anyone drags the splitter.
 // With the full height to itself the list needs less width and the reading pane more.
