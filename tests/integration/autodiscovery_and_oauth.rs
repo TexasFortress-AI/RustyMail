@@ -229,7 +229,7 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
     let oauth_svc = Arc::new(OAuthService::new(OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "client-id-123".to_string(),
-            client_secret: "secret-456".to_string(),
+            client_secret: Some("secret-456".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     }));

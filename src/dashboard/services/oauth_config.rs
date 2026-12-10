@@ -66,13 +66,25 @@ pub const MICROSOFT_SCOPES: &[&str] = &[
 pub struct OAuthProviderConfig {
     /// Azure AD application client ID.
     pub client_id: String,
-    /// Azure AD application client secret.
-    pub client_secret: String,
+    /// Azure AD application client secret. `None` for a registration made for a desktop
+    /// app (a public client), which has no secret and proves itself with PKCE alone.
+    pub client_secret: Option<String>,
     /// Base URL for OAuth callback redirects (e.g., "http://localhost:9439").
     pub redirect_base_url: String,
 }
 
 impl OAuthProviderConfig {
+    /// The fields of a token request that say which application is asking. Microsoft
+    /// requires the secret from a web registration and refuses one from a desktop
+    /// registration, so it is sent only when there is one.
+    pub fn client_fields(&self) -> Vec<(&'static str, &str)> {
+        let mut fields = vec![("client_id", self.client_id.as_str())];
+        if let Some(secret) = self.client_secret.as_deref() {
+            fields.push(("client_secret", secret));
+        }
+        fields
+    }
+
     /// Build the full redirect URI for the Microsoft OAuth callback.
     pub fn microsoft_redirect_uri(&self) -> String {
         format!(
@@ -95,15 +107,15 @@ impl OAuthConfig {
     /// Load OAuth configuration from environment variables.
     ///
     /// Returns an `OAuthConfig` with `microsoft = Some(...)` only when
-    /// all three env vars (`MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`,
-    /// `OAUTH_REDIRECT_BASE_URL`) are set and non-empty.
+    /// `MICROSOFT_CLIENT_ID` and `OAUTH_REDIRECT_BASE_URL` are set and non-empty.
+    /// `MICROSOFT_CLIENT_SECRET` is optional: a desktop registration has none.
     pub fn from_env() -> Self {
         let microsoft = Self::load_microsoft_config();
 
         if microsoft.is_some() {
             info!("Microsoft OAuth2 configuration loaded from environment");
         } else {
-            debug!("Microsoft OAuth2 not configured (set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, OAUTH_REDIRECT_BASE_URL)");
+            debug!("Microsoft OAuth2 not configured (set MICROSOFT_CLIENT_ID and OAUTH_REDIRECT_BASE_URL)");
         }
 
         Self { microsoft }
@@ -121,13 +133,13 @@ impl OAuthConfig {
 
     fn load_microsoft_config() -> Option<OAuthProviderConfig> {
         let client_id = std::env::var("MICROSOFT_CLIENT_ID").ok()?;
-        let client_secret = std::env::var("MICROSOFT_CLIENT_SECRET").ok()?;
         let redirect_base_url = std::env::var("OAUTH_REDIRECT_BASE_URL").ok()?;
-
-        // All three must be non-empty.
-        if client_id.is_empty() || client_secret.is_empty() || redirect_base_url.is_empty() {
+        if client_id.is_empty() || redirect_base_url.is_empty() {
             return None;
         }
+        let client_secret = std::env::var("MICROSOFT_CLIENT_SECRET")
+            .ok()
+            .filter(|secret| !secret.is_empty());
 
         Some(OAuthProviderConfig {
             client_id,
@@ -155,7 +167,7 @@ mod tests {
 
         let ms = config.microsoft.unwrap();
         assert_eq!(ms.client_id, "test-client-id");
-        assert_eq!(ms.client_secret, "test-client-secret");
+        assert_eq!(ms.client_secret.as_deref(), Some("test-client-secret"));
         assert_eq!(ms.redirect_base_url, "http://localhost:9439");
 
         std::env::remove_var("MICROSOFT_CLIENT_ID");
@@ -191,10 +203,48 @@ mod tests {
     }
 
     #[test]
+    #[serial]
+    fn test_oauth_config_loads_without_a_secret() {
+        std::env::set_var("MICROSOFT_CLIENT_ID", "test-client-id");
+        std::env::remove_var("MICROSOFT_CLIENT_SECRET");
+        std::env::set_var("OAUTH_REDIRECT_BASE_URL", "http://localhost:9439");
+        assert_eq!(
+            OAuthConfig::from_env().microsoft.unwrap().client_secret,
+            None
+        );
+
+        // A blank secret is no secret.
+        std::env::set_var("MICROSOFT_CLIENT_SECRET", "");
+        assert_eq!(
+            OAuthConfig::from_env().microsoft.unwrap().client_secret,
+            None
+        );
+
+        std::env::remove_var("MICROSOFT_CLIENT_ID");
+        std::env::remove_var("MICROSOFT_CLIENT_SECRET");
+        std::env::remove_var("OAUTH_REDIRECT_BASE_URL");
+    }
+
+    #[test]
+    fn test_client_fields_carry_the_secret_only_when_there_is_one() {
+        let mut provider = OAuthProviderConfig {
+            client_id: "id".to_string(),
+            client_secret: Some("secret".to_string()),
+            redirect_base_url: "http://localhost:9439".to_string(),
+        };
+        assert_eq!(
+            provider.client_fields(),
+            [("client_id", "id"), ("client_secret", "secret")]
+        );
+        provider.client_secret = None;
+        assert_eq!(provider.client_fields(), [("client_id", "id")]);
+    }
+
+    #[test]
     fn test_microsoft_redirect_uri() {
         let provider = OAuthProviderConfig {
             client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         };
         assert_eq!(
@@ -207,7 +257,7 @@ mod tests {
     fn test_microsoft_redirect_uri_strips_trailing_slash() {
         let provider = OAuthProviderConfig {
             client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://localhost:9439/".to_string(),
         };
         assert_eq!(

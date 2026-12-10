@@ -31,7 +31,7 @@ fn test_oauth_config_from_env_complete() {
 
     let ms = config.microsoft.as_ref().unwrap();
     assert_eq!(ms.client_id, "app-client-id-123");
-    assert_eq!(ms.client_secret, "super-secret-value");
+    assert_eq!(ms.client_secret.as_deref(), Some("super-secret-value"));
     assert_eq!(ms.redirect_base_url, "http://localhost:9439");
 
     std::env::remove_var("MICROSOFT_CLIENT_ID");
@@ -57,7 +57,7 @@ fn test_oauth_config_partial_env_returns_none() {
 fn test_microsoft_redirect_uri_construction() {
     let provider = OAuthProviderConfig {
         client_id: "id".to_string(),
-        client_secret: "secret".to_string(),
+        client_secret: Some("secret".to_string()),
         redirect_base_url: "https://app.example.com".to_string(),
     };
     assert_eq!(
@@ -100,7 +100,7 @@ async fn test_oauth_service_redirect_base_url() {
     let config = OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     };
@@ -113,7 +113,7 @@ async fn test_oauth_service_generates_valid_auth_url() {
     let config = OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "test-id".to_string(),
-            client_secret: "test-secret".to_string(),
+            client_secret: Some("test-secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     };
@@ -140,7 +140,7 @@ async fn test_auth_url_for_an_account_names_it_and_remembers_it() {
     let service = OAuthService::new(OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "test-id".to_string(),
-            client_secret: "test-secret".to_string(),
+            client_secret: Some("test-secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     });
@@ -183,7 +183,7 @@ async fn test_oauth_service_unique_states() {
     let config = OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     };
@@ -200,7 +200,7 @@ async fn test_exchange_code_rejects_unknown_state() {
     let config = OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     };

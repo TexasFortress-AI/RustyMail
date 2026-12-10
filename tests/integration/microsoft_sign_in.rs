@@ -46,6 +46,70 @@ async fn spawn_token_server() -> u16 {
     port
 }
 
+/// A stand-in for Microsoft's token endpoint as it treats a desktop registration: a
+/// request that carries a client secret is refused.
+async fn spawn_desktop_registration_token_server() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = HttpServer::new(|| {
+        App::new().default_service(web::to(|form: web::Bytes| async move {
+            if String::from_utf8_lossy(&form).contains("client_secret") {
+                return HttpResponse::Unauthorized().json(json!({"error": "invalid_client"}));
+            }
+            HttpResponse::Ok().json(json!({
+                "access_token": OPAQUE_TOKEN,
+                "refresh_token": "stub-refresh-token",
+                "expires_in": 3600,
+                "token_type": "Bearer"
+            }))
+        }))
+    })
+    .listen(listener)
+    .unwrap()
+    .run();
+    tokio::spawn(server);
+    port
+}
+
+fn oauth_service(client_secret: Option<&str>) -> OAuthService {
+    OAuthService::new(OAuthConfig {
+        microsoft: Some(OAuthProviderConfig {
+            client_id: "client-id-123".to_string(),
+            client_secret: client_secret.map(str::to_string),
+            redirect_base_url: "http://localhost:9439".to_string(),
+        }),
+    })
+}
+
+#[tokio::test]
+#[serial]
+async fn a_desktop_registration_signs_in_and_refreshes_without_a_secret() {
+    let token_port = spawn_desktop_registration_token_server().await;
+    let _token_url = EnvGuard::set(
+        "MICROSOFT_TOKEN_URL",
+        &format!("http://127.0.0.1:{token_port}/token"),
+    );
+
+    let without_secret = oauth_service(None);
+    let (_, state) = without_secret.generate_microsoft_auth_url().await.unwrap();
+    let tokens = without_secret.exchange_code(&state, "auth-code-1").await;
+    assert_eq!(tokens.unwrap().access_token, OPAQUE_TOKEN);
+    let refreshed = without_secret.refresh_token("stub-refresh-token").await;
+    assert_eq!(refreshed.unwrap().access_token, OPAQUE_TOKEN);
+
+    // The stand-in does tell the two apart: a secret is still sent when there is one.
+    let with_secret = oauth_service(Some("secret-456"));
+    let (_, state) = with_secret.generate_microsoft_auth_url().await.unwrap();
+    assert!(with_secret
+        .exchange_code(&state, "auth-code-2")
+        .await
+        .is_err());
+    assert!(with_secret
+        .refresh_token("stub-refresh-token")
+        .await
+        .is_err());
+}
+
 fn new_account(imap_port: u16, oauth_provider: Option<&str>) -> Value {
     json!({
         "account_name": "New user",
@@ -77,7 +141,7 @@ async fn a_new_microsoft_account_is_saved_without_a_password_then_signed_in() {
     let oauth = Arc::new(OAuthService::new(OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "client-id-123".to_string(),
-            client_secret: "secret-456".to_string(),
+            client_secret: Some("secret-456".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     }));

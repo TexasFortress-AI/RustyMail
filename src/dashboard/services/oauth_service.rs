@@ -204,14 +204,13 @@ impl OAuthService {
 
         let redirect_uri = ms_config.microsoft_redirect_uri();
 
-        let params = [
-            ("client_id", ms_config.client_id.as_str()),
-            ("client_secret", ms_config.client_secret.as_str()),
+        let mut params = ms_config.client_fields();
+        params.extend([
             ("code", code),
             ("redirect_uri", redirect_uri.as_str()),
             ("grant_type", "authorization_code"),
             ("code_verifier", pending.code_verifier.as_str()),
-        ];
+        ]);
 
         info!(
             "Exchanging authorization code for tokens (provider={})",
@@ -257,13 +256,12 @@ impl OAuthService {
 
         let scopes = MICROSOFT_SCOPES.join(" ");
 
-        let params = [
-            ("client_id", ms_config.client_id.as_str()),
-            ("client_secret", ms_config.client_secret.as_str()),
+        let mut params = ms_config.client_fields();
+        params.extend([
             ("refresh_token", refresh_token),
             ("grant_type", "refresh_token"),
             ("scope", scopes.as_str()),
-        ];
+        ]);
 
         debug!("Refreshing Microsoft OAuth2 access token");
 
@@ -431,7 +429,7 @@ mod tests {
         let config = OAuthConfig {
             microsoft: Some(OAuthProviderConfig {
                 client_id: "test-client-id".to_string(),
-                client_secret: "test-secret".to_string(),
+                client_secret: Some("test-secret".to_string()),
                 redirect_base_url: "http://localhost:9439".to_string(),
             }),
         };
@@ -454,7 +452,7 @@ mod tests {
         let config = OAuthConfig {
             microsoft: Some(OAuthProviderConfig {
                 client_id: "id".to_string(),
-                client_secret: "secret".to_string(),
+                client_secret: Some("secret".to_string()),
                 redirect_base_url: "http://localhost:9439".to_string(),
             }),
         };
@@ -472,7 +470,7 @@ mod tests {
         let config = OAuthConfig {
             microsoft: Some(OAuthProviderConfig {
                 client_id: "id".to_string(),
-                client_secret: "secret".to_string(),
+                client_secret: Some("secret".to_string()),
                 redirect_base_url: "http://localhost:9439".to_string(),
             }),
         };

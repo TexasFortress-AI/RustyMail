@@ -58,7 +58,7 @@ pub async fn microsoft_authorize(
 
     if !oauth_service.is_microsoft_configured() {
         return HttpResponse::ServiceUnavailable().json(serde_json::json!({
-            "error": "Microsoft OAuth is not configured. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, and OAUTH_REDIRECT_BASE_URL."
+            "error": "Microsoft OAuth is not configured. Set MICROSOFT_CLIENT_ID and OAUTH_REDIRECT_BASE_URL (and MICROSOFT_CLIENT_SECRET for a web registration)."
         }));
     }
 

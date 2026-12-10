@@ -79,7 +79,7 @@ export function discoveredAccountName(typedName: string, emailAddress: string): 
 
 /// What someone is told when the server has no Microsoft sign-in set up.
 export const MICROSOFT_SETUP_ON_SERVER =
-  'Microsoft sign-in is not set up yet. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and OAUTH_REDIRECT_BASE_URL on the server, then restart it.';
+  'Microsoft sign-in is not set up yet. Set MICROSOFT_CLIENT_ID and OAUTH_REDIRECT_BASE_URL on the server, then restart it.';
 
 /// A packaged build says where its own settings are; otherwise the server's are named.
 export function microsoftSetupMessage(packagedHint: string | undefined): string {
