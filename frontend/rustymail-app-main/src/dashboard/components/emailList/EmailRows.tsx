@@ -9,12 +9,15 @@ import React from 'react';
 import { Badge } from '../../../components/ui/badge';
 import { Paperclip, Trash2, FolderOpen } from 'lucide-react';
 import { formatDate, truncateText } from './format';
+import { emailRowClassName } from './rowSelection';
 import type { Email, EmailContext } from './types';
 
 interface EmailRowsProps {
   filteredEmails: Email[];
   currentPage: number;
   pageSize: number;
+  /** UID of the mail open in the reading pane; its row stays highlighted. */
+  selectedUid?: number;
   onEmailSelect?: (context: EmailContext | undefined) => void;
   setSelectedEmail: (email: Email | null) => void;
   currentFolder: string;
@@ -26,6 +29,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   filteredEmails,
   currentPage,
   pageSize,
+  selectedUid,
   onEmailSelect,
   setSelectedEmail,
   currentFolder,
@@ -38,15 +42,15 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         {filteredEmails.map((email, arrayIndex) => {
           const offset = (currentPage - 1) * pageSize;
           const emailIndex = offset + arrayIndex;
+          const isSelected = email.uid === selectedUid;
           return (
+          // One click shows the mail in the reading pane; a double click opens its preview.
           <div
             key={email.id}
-            className="group border rounded-lg p-3 hover:bg-muted cursor-pointer transition-colors"
-            onMouseEnter={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
-            onClick={() => {
-              setSelectedEmail(email);
-              onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex });
-            }}
+            className={emailRowClassName(isSelected)}
+            aria-current={isSelected ? 'true' : undefined}
+            onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
+            onDoubleClick={() => setSelectedEmail(email)}
           >
             <div className="flex justify-between items-start mb-1">
               <div className="flex-1">

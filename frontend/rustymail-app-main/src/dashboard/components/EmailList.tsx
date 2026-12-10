@@ -37,6 +37,7 @@ const EmailList: React.FC<EmailListProps> = ({
   currentFolder,
   setCurrentFolder,
   onEmailSelect,
+  selectedUid,
   onRefetchReady,
   pendingSelectUid = null,
   pendingSelectFolder,
@@ -185,12 +186,11 @@ const EmailList: React.FC<EmailListProps> = ({
     return `${Math.floor(diffHours / 24)}d ago`;
   };
 
-  // Handle ESC key to close modal
+  // Handle ESC key to close modal. The mail stays selected in the reading pane.
   useEffect(() => {
     const handleEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelectedEmail(null);
-        onEmailSelect?.(undefined);
       }
     };
 
@@ -295,7 +295,7 @@ const EmailList: React.FC<EmailListProps> = ({
           </div>
         ) : (
           <>
-            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
             <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />
@@ -304,7 +304,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
         {/* Email Preview Modal — theme tokens (not hardcoded white) so dark mode text stays readable */}
         {selectedEmail && (
-          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} onEmailSelect={onEmailSelect} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
+          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
         )}
       </CardContent>
 

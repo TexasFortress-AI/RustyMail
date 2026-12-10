@@ -188,6 +188,7 @@ const Dashboard: React.FC = () => {
                   currentFolder={currentFolder}
                   setCurrentFolder={setCurrentFolder}
                   onEmailSelect={setSelectedEmailContext}
+                  selectedUid={selectedEmailContext?.uid}
                   pendingSelectUid={pendingDeepLink?.uid ?? null}
                   pendingSelectFolder={pendingDeepLink?.folder}
                   pendingSelectAccountId={pendingDeepLink?.accountId}
