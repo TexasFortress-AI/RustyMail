@@ -60,24 +60,21 @@ impl CacheService {
         source: &FollowUpSource<'_>,
     ) -> Result<i64, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        // Kept without blanks, so a name or date of nothing but spaces is not kept
+        // and later sent to Todo Tooling, which refuses a blank one.
+        let input = input.clone().tidied();
         let result = sqlx::query(
             "INSERT INTO follow_ups (kind, title, person_name, person_address, due_on, notes,
                 qualities, account_id, message_id, folder, decision_id, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(kind.as_str())
-        .bind(input.title.trim())
+        .bind(&input.title)
         .bind(&input.person_name)
         .bind(&input.person_address)
         .bind(&input.due_on)
-        .bind(
-            input
-                .notes
-                .as_deref()
-                .map(str::trim)
-                .filter(|notes| !notes.is_empty()),
-        )
-        .bind(input.qualities.clone().tidied().stored())
+        .bind(&input.notes)
+        .bind(input.qualities.stored())
         .bind(source.account_id)
         .bind(source.message_id)
         .bind(source.folder)

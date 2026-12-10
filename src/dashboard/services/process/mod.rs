@@ -119,6 +119,37 @@ pub struct FollowUpInput {
     pub qualities: CardQualities,
 }
 
+impl FollowUpInput {
+    /// The same input without blanks: text is trimmed, and a name, address, date or
+    /// description of nothing but blanks counts as not given.
+    pub fn tidied(self) -> Self {
+        Self {
+            title: self.title.trim().to_string(),
+            person_name: qualities::filled(self.person_name),
+            person_address: qualities::filled(self.person_address),
+            due_on: qualities::filled(self.due_on),
+            notes: qualities::filled(self.notes),
+            qualities: self.qualities.tidied(),
+        }
+    }
+
+    /// Why this cannot be kept, for the owner to read; none when it can. Todo
+    /// Tooling refuses a card whose date is not one, so it is refused here first.
+    pub fn problem(&self) -> Option<String> {
+        if self.title.trim().is_empty() {
+            return Some("Say what to keep track of.".to_string());
+        }
+        if self
+            .due_on
+            .as_deref()
+            .is_some_and(|day| !qualities::is_day(day))
+        {
+            return Some("The due day is not a date.".to_string());
+        }
+        self.qualities.problem()
+    }
+}
+
 /// An entry of the Waiting-for or the Tasks list.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct FollowUp {

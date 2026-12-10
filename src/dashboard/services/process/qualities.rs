@@ -38,9 +38,15 @@ pub struct CardQualities {
     pub gain: Option<String>,
 }
 
-fn filled(text: Option<String>) -> Option<String> {
+/// The text without the blanks around it; none when nothing is left.
+pub(super) fn filled(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
+}
+
+/// Whether `day` is a date as Todo Tooling takes one, YYYY-MM-DD.
+pub(super) fn is_day(day: &str) -> bool {
+    NaiveDate::parse_from_str(day, DAY_FORMAT).is_ok()
 }
 
 impl CardQualities {
@@ -72,7 +78,7 @@ impl CardQualities {
             }
         }
         if let Some(day) = &self.planned_on {
-            if NaiveDate::parse_from_str(day, DAY_FORMAT).is_err() {
+            if !is_day(day) {
                 return Some("The planned day is not a date.".to_string());
             }
         }

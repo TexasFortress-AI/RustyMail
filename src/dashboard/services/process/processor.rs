@@ -69,20 +69,8 @@ impl<'a> MailProcessor<'a> {
     }
 
     pub async fn decide(&self, request: &DecideRequest) -> Result<Decided, ProcessError> {
-        if request
-            .follow_up
-            .as_ref()
-            .is_some_and(|f| f.title.trim().is_empty())
-        {
-            return Err(ProcessError::Invalid(
-                "Say what to keep track of.".to_string(),
-            ));
-        }
-        let qualities = request
-            .follow_up
-            .as_ref()
-            .map(|f| f.qualities.clone().tidied());
-        if let Some(problem) = qualities.and_then(|qualities| qualities.problem()) {
+        let follow_up = request.follow_up.clone().map(FollowUpInput::tidied);
+        if let Some(problem) = follow_up.and_then(|follow_up| follow_up.problem()) {
             return Err(ProcessError::Invalid(problem));
         }
         // Read before moving: the cache forgets a mail once it has left its folder.

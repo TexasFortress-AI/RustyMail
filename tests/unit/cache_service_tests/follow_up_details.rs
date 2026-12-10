@@ -170,6 +170,94 @@ async fn qualities_that_cannot_be_kept_are_refused_before_anything_changes() {
 
 #[tokio::test]
 #[serial]
+async fn a_date_that_is_not_one_is_refused_and_blanks_are_not_kept() {
+    let test_name = "follow_up_details_date_and_name";
+    cleanup_test_db(test_name);
+    let service = setup_service_with_account(test_name, OWNER).await;
+    let email = offline_email_service();
+    let processor = MailProcessor::new(&service, &email);
+    cache(
+        &service,
+        "INBOX",
+        &mail(
+            7,
+            "Dock levelers",
+            "owen@brazos.example",
+            "Can you price that?",
+            0,
+        ),
+    )
+    .await;
+    let handed_on = |person: &str, due_on: &str| DecideRequest {
+        follow_up: Some(FollowUpInput {
+            title: "Leveler prices from Luis".to_string(),
+            person_name: Some(person.to_string()),
+            due_on: Some(due_on.to_string()),
+            ..Default::default()
+        }),
+        ..request(Outcome::Delegate, &[7])
+    };
+
+    // Todo Tooling refuses a card whose date is not one: it is refused here first.
+    let refused = processor
+        .decide(&handed_on("Luis Ortega", "next friday"))
+        .await;
+    assert!(
+        matches!(&refused, Err(ProcessError::Invalid(why)) if why == "The due day is not a date."),
+        "{refused:?}"
+    );
+    assert!(service
+        .follow_ups(FollowUpKind::Waiting)
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(service
+        .recent_decisions(OWNER, 10)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // A name and a date are kept without the blanks around them.
+    let decided = processor
+        .decide(&handed_on("  Luis Ortega ", " 2026-12-16 "))
+        .await
+        .unwrap();
+    let kept = service
+        .follow_up(decided.follow_up_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (kept.person_name.as_deref(), kept.due_on.as_deref()),
+        (Some("Luis Ortega"), Some("2026-12-16"))
+    );
+
+    // Nothing but blanks is nothing: no name and no date, wherever the entry is added.
+    let blank = FollowUpInput {
+        title: "Leveler prices".to_string(),
+        person_name: Some("   ".to_string()),
+        due_on: Some(" ".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(blank.clone().tidied().problem(), None);
+    let added = service
+        .add_follow_up(
+            FollowUpKind::Waiting,
+            &blank,
+            &FollowUpSource {
+                account_id: OWNER,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let kept = service.follow_up(added).await.unwrap().unwrap();
+    assert_eq!((kept.person_name, kept.due_on), (None, None));
+    cleanup_test_db(test_name);
+}
+
+#[tokio::test]
+#[serial]
 async fn the_mail_behind_an_entry_is_found_wherever_it_is_filed_now() {
     let test_name = "follow_up_details_mail";
     cleanup_test_db(test_name);
