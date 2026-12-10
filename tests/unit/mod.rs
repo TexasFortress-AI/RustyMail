@@ -43,6 +43,7 @@ pub mod health_readiness_tests;
 pub mod health_resources_tests;
 pub mod mail_provider_tests;
 pub mod mail_search_tests;
+pub mod process_tests;
 pub mod mail_store_usage_tests;
 pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
 pub mod mcp_uids_schema_tests;

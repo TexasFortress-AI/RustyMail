@@ -42,6 +42,7 @@ pub mod health;
 pub mod jobs;
 pub mod mail_provider;
 pub mod mail_search;
+pub mod process;
 pub mod mail_store_usage;
 pub mod message_id;
 pub mod metrics;

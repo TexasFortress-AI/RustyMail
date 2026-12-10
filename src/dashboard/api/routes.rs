@@ -119,6 +119,24 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         .route("/emails/send", web::post().to(handlers::send_email))
         // Email deletion endpoint
         .route("/emails/delete", web::post().to(handlers::delete_email))
+        .route("/emails/move", web::post().to(handlers::move_email))
+        // Working through the inbox, and the lists the decisions fill
+        .route("/process/queue", web::get().to(handlers::get_process_queue))
+        .route("/process/decide", web::post().to(handlers::decide_mail))
+        .route("/process/undo", web::post().to(handlers::undo_decision))
+        .route(
+            "/process/decisions",
+            web::get().to(handlers::get_recent_decisions),
+        )
+        .route(
+            "/process/remembered-folder",
+            web::delete().to(handlers::forget_remembered_folder),
+        )
+        .route("/follow-ups", web::get().to(handlers::get_follow_ups))
+        .route(
+            "/follow-ups/{id}/done",
+            web::post().to(handlers::set_follow_up_done),
+        )
         .route("/events", web::get().to(sse::sse_handler))
         // Account management endpoints
         .route(
