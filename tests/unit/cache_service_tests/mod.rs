@@ -10,6 +10,7 @@ use serial_test::serial;
 use std::fs;
 use std::path::Path;
 
+mod app_connections;
 mod emails;
 mod folders_and_sync;
 mod mail_search;

@@ -75,17 +75,20 @@ test('the undo bar says what was done to which mail', () => {
 test('a list says how it stands with Todo Tooling', () => {
   assert.equal(mirrorNote(undefined), null);
   assert.deepEqual(mirrorNote({ connected: false }), {
-    text: 'Kept here only: Todo Tooling is not connected',
+    text: 'Kept here only. Connect Todo Tooling',
     isProblem: false,
+    leadsToConnect: true,
   });
   assert.deepEqual(mirrorNote({ connected: true, created: 2, changed: 0, failed: [] }), {
     text: 'In step with Todo Tooling',
     isProblem: false,
+    leadsToConnect: false,
   });
   assert.deepEqual(mirrorNote({ connected: true, failed: ['Tile: refused'] }), {
     text: '1 entry is not in step with Todo Tooling',
     detail: 'Tile: refused',
     isProblem: true,
+    leadsToConnect: true,
   });
   assert.equal(mirrorNote({ connected: true, failed: ['a', 'b'] })?.text, '2 entries are not in step with Todo Tooling');
 });

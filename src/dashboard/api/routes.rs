@@ -132,6 +132,17 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/process/remembered-folder",
             web::delete().to(handlers::forget_remembered_folder),
         )
+        // The other apps this one talks to
+        .route("/connections", web::get().to(handlers::get_connections))
+        .route("/connections/{app}", web::put().to(handlers::connect_app))
+        .route(
+            "/connections/{app}",
+            web::delete().to(handlers::disconnect_app),
+        )
+        .route(
+            "/connections/{app}/test",
+            web::post().to(handlers::test_connection),
+        )
         .route("/follow-ups", web::get().to(handlers::get_follow_ups))
         .route(
             "/follow-ups/sync",

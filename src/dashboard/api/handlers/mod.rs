@@ -23,6 +23,7 @@ use uuid;
 
 mod ai_models;
 mod chat_stream;
+mod connections;
 mod emails;
 mod folders;
 mod jobs;
@@ -37,6 +38,7 @@ mod todo_mirror;
 
 pub use ai_models::*;
 pub use chat_stream::*;
+pub use connections::*;
 pub use emails::*;
 pub use folders::*;
 pub use jobs::*;

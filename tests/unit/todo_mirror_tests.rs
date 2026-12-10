@@ -3,31 +3,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! The Todo Tooling mirror's rules, and its client against a stand-in for Todo
-//! Tooling's MCP endpoint that answers as the real one was seen to.
+//! The Todo Tooling mirror's rules, and its client against the stand-in endpoint.
 
-use actix_web::{web, App, HttpRequest, HttpResponse, HttpServer};
+use super::todo_tooling_stand_in::{answered_card, with_stand_in, SESSION, TOKEN};
 use rustymail::dashboard::services::process::FollowUp;
 use rustymail::dashboard::services::todo_mirror::board::{capture_arguments, card_from};
-use rustymail::dashboard::services::todo_mirror::http_board::TodoToolingBoard;
+use rustymail::dashboard::services::todo_mirror::http_board::{is_safe_address, TodoToolingBoard};
 use rustymail::dashboard::services::todo_mirror::reconcile::{merged_done, new_card};
 use rustymail::dashboard::services::todo_mirror::{BoardError, NewCard, TaskBoard};
-use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
-
-const TOKEN: &str = "made-up-token";
-const SESSION: &str = "session-7";
-
-/// A card as Todo Tooling answers it, open or completed.
-fn answered_card(id: &str, title: &str, is_done: bool) -> Value {
-    json!({
-        "id": id, "title": title, "notes": "", "project": null, "tags": [], "in_inbox": true,
-        "status": if is_done { "completed" } else { "open" }, "flagged": false,
-        "due": "2026-12-20", "planned": null, "defer": null,
-        "completed_at": if is_done { json!("2026-12-10T04:42:10.667+00:00") } else { Value::Null },
-        "created_at": "2026-12-10T04:42:04.308832+00:00",
-    })
-}
+use serde_json::json;
 
 #[test]
 fn a_card_is_read_from_what_todo_tooling_answers() {
@@ -157,90 +141,6 @@ fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
     );
 }
 
-/// What the stand-in endpoint saw: each request's method, tool, arguments and headers.
-#[derive(Default)]
-struct Seen {
-    requests: Vec<(String, Value, Option<String>, Option<String>)>,
-    /// Answer the next tool call with 404, as a server that dropped the session does.
-    drop_session_once: bool,
-}
-
-async fn stand_in(
-    request: HttpRequest,
-    body: web::Json<Value>,
-    seen: web::Data<Mutex<Seen>>,
-) -> HttpResponse {
-    let header = |name: &str| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string)
-    };
-    if header("Authorization").as_deref() != Some(&format!("Bearer {TOKEN}")) {
-        return HttpResponse::Unauthorized().finish();
-    }
-    let method = body["method"].as_str().unwrap_or_default().to_string();
-    let mut seen = seen.lock().unwrap();
-    seen.requests.push((
-        method.clone(),
-        body["params"].clone(),
-        header("Mcp-Session-Id"),
-        header("MCP-Protocol-Version"),
-    ));
-    let answer = |result: Value| json!({"jsonrpc": "2.0", "id": body["id"], "result": result});
-    let tool_answer =
-        |card: Value| answer(json!({"content": [{"type": "text", "text": card.to_string()}]}));
-    match method.as_str() {
-        "initialize" => HttpResponse::Ok()
-            .insert_header(("Mcp-Session-Id", SESSION))
-            .json(answer(json!({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}}))),
-        "notifications/initialized" => HttpResponse::Accepted().finish(),
-        "tools/call" if seen.drop_session_once => {
-            seen.drop_session_once = false;
-            HttpResponse::NotFound().finish()
-        }
-        "tools/call" => match body["params"]["name"].as_str().unwrap_or_default() {
-            // Answered as an event stream, the other form the protocol allows.
-            "capture" => HttpResponse::Ok().content_type("text/event-stream").body(format!(
-                "event: message\ndata: {}\n\n",
-                tool_answer(answered_card("card-1", body["params"]["arguments"]["title"].as_str().unwrap(), false))
-            )),
-            "get_task" if body["params"]["arguments"]["id"] == "missing" => HttpResponse::Ok().json(answer(
-                json!({"isError": true, "content": [{"type": "text", "text": "No such task"}]}),
-            )),
-            "get_task" => HttpResponse::Ok().json(tool_answer(answered_card("card-1", "Renamed there", false))),
-            "complete_task" => HttpResponse::Ok().json(answer(json!({
-                "content": [{"type": "text", "text": "done"}],
-                "structuredContent": answered_card("card-1", "Renamed there", body["params"]["arguments"]["completed"] == true),
-            }))),
-            _ => HttpResponse::Ok().json(json!({"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32602, "message": "Unknown tool"}})),
-        },
-        _ => HttpResponse::BadRequest().finish(),
-    }
-}
-
-async fn with_stand_in() -> (
-    String,
-    Arc<web::Data<Mutex<Seen>>>,
-    actix_web::dev::ServerHandle,
-) {
-    let seen = web::Data::new(Mutex::new(Seen::default()));
-    let shared = seen.clone();
-    let server = HttpServer::new(move || {
-        App::new()
-            .app_data(shared.clone())
-            .route("/mcp", web::post().to(stand_in))
-    })
-    .bind(("127.0.0.1", 0))
-    .unwrap();
-    let url = format!("http://127.0.0.1:{}/mcp", server.addrs()[0].port());
-    let running = server.run();
-    let handle = running.handle();
-    actix_web::rt::spawn(running);
-    (url, Arc::new(seen), handle)
-}
-
 fn new_task(title: &str) -> NewCard {
     NewCard {
         title: title.to_string(),
@@ -356,4 +256,61 @@ async fn what_todo_tooling_refuses_is_said_and_a_dropped_session_is_started_agai
         matches!(nobody_home, Err(BoardError::Unreachable(_))),
         "{nobody_home:?}"
     );
+}
+
+#[test]
+fn a_token_is_only_sent_over_https_or_to_this_machine() {
+    for safe in [
+        "https://mcp.todotooling.com/mcp",
+        "http://127.0.0.1:9553/mcp",
+        "http://localhost:9553/mcp",
+    ] {
+        assert!(is_safe_address(safe), "{safe}");
+    }
+    for unsafe_address in [
+        "http://mcp.todotooling.com/mcp",
+        "http://localhost.example.com/mcp",
+        "ftp://127.0.0.1/mcp",
+        "mcp.todotooling.com",
+        "",
+    ] {
+        assert!(!is_safe_address(unsafe_address), "{unsafe_address}");
+    }
+}
+
+#[actix_web::test]
+async fn the_check_reads_the_whole_tool_list_and_names_a_missing_tool() {
+    let (url, seen, handle) = with_stand_in().await;
+    let board = TodoToolingBoard::new(&url, TOKEN);
+    board.check().await.unwrap();
+    let asked: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .requests
+        .iter()
+        .map(|request| request.0.clone())
+        .collect();
+    assert_eq!(
+        asked,
+        vec![
+            "initialize",
+            "notifications/initialized",
+            "tools/list",
+            "tools/list"
+        ],
+        "no card is read or made"
+    );
+
+    seen.lock().unwrap().without_tool = Some("complete_task");
+    let lacking = board.check().await;
+    assert!(
+        matches!(&lacking, Err(BoardError::Refused(reason)) if reason == "it has no tool named complete_task"),
+        "{lacking:?}"
+    );
+    let wrong_token = TodoToolingBoard::new(&url, "another-token").check().await;
+    assert!(
+        matches!(wrong_token, Err(BoardError::Refused(_))),
+        "{wrong_token:?}"
+    );
+    handle.stop(true).await;
 }

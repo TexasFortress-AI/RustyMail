@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CONNECT,
   DEVELOPER_TABS,
   RAIL_TABS,
   dashboardLayout,
@@ -101,4 +102,10 @@ test('the workbench opens on Process, the other layouts on the mail', () => {
   assert.equal(startTab('workbench'), 'process');
   assert.equal(startTab('mail-first'), 'email');
   assert.equal(startTab('four-pane'), 'email');
+});
+
+test('Connect has a rail entry of its own, apart from the mail screens and Developer', () => {
+  assert.deepEqual(CONNECT, { value: 'connect', label: 'Connect' });
+  assert.equal(RAIL_TABS.some((tab) => tab.value === CONNECT.value), false);
+  assert.equal(isDeveloperTab(CONNECT.value), false);
 });

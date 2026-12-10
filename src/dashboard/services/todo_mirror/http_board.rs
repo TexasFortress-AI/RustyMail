@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-const URL_VAR: &str = "TODO_TOOLING_MCP_URL";
+pub(super) const URL_VAR: &str = "TODO_TOOLING_MCP_URL";
 const TOKEN_VAR: &str = "TODO_TOOLING_TOKEN";
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const PROTOCOL_HEADER: &str = "MCP-Protocol-Version";
@@ -24,6 +24,25 @@ const EVENT_STREAM: &str = "text/event-stream";
 const EVENT_DATA_PREFIX: &str = "data:";
 const CLIENT_NAME: &str = "local-mail";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+const CAPTURE_TOOL: &str = "capture";
+const GET_TASK_TOOL: &str = "get_task";
+const COMPLETE_TASK_TOOL: &str = "complete_task";
+/// The tools the mirror cannot work without.
+const NEEDED_TOOLS: [&str; 3] = [CAPTURE_TOOL, GET_TASK_TOOL, COMPLETE_TASK_TOOL];
+/// How many pages of a tool list are read before giving up on its end.
+const TOOL_LIST_PAGES: usize = 20;
+const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
+/// Whether a token may be sent to `url`: over https, or to this machine itself.
+pub fn is_safe_address(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let is_local = url
+        .host_str()
+        .is_some_and(|host| LOCAL_HOSTS.contains(&host));
+    url.scheme() == "https" || (url.scheme() == "http" && is_local)
+}
 
 /// A started MCP session; the server may or may not give it an id.
 #[derive(Clone)]
@@ -185,29 +204,63 @@ impl TodoToolingBoard {
         Ok(kept.clone().expect("a session was just started"))
     }
 
+    /// Whether this is a Todo Tooling the mirror can work with: it lets the token
+    /// in and has the tools the mirror calls. Reads no cards and changes nothing.
+    pub async fn check(&self) -> Result<(), BoardError> {
+        let mut names: Vec<String> = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..TOOL_LIST_PAGES {
+            let params = cursor
+                .as_ref()
+                .map_or(json!({}), |cursor| json!({ "cursor": cursor }));
+            let page = self.request("tools/list", params).await?;
+            let tools = page["tools"].as_array().into_iter().flatten();
+            names.extend(tools.filter_map(|tool| tool["name"].as_str().map(str::to_string)));
+            cursor = page["nextCursor"].as_str().map(str::to_string);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        match NEEDED_TOOLS
+            .iter()
+            .find(|needed| !names.iter().any(|name| name == *needed))
+        {
+            Some(missing) => Err(BoardError::Refused(format!(
+                "it has no tool named {missing}"
+            ))),
+            None => Ok(()),
+        }
+    }
+
     async fn call_tool(&self, name: &str, arguments: Value) -> Result<Value, BoardError> {
-        let call = json!({
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": { "name": name, "arguments": arguments },
-        });
+        let call = json!({ "name": name, "arguments": arguments });
+        tool_payload(&self.request("tools/call", call).await?)
+    }
+
+    async fn request(&self, method: &str, params: Value) -> Result<Value, BoardError> {
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
         let mut response = self.post(&call, Some(&self.session().await?)).await?;
         // A server that has dropped the session says so with 404: start again, once.
         if response.status() == StatusCode::NOT_FOUND {
             *self.session.lock().await = None;
             response = self.post(&call, Some(&self.session().await?)).await?;
         }
-        tool_payload(&Self::answer(response).await?)
+        Self::answer(response).await
     }
 }
 
 #[async_trait]
 impl TaskBoard for TodoToolingBoard {
     async fn create(&self, card: &NewCard) -> Result<Card, BoardError> {
-        card_from(&self.call_tool("capture", capture_arguments(card)).await?)
+        card_from(
+            &self
+                .call_tool(CAPTURE_TOOL, capture_arguments(card))
+                .await?,
+        )
     }
 
     async fn card(&self, id: &str) -> Result<Card, BoardError> {
-        card_from(&self.call_tool("get_task", json!({ "id": id })).await?)
+        card_from(&self.call_tool(GET_TASK_TOOL, json!({ "id": id })).await?)
     }
 
     async fn set_done(&self, id: &str, done: bool, note: Option<&str>) -> Result<Card, BoardError> {
@@ -215,6 +268,6 @@ impl TaskBoard for TodoToolingBoard {
         if let Some(note) = note {
             arguments["note"] = json!(note);
         }
-        card_from(&self.call_tool("complete_task", arguments).await?)
+        card_from(&self.call_tool(COMPLETE_TASK_TOOL, arguments).await?)
     }
 }

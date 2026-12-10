@@ -7,10 +7,12 @@
 //! every open entry gets a card there, a tick on either side reaches the other, and
 //! a card's title and due date are taken over when they are changed there.
 //!
-//! Off unless `TODO_TOOLING_MCP_URL` and `TODO_TOOLING_TOKEN` are both set. Todo
-//! Tooling never sends anything itself, and neither does this.
+//! Off until Todo Tooling is connected, on the dashboard's Connect screen or by
+//! the server's settings (see `connection`). Todo Tooling never sends anything
+//! itself, and neither does this.
 
 pub mod board;
+pub mod connection;
 pub mod http_board;
 pub mod reconcile;
 

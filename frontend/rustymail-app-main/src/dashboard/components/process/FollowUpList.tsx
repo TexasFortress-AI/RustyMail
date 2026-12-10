@@ -61,7 +61,7 @@ const FollowUpRow: React.FC<{ entry: FollowUp; today: string }> = ({ entry, toda
   );
 };
 
-const FollowUpList: React.FC<{ kind: FollowUpKind }> = ({ kind }) => {
+const FollowUpList: React.FC<{ kind: FollowUpKind; onConnect: () => void }> = ({ kind, onConnect }) => {
   const { data: entries, isError } = useFollowUps(kind);
   // Opening a list brings it and Todo Tooling into step.
   const { mutate: syncWithTodoTooling, data: mirrorStatus, isError: syncFailed } = useSyncFollowUps();
@@ -75,13 +75,16 @@ const FollowUpList: React.FC<{ kind: FollowUpKind }> = ({ kind }) => {
         <span className="font-medium">{TEXT[kind].title}</span>
         <span className="ml-2 text-sm text-muted-foreground">{open} open</span>
         {mirror && (
-          <span
-            className={`float-right text-xs ${mirror.isProblem ? 'text-destructive' : 'text-muted-foreground'}`}
+          <button
+            type="button"
+            className={`float-right text-xs ${mirror.isProblem ? 'text-destructive' : 'text-muted-foreground'} ${mirror.leadsToConnect ? 'underline-offset-2 hover:underline' : 'cursor-default'}`}
             title={mirror.detail}
+            disabled={!mirror.leadsToConnect}
+            onClick={onConnect}
             data-testid="mirror-note"
           >
             {mirror.text}
-          </span>
+          </button>
         )}
         {syncFailed && <span className="float-right text-xs text-destructive">Todo Tooling could not be asked</span>}
       </div>

@@ -7,8 +7,9 @@
 // through mail, and at the bottom the way into the server's own screens.
 
 import React from 'react';
-import { Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
+import { Cable, Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
 import {
+  CONNECT,
   DEVELOPER_TABS,
   EMAIL_TAB,
   PROCESS_TAB,
@@ -66,7 +67,13 @@ const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => (
         onClick={() => onTabChosen(tab.value)}
       />
     ))}
-    <div className="mt-auto">
+    <div className="mt-auto space-y-1">
+      <RailButton
+        label={CONNECT.label}
+        icon={Cable}
+        isActive={activeTab === CONNECT.value}
+        onClick={() => onTabChosen(CONNECT.value)}
+      />
       <RailButton
         label="Developer"
         icon={Wrench}

@@ -6,8 +6,9 @@
 //! One pass over the two lists that brings them and Todo Tooling into step.
 
 use super::board::{BoardError, NewCard, TaskBoard};
-use super::http_board::TodoToolingBoard;
+use super::connection;
 use crate::dashboard::services::cache::{CacheError, CacheService};
+use crate::dashboard::services::encryption::CredentialEncryption;
 use crate::dashboard::services::process::{FollowUp, FollowUpKind};
 use serde::Serialize;
 use std::sync::Arc;
@@ -82,9 +83,9 @@ impl TodoMirror {
         Self { cache, board }
     }
 
-    /// The mirror the settings ask for; none when Todo Tooling is not set up.
-    pub fn from_env(cache: Arc<CacheService>) -> Option<Self> {
-        let board = TodoToolingBoard::from_env()?;
+    /// The mirror to the Todo Tooling that is connected now; none when none is.
+    pub async fn connected(cache: Arc<CacheService>) -> Option<Self> {
+        let board = connection::board(&cache, &CredentialEncryption::new()).await?;
         Some(Self::new(cache, Arc::new(board)))
     }
 

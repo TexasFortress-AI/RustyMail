@@ -37,6 +37,7 @@ export const PROCESS_TAB = 'process';
 export const WAITING_TAB = 'waiting';
 export const TASKS_TAB = 'tasks';
 export const ACCOUNTS_TAB = 'accounts';
+export const CONNECT_TAB = 'connect';
 
 const EMAIL: DashboardTab = { value: EMAIL_TAB, label: 'Email' };
 const ASSISTANT: DashboardTab = { value: ASSISTANT_TAB, label: 'Assistant' };
@@ -67,6 +68,9 @@ export const RAIL_TABS: DashboardTab[] = [
   { value: WAITING_TAB, label: 'Waiting' },
   { value: TASKS_TAB, label: 'Tasks' },
 ];
+
+// The rail's entry for the other apps this one talks to, kept apart at the foot.
+export const CONNECT: DashboardTab = { value: CONNECT_TAB, label: 'Connect' };
 
 // The screen a layout opens on. The workbench opens on the work to be done.
 export function startTab(layout: DashboardLayout): string {

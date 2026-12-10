@@ -96,18 +96,20 @@ export interface MirrorNote {
   // What went wrong, for a closer look.
   detail?: string;
   isProblem: boolean;
+  // Whether the note leads to the Connect screen, where this is put right.
+  leadsToConnect: boolean;
 }
 
 // What a list says about Todo Tooling once it has been asked; nothing before that.
 export function mirrorNote(status: MirrorStatus | undefined): MirrorNote | null {
   if (!status) return null;
-  if (!status.connected) return { text: 'Kept here only: Todo Tooling is not connected', isProblem: false };
+  if (!status.connected) return { text: 'Kept here only. Connect Todo Tooling', isProblem: false, leadsToConnect: true };
   const failed = status.failed ?? [];
   if (failed.length > 0) {
     const entries = failed.length === 1 ? '1 entry is' : `${failed.length} entries are`;
-    return { text: `${entries} not in step with Todo Tooling`, detail: failed.join('\n'), isProblem: true };
+    return { text: `${entries} not in step with Todo Tooling`, detail: failed.join('\n'), isProblem: true, leadsToConnect: true };
   }
-  return { text: 'In step with Todo Tooling', isProblem: false };
+  return { text: 'In step with Todo Tooling', isProblem: false, leadsToConnect: false };
 }
 
 export interface DueLabel {

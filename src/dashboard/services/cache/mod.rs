@@ -15,6 +15,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::RwLock;
 
+pub mod app_connections;
 mod email_reads;
 mod email_writes;
 mod folders;
