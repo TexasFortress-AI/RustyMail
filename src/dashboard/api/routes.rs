@@ -100,6 +100,7 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/sync/flags", web::post().to(handlers::sync_flags))
         .route("/sync/status", web::get().to(handlers::get_sync_status))
+        .route("/sync/storage", web::get().to(handlers::get_mail_storage))
         // Email cache endpoints
         .route("/folders", web::get().to(handlers::list_folders))
         .route(
