@@ -115,3 +115,24 @@ async fn synced_attachments_are_found_by_type_and_listed_from_the_cache() {
 
     cleanup_test_db(name);
 }
+
+/// Mail the sync program saved before it stored attachment details has the
+/// attachment flag but no details. The next sync fetches it once more.
+#[tokio::test]
+#[serial]
+async fn mail_saved_without_attachment_details_is_repaired_by_the_next_sync() {
+    let name = "sync_program_attachment_repair";
+    let state = synced_mailbox(name).await;
+    let pool = state.cache_service.db_pool.as_ref().unwrap();
+    for statement in [
+        "UPDATE emails SET attachment_parts = NULL",
+        "DELETE FROM attachment_metadata",
+    ] {
+        sqlx::query(statement).execute(pool).await.unwrap();
+    }
+
+    run_sync_program(name).await;
+
+    assert_pdf_found_by_type(&state).await;
+    cleanup_test_db(name);
+}

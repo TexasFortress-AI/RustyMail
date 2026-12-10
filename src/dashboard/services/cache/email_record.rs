@@ -12,6 +12,7 @@
 use super::*;
 use crate::dashboard::services::attachment_storage::store_attachment_metadata_from_mime;
 use crate::imap::types::{Address, MimePart};
+use std::collections::HashSet;
 
 /// The `headers` column is not filled: the raw headers are not kept.
 const HEADERS_NOT_STORED: &str = "{}";
@@ -45,6 +46,14 @@ const UPSERT_EMAIL_SQL: &str = r#"
         attachment_parts = excluded.attachment_parts,
         updated_at = CURRENT_TIMESTAMP
     RETURNING id
+"#;
+
+const MISSING_ATTACHMENT_DETAILS_SQL: &str = r#"
+    SELECT e.uid
+    FROM emails e
+    JOIN folders f ON e.folder_id = f.id
+    WHERE f.account_id = ? AND f.name = ?
+      AND e.has_attachments = 1 AND e.attachment_parts IS NULL
 "#;
 
 /// The fields of a fetched message that are worked out before it is stored.
@@ -224,4 +233,20 @@ fn attachment_parts_json(attachments: &[MimePart]) -> Option<String> {
         })
         .collect();
     serde_json::to_string(&parts).ok()
+}
+
+/// The UIDs in one folder that were saved before attachment details were
+/// stored: flagged as having attachments, with nothing in `attachment_parts`.
+/// Saving such a message again fills the column, so it is returned only until then.
+pub async fn uids_missing_attachment_details(
+    pool: &SqlitePool,
+    account_id: &str,
+    folder_name: &str,
+) -> Result<HashSet<u32>, sqlx::Error> {
+    let uids: Vec<i64> = sqlx::query_scalar(MISSING_ATTACHMENT_DETAILS_SQL)
+        .bind(account_id)
+        .bind(folder_name)
+        .fetch_all(pool)
+        .await?;
+    Ok(uids.into_iter().map(|uid| uid as u32).collect())
 }

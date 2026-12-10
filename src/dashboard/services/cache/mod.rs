@@ -22,7 +22,7 @@ mod folders;
 mod search;
 mod sync_state;
 
-pub use email_record::EmailRecord;
+pub use email_record::{uids_missing_attachment_details, EmailRecord};
 
 // Default account email for backwards compatibility wrapper methods
 // This should match one of the actual accounts in the database

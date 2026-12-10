@@ -65,9 +65,11 @@ pub(super) async fn sync_folder(
         ),
         Err(e) => warn!("Failed to prune the cache of {}: {}", folder_name, e),
     }
+    // Mail saved before attachment details were stored is fetched once more.
+    let repair_uids = uids_to_repair(pool, folder_name, account_email).await;
     let mut uids: Vec<u32> = server_uids
         .into_iter()
-        .filter(|&uid| uid > last_uid_synced)
+        .filter(|&uid| uid > last_uid_synced || repair_uids.contains(&uid))
         .collect();
     uids.sort_unstable();
 

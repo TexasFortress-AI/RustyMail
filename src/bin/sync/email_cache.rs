@@ -3,7 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Writing one fetched email into the cache.
+//! Writing one fetched email into the cache, and finding mail to write again.
 
 use super::*;
 
@@ -19,4 +19,21 @@ pub(super) async fn cache_email(
         .save(pool, folder_id, email, account_id)
         .await?;
     Ok(())
+}
+
+/// UIDs to fetch again because they were saved without attachment details.
+/// A failed lookup only postpones the repair to the next sync.
+pub(super) async fn uids_to_repair(
+    pool: &SqlitePool,
+    folder_name: &str,
+    account_id: &str,
+) -> HashSet<u32> {
+    let lookup = uids_missing_attachment_details(pool, account_id, folder_name).await;
+    lookup.unwrap_or_else(|e| {
+        warn!(
+            "Failed to look for mail missing attachment details in {}: {}",
+            folder_name, e
+        );
+        HashSet::new()
+    })
 }
