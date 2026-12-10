@@ -92,8 +92,7 @@ impl EmailRecord {
                 .as_ref()
                 .and_then(|msg| msg.subject().map(|s| s.to_string()))
                 .or(envelope_subject),
-            from_address: envelope
-                .map(|e| e.from.first().map(mailbox_at_host).unwrap_or_default()),
+            from_address: envelope.map(|e| e.from.first().map(mailbox_at_host).unwrap_or_default()),
             from_name: envelope
                 .and_then(|e| e.from.first())
                 .and_then(|a| a.name.clone()),
