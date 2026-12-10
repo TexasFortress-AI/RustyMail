@@ -33,6 +33,9 @@ export interface DashboardTab {
 export const EMAIL_TAB = 'email';
 export const ASSISTANT_TAB = 'assistant';
 export const SEARCH_TAB = 'search';
+export const PROCESS_TAB = 'process';
+export const WAITING_TAB = 'waiting';
+export const TASKS_TAB = 'tasks';
 
 const EMAIL: DashboardTab = { value: EMAIL_TAB, label: 'Email' };
 const ASSISTANT: DashboardTab = { value: ASSISTANT_TAB, label: 'Assistant' };
@@ -57,9 +60,17 @@ export function usesRail(layout: DashboardLayout): boolean {
 
 // The rail's own entries, top to bottom: the screens for working through mail.
 export const RAIL_TABS: DashboardTab[] = [
+  { value: PROCESS_TAB, label: 'Process' },
   { value: EMAIL_TAB, label: 'Mail' },
   { value: SEARCH_TAB, label: 'Search' },
+  { value: WAITING_TAB, label: 'Waiting' },
+  { value: TASKS_TAB, label: 'Tasks' },
 ];
+
+// The screen a layout opens on. The workbench opens on the work to be done.
+export function startTab(layout: DashboardLayout): string {
+  return usesRail(layout) ? PROCESS_TAB : EMAIL_TAB;
+}
 
 // The screens behind the rail's "Developer" entry: the assistant with the raw
 // tools, and the server's settings.

@@ -29,18 +29,24 @@ import DashboardTabList from './dashboard/DashboardTabList';
 import Rail from './dashboard/Rail';
 import FolderTreePane from './folderTree/FolderTreePane';
 import SearchScreen from './search/SearchScreen';
+import ProcessScreen from './process/ProcessScreen';
+import FollowUpList from './process/FollowUpList';
 import TopSearchBox from './search/TopSearchBox';
 import {
   ASSISTANT_TAB,
   DEVELOPER_TABS,
   EMAIL_TAB,
+  PROCESS_TAB,
   SEARCH_TAB,
+  TASKS_TAB,
+  WAITING_TAB,
   dashboardLayout,
   dashboardTabs,
   emailTabHoldsAssistant,
   initialEmailListWidth,
   isDeveloperTab,
   keepsMailTabsMounted,
+  startTab,
   usesRail,
 } from './dashboard/dashboardLayout';
 
@@ -67,7 +73,7 @@ const Dashboard: React.FC = () => {
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : EMAIL_TAB
+    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : startTab(layout)
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
@@ -221,6 +227,21 @@ const Dashboard: React.FC = () => {
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
           {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
           {railShown && isDeveloperTab(activeTab) && <DashboardTabList tabs={DEVELOPER_TABS} />}
+
+          {/* Working through the inbox, and the two lists it fills */}
+          {railShown && (
+            <>
+              <TabsContent value={PROCESS_TAB} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="process-tab-container">
+                <ProcessScreen isActive={activeTab === PROCESS_TAB} />
+              </TabsContent>
+              <TabsContent value={WAITING_TAB} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden">
+                <FollowUpList kind="waiting" />
+              </TabsContent>
+              <TabsContent value={TASKS_TAB} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden">
+                <FollowUpList kind="task" />
+              </TabsContent>
+            </>
+          )}
 
           {/* Search screen, in the layouts with a search box in the top bar */}
           {railShown && (

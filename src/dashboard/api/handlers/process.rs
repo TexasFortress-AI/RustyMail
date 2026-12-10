@@ -7,7 +7,9 @@
 //! it, and the Waiting-for and Tasks lists the decisions fill.
 
 use super::*;
-use crate::dashboard::services::process::processor::{DecideRequest, MailProcessor, ProcessError};
+use crate::dashboard::services::process::processor::{
+    DecideRequest, Decided, MailProcessor, ProcessError,
+};
 use crate::dashboard::services::process::queue::build_queue;
 use crate::dashboard::services::process::{FollowUpKind, Outcome};
 
@@ -58,10 +60,29 @@ pub async fn decide_mail(
 ) -> Result<impl Responder, ApiError> {
     let mut request = body.into_inner();
     request.account_id = validate_account_exists(&request.account_id, &state).await?;
-    let decided = MailProcessor::new(&state.cache_service, &state.email_service)
-        .decide(&request)
-        .await?;
+    let decided = decide_and_refresh(&state, &request).await?;
     Ok(HttpResponse::Ok().json(decided))
+}
+
+/// Carries a decision out, then brings the folder the mail went to up to date in
+/// the background: the mail has a new UID there, which only the server knows.
+async fn decide_and_refresh(
+    state: &Data<DashboardState>,
+    request: &DecideRequest,
+) -> Result<Decided, ApiError> {
+    let decided = MailProcessor::new(&state.cache_service, &state.email_service)
+        .decide(request)
+        .await?;
+    if let Some(folder) = decided.to_folder.clone() {
+        let sync = state.sync_service.clone();
+        let account_id = request.account_id.clone();
+        tokio::spawn(async move {
+            if let Err(e) = sync.sync_folder(&account_id, &folder).await {
+                warn!("Could not resync {} after filing into it: {}", folder, e);
+            }
+        });
+    }
+    Ok(decided)
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,9 +110,7 @@ pub async fn move_email(
         remember: false,
         follow_up: None,
     };
-    let decided = MailProcessor::new(&state.cache_service, &state.email_service)
-        .decide(&request)
-        .await?;
+    let decided = decide_and_refresh(&state, &request).await?;
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "decision_id": decided.decision_ids.first(),
@@ -133,10 +152,14 @@ pub async fn undo_decision(
     let processor = MailProcessor::new(cache, &state.email_service);
     let mut undone = 0;
     let mut failed = Vec::new();
+    let mut first_failure = None;
     for decision in &decisions {
         match processor.undo(decision).await {
             Ok(()) => undone += 1,
-            Err(e) => failed.push(format!("{}: {}", decision.subject, e)),
+            Err(e) => {
+                failed.push(format!("{}: {}", decision.subject, e));
+                first_failure.get_or_insert(e);
+            }
         }
     }
     // The mail is back on the server; bring it back into the cache so it shows.
@@ -151,8 +174,8 @@ pub async fn undo_decision(
             first.from_folder, e
         );
     }
-    if undone == 0 {
-        return Err(ApiError::InternalError(failed.join("; ")));
+    if let (0, Some(failure)) = (undone, first_failure) {
+        return Err(failure.into());
     }
     Ok(HttpResponse::Ok().json(serde_json::json!({ "undone": undone, "failed": failed })))
 }

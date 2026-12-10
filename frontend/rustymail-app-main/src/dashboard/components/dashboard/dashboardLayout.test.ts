@@ -12,6 +12,7 @@ import {
   dashboardLayout,
   dashboardTabs,
   isDeveloperTab,
+  startTab,
   usesRail,
   emailTabHoldsAssistant,
   initialEmailListWidth,
@@ -84,7 +85,7 @@ test('the workbench keeps mail to itself as the mail-first layout does', () => {
 test('the rail leads with mail and search, and the server screens sit behind Developer', () => {
   assert.deepEqual(
     RAIL_TABS.map((tab) => tab.label),
-    ['Mail', 'Search']
+    ['Process', 'Mail', 'Search', 'Waiting', 'Tasks']
   );
   assert.deepEqual(
     DEVELOPER_TABS.map((tab) => tab.label),
@@ -93,4 +94,11 @@ test('the rail leads with mail and search, and the server screens sit behind Dev
   assert.equal(isDeveloperTab('models'), true);
   assert.equal(isDeveloperTab('email'), false);
   assert.equal(isDeveloperTab('search'), false);
+  assert.equal(isDeveloperTab('process'), false);
+});
+
+test('the workbench opens on Process, the other layouts on the mail', () => {
+  assert.equal(startTab('workbench'), 'process');
+  assert.equal(startTab('mail-first'), 'email');
+  assert.equal(startTab('four-pane'), 'email');
 });

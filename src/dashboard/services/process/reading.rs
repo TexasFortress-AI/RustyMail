@@ -117,6 +117,8 @@ const ASKS: &[&str] = &[
     "could you",
     "let me know",
     "need an answer",
+    "need your",
+    "needs your",
     "ok to",
 ];
 const TRIAGE_BATCH: &[&str] = &[

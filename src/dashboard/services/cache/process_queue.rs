@@ -27,7 +27,8 @@ pub struct InboxMail {
 }
 
 impl CacheService {
-    /// The newest `limit` mails of `folder`, newest first.
+    /// The newest `limit` mails of `folder` still to be decided, newest first. A mail
+    /// that was decided and left in place is not asked about again.
     pub async fn mail_to_process(
         &self,
         account_id: &str,
@@ -44,6 +45,11 @@ impl CacheService {
                       ORDER BY p.id DESC LIMIT 1) AS triage_bucket
              FROM emails e JOIN folders f ON f.id = e.folder_id
              WHERE f.account_id = ? AND f.name = ?
+               AND NOT EXISTS
+                   (SELECT 1 FROM mail_decisions d
+                     WHERE d.account_id = f.account_id AND d.from_folder = f.name
+                       AND d.from_uid = e.uid AND d.message_id IS e.message_id
+                       AND d.to_folder IS NULL AND d.undone_at IS NULL)
              ORDER BY COALESCE(e.date, e.internal_date) DESC, e.uid DESC
              LIMIT ?",
         )

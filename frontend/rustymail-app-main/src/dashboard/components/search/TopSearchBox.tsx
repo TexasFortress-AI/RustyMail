@@ -8,14 +8,9 @@
 
 import React, { useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
+import { isTyping } from '../../utils/isTyping';
 
 const FOCUS_KEY = '/';
-
-// Whether a key press is going into a field, where "/" is just a character.
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
 
 interface TopSearchBoxProps {
   text: string;

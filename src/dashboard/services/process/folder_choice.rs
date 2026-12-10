@@ -39,6 +39,8 @@ const FOLDER_DELIMITERS: [char; 2] = ['/', '.'];
 pub struct FolderChoice {
     pub folder: String,
     pub reason: String,
+    /// The owner asked for this folder to be suggested for the sender.
+    pub remembered: bool,
 }
 
 fn last_part(folder: &str) -> String {
@@ -98,6 +100,7 @@ pub fn folder_choices(
             choices.push(FolderChoice {
                 folder: folder.to_string(),
                 reason,
+                remembered: choices.is_empty() && remembered == Some(folder),
             });
         }
     };

@@ -319,7 +319,24 @@ async fn a_mail_kept_in_place_is_logged_with_its_follow_up_and_nothing_is_moved(
         .unwrap()
         .is_some());
 
+    let waiting =
+        |queue: rustymail::dashboard::services::process::ProcessQueue| queue.one_at_a_time.len();
+    let queue =
+        rustymail::dashboard::services::process::queue::build_queue(&service, OWNER, "INBOX")
+            .await
+            .unwrap();
+    assert_eq!(
+        waiting(queue),
+        0,
+        "a mail decided and left in place is not asked about again"
+    );
+
     processor.undo(&logged).await.unwrap();
+    let queue =
+        rustymail::dashboard::services::process::queue::build_queue(&service, OWNER, "INBOX")
+            .await
+            .unwrap();
+    assert_eq!(waiting(queue), 1, "undone, it is back in the queue");
     assert!(service
         .follow_ups(FollowUpKind::Task)
         .await

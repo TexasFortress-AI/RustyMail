@@ -36,6 +36,14 @@ fn a_person_who_asks_is_answered_and_one_who_does_not_is_filed() {
     );
     assert_eq!(
         read(
+            "tess@crestline.example",
+            "Timesheets need your approval by Thursday",
+            "Six timesheets are waiting."
+        ),
+        (Lane::OneAtATime, Outcome::Respond)
+    );
+    assert_eq!(
+        read(
             "marco@delgado.example",
             "Rough-in passed",
             "Passed this morning. Invoice to follow."
@@ -228,12 +236,20 @@ fn the_remembered_folder_leads_then_the_senders_usual_ones_then_the_named_one() 
         choices[2].reason,
         "1 earlier mail from Karen is filed here."
     );
+    assert_eq!(
+        choices
+            .iter()
+            .map(|choice| choice.remembered)
+            .collect::<Vec<_>>(),
+        vec![true, false, false]
+    );
 
     assert_eq!(
         folder_choices(None, &[], Some("Jobs/Brazos"), "Owen"),
         vec![FolderChoice {
             folder: "Jobs/Brazos".to_string(),
-            reason: "The mail names this folder.".to_string()
+            reason: "The mail names this folder.".to_string(),
+            remembered: false,
         }]
     );
     assert_eq!(folder_choices(None, &[], None, "Owen"), Vec::new());

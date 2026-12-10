@@ -7,12 +7,24 @@
 // through mail, and at the bottom the way into the server's own screens.
 
 import React from 'react';
-import { Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
-import { DEVELOPER_TABS, EMAIL_TAB, RAIL_TABS, SEARCH_TAB, isDeveloperTab } from './dashboardLayout';
+import { Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
+import {
+  DEVELOPER_TABS,
+  EMAIL_TAB,
+  PROCESS_TAB,
+  RAIL_TABS,
+  SEARCH_TAB,
+  TASKS_TAB,
+  WAITING_TAB,
+  isDeveloperTab,
+} from './dashboardLayout';
 
 const ICONS: Record<string, LucideIcon> = {
+  [PROCESS_TAB]: Inbox,
   [EMAIL_TAB]: Mail,
   [SEARCH_TAB]: Search,
+  [WAITING_TAB]: Hourglass,
+  [TASKS_TAB]: ListChecks,
 };
 
 interface RailProps {
