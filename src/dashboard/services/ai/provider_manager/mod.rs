@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
+mod config_update;
 mod conversation;
 mod env_providers;
 mod generation;
