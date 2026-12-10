@@ -50,42 +50,7 @@ pub async fn search_mail(
     state: Data<DashboardState>,
     query: web::Query<MailSearchParams>,
 ) -> Result<impl Responder, ApiError> {
-    let params = query.into_inner();
-    let text = params.q.unwrap_or_default();
-    let has_attachment = params.has_attachment.unwrap_or(false);
-    let person = non_empty(params.person);
-    let folder = non_empty(params.folder);
-    if text.trim().is_empty()
-        && person.is_none()
-        && folder.is_none()
-        && params.since_days.is_none()
-        && !has_attachment
-    {
-        return Err(ApiError::BadRequest(
-            "give a search text (q) or at least one filter".to_string(),
-        ));
-    }
-    let account_id = match non_empty(params.account_id) {
-        Some(id) => Some(validate_account_exists(&id, &state).await?),
-        None => None,
-    };
-
-    // Mail that arrived since the last search is indexed before it is searched.
-    if let Err(e) = state.cache_service.index_pending_emails().await {
-        warn!("Search index could not be brought up to date: {}", e);
-    }
-
-    let request = MailSearchRequest {
-        query: text,
-        account_id,
-        folder,
-        person,
-        since: params
-            .since_days
-            .map(|days| Utc::now() - Duration::days(days)),
-        has_attachment,
-        limit: params.limit.unwrap_or(DEFAULT_CONVERSATION_LIMIT),
-    };
+    let request = search_request(query.into_inner(), &state).await?;
     let results = state
         .cache_service
         .search_mail(&request)
@@ -122,6 +87,46 @@ pub async fn get_person_summary(
         .await
         .map_err(|e| ApiError::InternalError(format!("Person summary failed: {}", e)))?;
     Ok(HttpResponse::Ok().json(summary))
+}
+
+/// What `params` ask for, checked: text or a filter is given and a named account
+/// exists. Mail that arrived since the last search is indexed first.
+pub(super) async fn search_request(
+    params: MailSearchParams,
+    state: &Data<DashboardState>,
+) -> Result<MailSearchRequest, ApiError> {
+    let text = params.q.unwrap_or_default();
+    let has_attachment = params.has_attachment.unwrap_or(false);
+    let person = non_empty(params.person);
+    let folder = non_empty(params.folder);
+    if text.trim().is_empty()
+        && person.is_none()
+        && folder.is_none()
+        && params.since_days.is_none()
+        && !has_attachment
+    {
+        return Err(ApiError::BadRequest(
+            "give a search text (q) or at least one filter".to_string(),
+        ));
+    }
+    let account_id = match non_empty(params.account_id) {
+        Some(id) => Some(validate_account_exists(&id, state).await?),
+        None => None,
+    };
+    if let Err(e) = state.cache_service.index_pending_emails().await {
+        warn!("Search index could not be brought up to date: {}", e);
+    }
+    Ok(MailSearchRequest {
+        query: text,
+        account_id,
+        folder,
+        person,
+        since: params
+            .since_days
+            .map(|days| Utc::now() - Duration::days(days)),
+        has_attachment,
+        limit: params.limit.unwrap_or(DEFAULT_CONVERSATION_LIMIT),
+    })
 }
 
 fn non_empty(value: Option<String>) -> Option<String> {

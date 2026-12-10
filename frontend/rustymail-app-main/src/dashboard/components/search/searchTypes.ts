@@ -43,6 +43,15 @@ export interface MailSearchResults {
   pending_index: number;
 }
 
+// A model's answer to a question, from the mails it was shown.
+export interface MailAnswer {
+  answer: string;
+  // The mails shown; a mail's number is its place here, from 1.
+  sources: MailHit[];
+  // The numbers the answer cites.
+  cited: number[];
+}
+
 export interface PersonFolder {
   account_id: string;
   folder: string;

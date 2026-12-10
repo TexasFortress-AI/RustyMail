@@ -172,3 +172,44 @@ async fn a_person_summary_counts_mail_from_and_to_them_and_names_their_folders()
 
     cleanup_test_db(test_name);
 }
+
+#[tokio::test]
+#[serial]
+async fn a_mail_gives_its_plain_text_or_the_words_of_its_html() {
+    let test_name = "mail_search_body_text";
+    cleanup_test_db(test_name);
+    let service = setup_service_with_account(test_name, OWNER).await;
+    let pool = service.db_pool.as_ref().unwrap();
+
+    service
+        .cache_email(
+            "INBOX",
+            &mail(1, "Plain", "karen@hollis.example", "Allowance is $6.50.", 1),
+            OWNER,
+        )
+        .await
+        .unwrap();
+    let mut receipt = mail(2, "Receipt", "receipts@buildmart.example", "", 1);
+    receipt.text_body = None;
+    receipt.html_body = Some("<p>Total <b>$214.41</b></p>".to_string());
+    service.cache_email("INBOX", &receipt, OWNER).await.unwrap();
+    let id = |uid: i64| async move {
+        sqlx::query_scalar::<_, i64>("SELECT id FROM emails WHERE uid = ?")
+            .bind(uid)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    };
+
+    assert_eq!(
+        service.mail_body_text(id(1).await).await.unwrap(),
+        "Allowance is $6.50."
+    );
+    assert_eq!(
+        service.mail_body_text(id(2).await).await.unwrap(),
+        "Total $214.41"
+    );
+    assert_eq!(service.mail_body_text(987_654).await.unwrap(), "");
+
+    cleanup_test_db(test_name);
+}

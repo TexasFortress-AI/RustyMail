@@ -10,7 +10,7 @@
     "build:dev": "dotenv -e ../../.env -- vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts src/dashboard/components/accountPresence.test.ts src/dashboard/components/emailList/rowSelection.test.ts src/dashboard/components/dashboard/dashboardLayout.test.ts src/dashboard/components/search/searchQuery.test.ts src/dashboard/components/syncMenu/storedMail.test.ts"
+    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts src/dashboard/components/accountPresence.test.ts src/dashboard/components/emailList/rowSelection.test.ts src/dashboard/components/dashboard/dashboardLayout.test.ts src/dashboard/components/search/searchQuery.test.ts src/dashboard/components/search/answerText.test.ts src/dashboard/components/syncMenu/storedMail.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.1",

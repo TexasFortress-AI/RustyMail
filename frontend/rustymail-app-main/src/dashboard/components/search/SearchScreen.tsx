@@ -11,6 +11,7 @@ import { Search } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
 import EmailBody from '../EmailBody';
 import { NOT_IN_A_LIST } from '../emailList/types';
+import AnswerCard from './AnswerCard';
 import PersonHeader from './PersonHeader';
 import SearchFilterChips from './SearchFilterChips';
 import SearchResultRow from './SearchResultRow';
@@ -19,6 +20,7 @@ import {
   isSearchActive,
   neighbourConversation,
   resultSummary,
+  searchUrlParams,
   selectedConversation,
 } from './searchQuery';
 import { useMailSearch } from './useMailSearch';
@@ -71,6 +73,14 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
           <PersonHeader
             address={filters.person}
             onFolderChosen={(folder) => setFilters({ ...filters, folder })}
+          />
+        )}
+        {isActive && results?.is_question && conversations.length > 0 && (
+          <AnswerCard
+            searchParams={searchUrlParams(text, filters).toString()}
+            onSourceChosen={(source) =>
+              setChosenKey(conversations.find((conversation) => conversation.top.id === source.id)?.key ?? chosenKey)
+            }
           />
         )}
         {!isActive && (

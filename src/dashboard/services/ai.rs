@@ -39,6 +39,7 @@ mod email_context;
 mod email_context_data;
 mod mcp_tools;
 mod mock_replies;
+mod plain_generation;
 mod query;
 
 // Conversation history entry

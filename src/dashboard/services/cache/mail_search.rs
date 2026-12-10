@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::dashboard::services::mail_search::conversations::conversation_key;
-use crate::dashboard::services::mail_search::index_text::attachment_names;
+use crate::dashboard::services::mail_search::index_text::{attachment_names, body_for_index};
 use crate::dashboard::services::mail_search::marked_text::{
     split_marked, unmarked, TextPart, HIT_END, HIT_START,
 };
@@ -43,6 +43,22 @@ const HIT_COLUMNS: &str = "e.id, e.uid, e.message_id, e.from_address, e.from_nam
      e.references_header, f.name AS folder_name, f.account_id AS account_id";
 
 impl CacheService {
+    /// The readable text of one cached email: its plain text, else the words of
+    /// its HTML. Empty for an email that is not cached.
+    pub async fn mail_body_text(&self, email_id: i64) -> Result<String, CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        let row = sqlx::query("SELECT body_text, body_html FROM emails WHERE id = ?")
+            .bind(email_id)
+            .fetch_optional(pool)
+            .await?;
+        Ok(row.map_or_else(String::new, |row| {
+            body_for_index(
+                row.get::<Option<String>, _>("body_text").as_deref(),
+                row.get::<Option<String>, _>("body_html").as_deref(),
+            )
+        }))
+    }
+
     /// Finds mail by the typed text and the filters, best match first, one entry per
     /// conversation. Without text, the filters alone select mail, newest first.
     pub async fn search_mail(

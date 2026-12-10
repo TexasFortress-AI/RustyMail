@@ -6,6 +6,7 @@
 //! Searching the cached mail: what is asked for and what comes back.
 //! The queries themselves are `CacheService` methods (cache/mail_search.rs).
 
+pub mod answer;
 pub mod conversations;
 pub mod html_text;
 pub mod index_text;

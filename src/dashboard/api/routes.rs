@@ -114,6 +114,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/search/person",
             web::get().to(handlers::get_person_summary),
         )
+        .route(
+            "/search/answer",
+            web::get().to(handlers::answer_from_mail),
+        )
         // SMTP email sending endpoint
         .route("/emails/send", web::post().to(handlers::send_email))
         // Email deletion endpoint

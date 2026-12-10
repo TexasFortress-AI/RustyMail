@@ -49,3 +49,8 @@ fn push_part(parts: &mut Vec<TextPart>, text: &str, hit: bool) {
         });
     }
 }
+
+/// The text of `parts` without the marks.
+pub fn plain(parts: &[TextPart]) -> String {
+    parts.iter().map(|part| part.text.as_str()).collect()
+}

@@ -54,6 +54,7 @@ const DASHBOARD_ROUTES: &[(&str, &str)] = &[
     ("GET", "/emails"),
     ("GET", "/search"),
     ("GET", "/search/person"),
+    ("GET", "/search/answer"),
     ("POST", "/emails/send"),
     ("POST", "/emails/delete"),
     ("GET", "/events"),
