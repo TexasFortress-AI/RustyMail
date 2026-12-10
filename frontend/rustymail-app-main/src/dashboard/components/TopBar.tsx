@@ -133,19 +133,20 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
       className="w-full bg-white/70 dark:bg-black/30 backdrop-blur-lg border-b border-border sticky top-0 z-10 shadow-sm"
       data-testid="top-bar"
     >
-      <div className="container mx-auto px-4 py-3 flex items-center justify-between">
+      <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
         <div className="flex items-center">
-          <div className="font-semibold text-xl text-foreground">
+          <div className="font-semibold text-xl text-foreground whitespace-nowrap">
             {dashboardConfig.dashboard.title}
           </div>
         </div>
         
-        <div className="flex items-center space-x-4">
+        {/* One line at any width: labels drop out on a narrow window, nothing wraps. */}
+        <div className="flex items-center space-x-3 min-w-0">
           <AccountSelector onAddAccount={onAddAccount} />
 
           {mailControlsShown && (<>
-          <div className="flex items-center space-x-3">
-            <span className="text-sm text-muted-foreground">IMAP Adapter:</span>
+          <div className="flex items-center space-x-2">
+            <span className="hidden xl:inline whitespace-nowrap text-sm text-muted-foreground">IMAP Adapter:</span>
 
             {isConfigLoading ? (
               <div className="flex items-center space-x-2">
@@ -161,7 +162,7 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
                 disabled={setActiveAdapterMutation.isPending}
                 data-testid="imap-adapter-selector"
               >
-                <SelectTrigger className="w-[180px] h-8">
+                <SelectTrigger className="w-[140px] h-8" aria-label="IMAP adapter" title="IMAP adapter">
                   <SelectValue placeholder="Select adapter" />
                 </SelectTrigger>
                 <SelectContent>
@@ -181,9 +182,9 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
             )}
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2">
             <Bot className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">AI Provider:</span>
+            <span className="hidden xl:inline whitespace-nowrap text-sm text-muted-foreground">AI Provider:</span>
 
             {isAiProvidersLoading ? (
               <div className="flex items-center space-x-2">
@@ -197,7 +198,7 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
                 disabled={setAiProviderMutation.isPending}
                 data-testid="ai-provider-selector"
               >
-                <SelectTrigger className="w-[140px] h-8">
+                <SelectTrigger className="w-[120px] h-8" aria-label="AI provider" title="AI provider">
                   <SelectValue placeholder="Select AI" />
                 </SelectTrigger>
                 <SelectContent>
@@ -215,8 +216,8 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
             )}
           </div>
 
-          <div className="flex items-center space-x-3">
-            <span className="text-sm text-muted-foreground">Model:</span>
+          <div className="flex items-center space-x-2">
+            <span className="hidden xl:inline whitespace-nowrap text-sm text-muted-foreground">Model:</span>
 
             {isAiModelsLoading ? (
               <div className="flex items-center space-x-2">
@@ -237,7 +238,7 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
                   disabled={setAiModelMutation.isPending || !aiProviders?.currentProvider}
                   data-testid="ai-model-selector"
                 >
-                  <SelectTrigger className="w-[280px] h-8">
+                  <SelectTrigger className="w-[160px] 2xl:w-[280px] h-8" aria-label="AI model" title="AI model">
                     <SelectValue placeholder="Select model" />
                   </SelectTrigger>
                   <SelectContent>
@@ -304,11 +305,11 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
                 </Select>
               </div>
             ) : !aiProviders?.currentProvider ? (
-              <div className="px-2 py-1 h-8 flex items-center rounded-md bg-muted text-sm text-muted-foreground">
+              <div className="px-2 py-1 h-8 flex items-center whitespace-nowrap rounded-md bg-muted text-sm text-muted-foreground">
                 No provider
               </div>
             ) : (
-              <div className="px-2 py-1 h-8 flex items-center rounded-md bg-muted text-sm text-muted-foreground">
+              <div className="px-2 py-1 h-8 flex items-center whitespace-nowrap rounded-md bg-muted text-sm text-muted-foreground">
                 No models available
               </div>
             )}
@@ -316,7 +317,7 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
 
 
           {aiProviders?.currentProvider && (
-            <div className="hidden md:flex text-xs text-muted-foreground">
+            <div className="hidden 2xl:flex whitespace-nowrap text-xs text-muted-foreground">
               <span className="px-2 py-1 rounded-md bg-secondary/20">
                 {aiProviders.currentProvider.charAt(0).toUpperCase() + aiProviders.currentProvider.slice(1)} AI
               </span>
