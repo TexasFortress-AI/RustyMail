@@ -42,7 +42,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           Previous
         </Button>
       </div>
-      <span className="text-sm text-gray-600">
+      <span className="text-sm text-muted-foreground">
         Page {currentPage} of {totalPages}
       </span>
       <div className="flex gap-1">

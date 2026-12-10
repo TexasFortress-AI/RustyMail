@@ -41,7 +41,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
           return (
           <div
             key={email.id}
-            className="group border rounded-lg p-3 hover:bg-gray-50 cursor-pointer transition-colors"
+            className="group border rounded-lg p-3 hover:bg-muted cursor-pointer transition-colors"
             onMouseEnter={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
             onClick={() => {
               setSelectedEmail(email);
@@ -69,28 +69,28 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
                   <span>{email.subject || '(No subject)'}</span>
                 </div>
                 {email.body_text && (
-                  <div className="text-xs text-gray-600 mt-1">
+                  <div className="text-xs text-muted-foreground mt-1">
                     {truncateText(email.body_text, 100)}
                   </div>
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-muted-foreground">
                   {formatDate(email.date, email.internal_date)}
                 </div>
                 <button
                   onClick={(e) => handleMoveClick(email, e)}
-                  className="opacity-0 group-hover:opacity-100 hover:bg-blue-100 p-1 rounded transition-all"
+                  className="opacity-0 group-hover:opacity-100 hover:bg-blue-500/10 p-1 rounded transition-all"
                   title="Move to folder"
                 >
-                  <FolderOpen className="h-4 w-4 text-blue-600" />
+                  <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 </button>
                 <button
                   onClick={(e) => handleDeleteEmail(email, e)}
-                  className="opacity-0 group-hover:opacity-100 hover:bg-red-100 p-1 rounded transition-all"
+                  className="opacity-0 group-hover:opacity-100 hover:bg-red-500/10 p-1 rounded transition-all"
                   title="Delete email"
                 >
-                  <Trash2 className="h-4 w-4 text-red-600" />
+                  <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                 </button>
               </div>
             </div>
