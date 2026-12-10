@@ -10,6 +10,8 @@ use serde_json::{json, Value};
 
 /// The status Todo Tooling gives a card that is done.
 const STATUS_COMPLETED: &str = "completed";
+/// The status Todo Tooling gives a card its owner gave up on.
+const STATUS_DROPPED: &str = "dropped";
 
 /// A card to be made in Todo Tooling.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -42,6 +44,8 @@ pub struct Card {
     pub title: String,
     pub due: Option<String>,
     pub done: bool,
+    /// Given up on there: closed without being done, and not to be completed.
+    pub dropped: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -97,10 +101,12 @@ pub fn capture_arguments(card: &NewCard) -> Value {
 pub fn card_from(answer: &Value) -> Result<Card, BoardError> {
     let text = |key: &str| answer.get(key).and_then(Value::as_str).map(str::to_string);
     let id = text("id").ok_or_else(|| BoardError::Unreadable("it names no card".to_string()))?;
+    let status = text("status");
     Ok(Card {
         id,
         title: text("title").unwrap_or_default(),
         due: text("due"),
-        done: text("completed_at").is_some() || text("status").as_deref() == Some(STATUS_COMPLETED),
+        done: text("completed_at").is_some() || status.as_deref() == Some(STATUS_COMPLETED),
+        dropped: status.as_deref() == Some(STATUS_DROPPED),
     })
 }

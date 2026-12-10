@@ -18,6 +18,7 @@ mod mail_search;
 mod process;
 mod process_decisions;
 mod todo_mirror;
+mod todo_mirror_dropped;
 mod search_and_accounts;
 mod search_index;
 mod stored_mail;

@@ -162,8 +162,12 @@ impl TodoMirror {
         };
         let card = self.board.card(card_id).await?;
         let local_done = entry.done_at.is_some();
-        let done = merged_done(local_done, card.done, entry.todo_done.unwrap_or(false));
-        if card.done != done {
+        // A card dropped there is closed for good: its entry closes with it, and the
+        // card is left as it is, since completing it would leave it both.
+        let done =
+            card.dropped || merged_done(local_done, card.done, entry.todo_done.unwrap_or(false));
+        let is_card_behind = !card.dropped && card.done != done;
+        if is_card_behind {
             self.board.set_done(card_id, done, None).await?;
         }
         // Titles and dates can only be changed in Todo Tooling, so its word stands.
@@ -175,7 +179,7 @@ impl TodoMirror {
             &card.title
         };
         let due_on = if is_task { &card.due } else { &entry.due_on };
-        let is_changed = card.done != done
+        let is_changed = is_card_behind
             || local_done != done
             || title != &entry.title
             || due_on != &entry.due_on;

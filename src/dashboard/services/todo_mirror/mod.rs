@@ -5,7 +5,8 @@
 
 //! Keeps the Waiting-for and Tasks lists in step with the owner's Todo Tooling:
 //! every open entry gets a card there, a tick on either side reaches the other, and
-//! a card's title and due date are taken over when they are changed there.
+//! a card's title and due date are taken over when they are changed there. A card
+//! dropped there closes its entry here, and is never completed from here.
 //!
 //! Off until Todo Tooling is connected, on the dashboard's Connect screen or by
 //! the server's settings (see `connection`). Todo Tooling never sends anything

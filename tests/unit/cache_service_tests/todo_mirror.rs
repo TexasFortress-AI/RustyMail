@@ -17,11 +17,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-struct BoardInMemory {
-    cards: Mutex<Vec<Card>>,
+pub(super) struct BoardInMemory {
+    pub(super) cards: Mutex<Vec<Card>>,
     made: Mutex<Vec<NewCard>>,
     notes: Mutex<Vec<String>>,
-    reads: AtomicUsize,
+    pub(super) reads: AtomicUsize,
+    /// How often a card was completed or reopened.
+    pub(super) completions: AtomicUsize,
     is_down: AtomicBool,
 }
 
@@ -54,6 +56,7 @@ impl TaskBoard for BoardInMemory {
             title: new.title.clone(),
             due: new.due.clone(),
             done: false,
+            dropped: false,
         };
         cards.push(card.clone());
         self.made.lock().unwrap().push(new.clone());
@@ -69,11 +72,12 @@ impl TaskBoard for BoardInMemory {
     async fn set_done(&self, id: &str, done: bool, note: Option<&str>) -> Result<Card, BoardError> {
         self.up()?;
         self.notes.lock().unwrap().extend(note.map(str::to_string));
+        self.completions.fetch_add(1, Ordering::SeqCst);
         self.change(id, |card| card.done = done)
     }
 }
 
-fn input(title: &str, person: Option<&str>, due_on: Option<&str>) -> FollowUpInput {
+pub(super) fn input(title: &str, person: Option<&str>, due_on: Option<&str>) -> FollowUpInput {
     FollowUpInput {
         title: title.to_string(),
         person_name: person.map(str::to_string),
@@ -83,7 +87,7 @@ fn input(title: &str, person: Option<&str>, due_on: Option<&str>) -> FollowUpInp
     }
 }
 
-fn report(created: usize, changed: usize) -> MirrorReport {
+pub(super) fn report(created: usize, changed: usize) -> MirrorReport {
     MirrorReport {
         created,
         changed,

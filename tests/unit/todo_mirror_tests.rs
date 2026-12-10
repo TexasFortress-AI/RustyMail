@@ -31,6 +31,11 @@ fn a_card_is_read_from_what_todo_tooling_answers() {
             .unwrap()
             .done
     );
+    // Dropped is closed without being done; an open or completed card is not dropped.
+    let dropped =
+        card_from(&json!({"id": "c3", "status": "dropped", "completed_at": null})).unwrap();
+    assert_eq!((dropped.done, dropped.dropped), (false, true));
+    assert!(!open.dropped);
     assert!(matches!(
         card_from(&json!({"title": "No id"})),
         Err(BoardError::Unreadable(_))
