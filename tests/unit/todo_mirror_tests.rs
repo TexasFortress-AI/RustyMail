@@ -6,7 +6,7 @@
 //! The Todo Tooling mirror's rules, and its client against the stand-in endpoint.
 
 use super::todo_tooling_stand_in::{answered_card, with_stand_in, SESSION, TOKEN};
-use rustymail::dashboard::services::process::FollowUp;
+use rustymail::dashboard::services::process::{CardQualities, FollowUp};
 use rustymail::dashboard::services::todo_mirror::board::{capture_arguments, card_from};
 use rustymail::dashboard::services::todo_mirror::http_board::{is_safe_address, TodoToolingBoard};
 use rustymail::dashboard::services::todo_mirror::reconcile::{merged_done, new_card};
@@ -45,6 +45,7 @@ fn only_what_a_new_card_has_is_sent() {
         due: None,
         waiting_on: Some("Luis Ortega".to_string()),
         follow_up: Some("2026-12-16".to_string()),
+        ..Default::default()
     };
     assert_eq!(
         capture_arguments(&card),
@@ -90,6 +91,8 @@ fn entry(kind: &str, person: Option<&str>, due_on: Option<&str>, folder: Option<
         person_name: person.map(str::to_string),
         person_address: None,
         due_on: due_on.map(str::to_string),
+        notes: None,
+        qualities: CardQualities::default(),
         account_id: "dana@crestline.example".to_string(),
         message_id: None,
         folder: folder.map(str::to_string),
@@ -104,12 +107,15 @@ fn entry(kind: &str, person: Option<&str>, due_on: Option<&str>, folder: Option<
 
 #[test]
 fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
-    let waiting = new_card(&entry(
-        "waiting",
-        Some("Luis Ortega"),
-        Some("2026-12-16"),
-        Some("Jobs/Hollis"),
-    ));
+    let waiting = new_card(
+        &entry(
+            "waiting",
+            Some("Luis Ortega"),
+            Some("2026-12-16"),
+            Some("Jobs/Hollis"),
+        ),
+        None,
+    );
     assert_eq!(
         waiting,
         NewCard {
@@ -118,14 +124,13 @@ fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
             due: None,
             waiting_on: Some("Luis Ortega".to_string()),
             follow_up: Some("2026-12-16".to_string()),
+            ..Default::default()
         }
     );
-    let task = new_card(&entry(
-        "task",
-        Some("Luis Ortega"),
-        Some("2026-12-16"),
+    let task = new_card(
+        &entry("task", Some("Luis Ortega"), Some("2026-12-16"), None),
         None,
-    ));
+    );
     assert_eq!(
         (
             task.due.as_deref(),
@@ -146,8 +151,7 @@ fn new_task(title: &str) -> NewCard {
         title: title.to_string(),
         notes: "From a mail in Local Mail.".to_string(),
         due: Some("2026-12-20".to_string()),
-        waiting_on: None,
-        follow_up: None,
+        ..Default::default()
     }
 }
 
@@ -313,4 +317,99 @@ async fn the_check_reads_the_whole_tool_list_and_names_a_missing_tool() {
         "{wrong_token:?}"
     );
     handle.stop(true).await;
+}
+
+fn qualities() -> CardQualities {
+    CardQualities {
+        planned_on: Some("2026-12-14".to_string()),
+        flagged: true,
+        energy: Some("high".to_string()),
+        estimate_minutes: Some(45),
+        tags: vec!["Phone".to_string(), "Hollis".to_string()],
+        gain: Some("The kitchen stays on schedule".to_string()),
+    }
+}
+
+#[test]
+fn a_card_carries_the_description_the_qualities_and_a_link_to_its_entry() {
+    let mut described = entry("task", None, Some("2026-12-16"), Some("Jobs/Hollis"));
+    described.id = 12;
+    described.notes = Some("Ask Luis for photos of both doors.".to_string());
+    described.qualities = qualities();
+
+    let card = new_card(&described, Some("localmail://entry/"));
+    assert_eq!(
+        card.notes,
+        "Ask Luis for photos of both doors.\n\nFrom a mail in Local Mail, filed in Jobs/Hollis.\nOpen it in Local Mail: localmail://entry/12"
+    );
+    assert_eq!(
+        capture_arguments(&card),
+        json!({
+            "title": "Damage photos", "notes": card.notes, "due": "2026-12-16",
+            "planned": "2026-12-14", "flagged": true, "energy": "high", "estimate_minutes": 45,
+            "tags": ["Phone", "Hollis"], "gain": "The kitchen stays on schedule",
+        })
+    );
+    // Without a link setting the card has no link, and nothing unset is sent.
+    let plain = new_card(&entry("task", None, None, None), None);
+    assert_eq!(
+        capture_arguments(&plain),
+        json!({"title": "Damage photos", "notes": "From a mail in Local Mail."})
+    );
+}
+
+#[test]
+fn qualities_are_tidied_checked_and_kept_as_json() {
+    let typed = CardQualities {
+        planned_on: Some(" ".to_string()),
+        energy: Some(" low ".to_string()),
+        tags: vec![" Phone ".to_string(), "".to_string()],
+        gain: Some("  ".to_string()),
+        ..Default::default()
+    };
+    let tidy = typed.tidied();
+    assert_eq!(
+        tidy,
+        CardQualities {
+            energy: Some("low".to_string()),
+            tags: vec!["Phone".to_string()],
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        tidy.stored().as_deref(),
+        Some(r#"{"energy":"low","tags":["Phone"]}"#)
+    );
+    assert_eq!(CardQualities::from_stored(tidy.stored().as_deref()), tidy);
+    assert_eq!(
+        CardQualities::from_stored(qualities().stored().as_deref()),
+        qualities()
+    );
+
+    assert!(CardQualities::default().is_empty());
+    assert_eq!(CardQualities::default().stored(), None);
+    assert_eq!(CardQualities::from_stored(None), CardQualities::default());
+    assert_eq!(
+        CardQualities::from_stored(Some("not json")),
+        CardQualities::default()
+    );
+
+    assert_eq!(qualities().problem(), None);
+    let wrong = |change: fn(&mut CardQualities)| {
+        let mut changed = qualities();
+        change(&mut changed);
+        changed.problem()
+    };
+    assert_eq!(
+        wrong(|q| q.energy = Some("huge".to_string())).as_deref(),
+        Some("Energy is one of low, medium, high.")
+    );
+    assert_eq!(
+        wrong(|q| q.planned_on = Some("next week".to_string())).as_deref(),
+        Some("The planned day is not a date.")
+    );
+    assert_eq!(
+        wrong(|q| q.estimate_minutes = Some(0)).as_deref(),
+        Some("An estimate is at least a minute.")
+    );
 }

@@ -9,6 +9,7 @@
 pub mod batches;
 pub mod folder_choice;
 pub mod processor;
+pub mod qualities;
 pub mod queue;
 pub mod reading;
 
@@ -16,6 +17,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 pub use folder_choice::FolderChoice;
+pub use qualities::CardQualities;
 pub use reading::{Lane, Outcome};
 
 /// How many of the folder's newest mails one queue holds.
@@ -110,6 +112,11 @@ pub struct FollowUpInput {
     /// YYYY-MM-DD.
     #[serde(default)]
     pub due_on: Option<String>,
+    /// More about it, in the owner's words.
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub qualities: CardQualities,
 }
 
 /// An entry of the Waiting-for or the Tasks list.
@@ -121,6 +128,8 @@ pub struct FollowUp {
     pub person_name: Option<String>,
     pub person_address: Option<String>,
     pub due_on: Option<String>,
+    pub notes: Option<String>,
+    pub qualities: CardQualities,
     pub account_id: String,
     pub message_id: Option<String>,
     pub folder: Option<String>,

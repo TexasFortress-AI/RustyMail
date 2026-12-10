@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 const STATUS_COMPLETED: &str = "completed";
 
 /// A card to be made in Todo Tooling.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct NewCard {
     pub title: String,
     pub notes: String,
@@ -22,6 +22,14 @@ pub struct NewCard {
     pub waiting_on: Option<String>,
     /// The day to follow up with that person, YYYY-MM-DD.
     pub follow_up: Option<String>,
+    /// The day the owner means to work on it, YYYY-MM-DD.
+    pub planned: Option<String>,
+    pub flagged: bool,
+    pub energy: Option<String>,
+    pub estimate_minutes: Option<u32>,
+    pub tags: Vec<String>,
+    /// What doing it gains the owner, in their own words.
+    pub gain: Option<String>,
 }
 
 /// What the mirror reads of a card.
@@ -60,11 +68,23 @@ pub fn capture_arguments(card: &NewCard) -> Value {
         ("due", &card.due),
         ("waiting_on", &card.waiting_on),
         ("follow_up", &card.follow_up),
+        ("planned", &card.planned),
+        ("energy", &card.energy),
+        ("gain", &card.gain),
     ];
     for (key, value) in optional {
         if let Some(value) = value {
             arguments[key] = json!(value);
         }
+    }
+    if card.flagged {
+        arguments["flagged"] = json!(true);
+    }
+    if let Some(minutes) = card.estimate_minutes {
+        arguments["estimate_minutes"] = json!(minutes);
+    }
+    if !card.tags.is_empty() {
+        arguments["tags"] = json!(card.tags);
     }
     arguments
 }

@@ -12,6 +12,7 @@ use std::path::Path;
 
 mod app_connections;
 mod emails;
+mod follow_up_details;
 mod folders_and_sync;
 mod mail_search;
 mod process;

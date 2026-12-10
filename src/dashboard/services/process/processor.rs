@@ -78,6 +78,13 @@ impl<'a> MailProcessor<'a> {
                 "Say what to keep track of.".to_string(),
             ));
         }
+        let qualities = request
+            .follow_up
+            .as_ref()
+            .map(|f| f.qualities.clone().tidied());
+        if let Some(problem) = qualities.and_then(|qualities| qualities.problem()) {
+            return Err(ProcessError::Invalid(problem));
+        }
         // Read before moving: the cache forgets a mail once it has left its folder.
         let mails = self.mails(request).await?;
         let to_folder = self.destination(request).await?;

@@ -6,13 +6,13 @@
 //! The Waiting-for and Tasks lists, and the folders remembered for senders.
 
 use super::*;
-use crate::dashboard::services::process::{FollowUp, FollowUpInput, FollowUpKind};
+use crate::dashboard::services::process::{CardQualities, FollowUp, FollowUpInput, FollowUpKind};
 
 /// A SELECT of every follow-up column, completed by `$tail`.
 macro_rules! select_follow_ups {
     ($tail:literal) => {
         concat!(
-            "SELECT id, kind, title, person_name, person_address, due_on, account_id, \
+            "SELECT id, kind, title, person_name, person_address, due_on, notes, qualities, account_id, \
              message_id, folder, decision_id, todo_task_id, todo_synced_at, todo_done, created_at, done_at \
              FROM follow_ups ",
             $tail
@@ -37,6 +37,8 @@ fn follow_up_from(row: sqlx::sqlite::SqliteRow) -> FollowUp {
         person_name: row.get("person_name"),
         person_address: row.get("person_address"),
         due_on: row.get("due_on"),
+        notes: row.get("notes"),
+        qualities: CardQualities::from_stored(row.get::<Option<String>, _>("qualities").as_deref()),
         account_id: row.get("account_id"),
         message_id: row.get("message_id"),
         folder: row.get("folder"),
@@ -59,15 +61,23 @@ impl CacheService {
     ) -> Result<i64, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
         let result = sqlx::query(
-            "INSERT INTO follow_ups (kind, title, person_name, person_address, due_on, account_id,
-                message_id, folder, decision_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO follow_ups (kind, title, person_name, person_address, due_on, notes,
+                qualities, account_id, message_id, folder, decision_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(kind.as_str())
         .bind(input.title.trim())
         .bind(&input.person_name)
         .bind(&input.person_address)
         .bind(&input.due_on)
+        .bind(
+            input
+                .notes
+                .as_deref()
+                .map(str::trim)
+                .filter(|notes| !notes.is_empty()),
+        )
+        .bind(input.qualities.clone().tidied().stored())
         .bind(source.account_id)
         .bind(source.message_id)
         .bind(source.folder)

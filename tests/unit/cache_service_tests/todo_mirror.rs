@@ -79,6 +79,7 @@ fn input(title: &str, person: Option<&str>, due_on: Option<&str>) -> FollowUpInp
         person_name: person.map(str::to_string),
         person_address: None,
         due_on: due_on.map(str::to_string),
+        ..Default::default()
     }
 }
 
@@ -97,7 +98,8 @@ async fn the_lists_and_the_board_are_kept_in_step_both_ways() {
     cleanup_test_db(test_name);
     let service = Arc::new(setup_service_with_account(test_name, OWNER).await);
     let board = Arc::new(BoardInMemory::default());
-    let mirror = TodoMirror::new(service.clone(), board.clone());
+    let mirror = TodoMirror::new(service.clone(), board.clone())
+        .with_entry_links(Some("localmail://entry/".to_string()));
     let source = FollowUpSource {
         account_id: OWNER,
         folder: Some("Jobs/Hollis"),
@@ -143,7 +145,7 @@ async fn the_lists_and_the_board_are_kept_in_step_both_ways() {
     );
     assert_eq!(
         made[1].notes,
-        "From a mail in Local Mail, filed in Jobs/Hollis."
+        format!("From a mail in Local Mail, filed in Jobs/Hollis.\nOpen it in Local Mail: localmail://entry/{task}")
     );
     let mirrored = service.follow_up(task).await.unwrap().unwrap();
     assert_eq!(

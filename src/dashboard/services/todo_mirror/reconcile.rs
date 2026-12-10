@@ -16,6 +16,10 @@ use tokio::sync::Mutex;
 
 /// The note left on a card whose entry was taken back with an undo.
 const UNDONE_NOTE: &str = "Undone in Local Mail.";
+const OPEN_IT: &str = "Open it in Local Mail:";
+/// What a link to an entry starts with, e.g. `localmail://entry/`. The app that
+/// wraps the server sets it; the entry's number is put after it.
+const ENTRY_LINK_VAR: &str = "FOLLOW_UP_LINK_PREFIX";
 
 /// Two passes at once could each make a card for the same entry.
 static ONE_PASS_AT_A_TIME: Mutex<()> = Mutex::const_new(());
@@ -56,37 +60,66 @@ pub fn merged_done(local: bool, remote: bool, last_agreed: bool) -> bool {
 }
 
 /// The card an entry gets. A waiting entry waits on its person, with its date as
-/// the day to follow up; a task's date is its deadline.
-pub fn new_card(entry: &FollowUp) -> NewCard {
+/// the day to follow up; a task's date is its deadline. The notes are the owner's
+/// description, where the mail was filed and, with `link_prefix`, a link that
+/// opens the entry in the app. The link names only the entry: no mail goes along.
+pub fn new_card(entry: &FollowUp, link_prefix: Option<&str>) -> NewCard {
     let is_waiting = entry.kind == FollowUpKind::Waiting.as_str();
-    let notes = match &entry.folder {
+    let mut source = match &entry.folder {
         Some(folder) => format!("From a mail in Local Mail, filed in {folder}."),
         None => "From a mail in Local Mail.".to_string(),
     };
+    if let Some(prefix) = link_prefix {
+        source.push_str(&format!("\n{OPEN_IT} {prefix}{}", entry.id));
+    }
+    let notes = match &entry.notes {
+        Some(description) => format!("{description}\n\n{source}"),
+        None => source,
+    };
     let dated = |wanted: bool| entry.due_on.clone().filter(|_| wanted);
+    let qualities = entry.qualities.clone();
     NewCard {
         title: entry.title.clone(),
         notes,
         due: dated(!is_waiting),
         waiting_on: entry.person_name.clone().filter(|_| is_waiting),
         follow_up: dated(is_waiting),
+        planned: qualities.planned_on,
+        flagged: qualities.flagged,
+        energy: qualities.energy,
+        estimate_minutes: qualities.estimate_minutes,
+        tags: qualities.tags,
+        gain: qualities.gain,
     }
 }
 
 pub struct TodoMirror {
     cache: Arc<CacheService>,
     board: Arc<dyn TaskBoard>,
+    /// What a link that opens an entry in the app starts with; none leaves cards
+    /// without a link, as for a server no app is wrapped around.
+    entry_link_prefix: Option<String>,
 }
 
 impl TodoMirror {
     pub fn new(cache: Arc<CacheService>, board: Arc<dyn TaskBoard>) -> Self {
-        Self { cache, board }
+        Self {
+            cache,
+            board,
+            entry_link_prefix: None,
+        }
+    }
+
+    /// The same mirror, whose new cards link back to their entry.
+    pub fn with_entry_links(mut self, prefix: Option<String>) -> Self {
+        self.entry_link_prefix = prefix.filter(|prefix| !prefix.trim().is_empty());
+        self
     }
 
     /// The mirror to the Todo Tooling that is connected now; none when none is.
     pub async fn connected(cache: Arc<CacheService>) -> Option<Self> {
         let board = connection::board(&cache, &CredentialEncryption::new()).await?;
-        Some(Self::new(cache, Arc::new(board)))
+        Some(Self::new(cache, Arc::new(board)).with_entry_links(std::env::var(ENTRY_LINK_VAR).ok()))
     }
 
     /// Brings every entry that may be out of step into step. Stops at the first
@@ -122,7 +155,10 @@ impl TodoMirror {
 
     async fn bring_into_step(&self, entry: &FollowUp) -> Result<Step, StepError> {
         let Some(card_id) = &entry.todo_task_id else {
-            let card = self.board.create(&new_card(entry)).await?;
+            let card = self
+                .board
+                .create(&new_card(entry, self.entry_link_prefix.as_deref()))
+                .await?;
             self.cache.note_mirrored(entry.id, &card.id).await?;
             return Ok(Step::Created);
         };

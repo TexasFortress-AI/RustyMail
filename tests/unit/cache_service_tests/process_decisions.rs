@@ -20,7 +20,7 @@ use rustymail::prelude::CloneableImapSessionFactory;
 
 /// An email service whose mail server cannot be reached: enough for every
 /// decision that moves nothing.
-fn offline_email_service() -> EmailService {
+pub(super) fn offline_email_service() -> EmailService {
     EmailService::new(CloneableImapSessionFactory::new(Box::new(|| {
         Box::pin(async { Err(ImapError::Connection("no server in this test".into())) })
     })))
@@ -152,6 +152,7 @@ async fn each_list_shows_what_is_open_by_due_date_and_then_what_is_done() {
         person_name: Some("Luis Ortega".to_string()),
         person_address: Some("luis@ridgeline.example".to_string()),
         due_on: due_on.map(str::to_string),
+        ..Default::default()
     };
 
     let undated = service
@@ -228,7 +229,7 @@ async fn each_list_shows_what_is_open_by_due_date_and_then_what_is_done() {
     cleanup_test_db(test_name);
 }
 
-fn request(outcome: Outcome, uids: &[u32]) -> DecideRequest {
+pub(super) fn request(outcome: Outcome, uids: &[u32]) -> DecideRequest {
     DecideRequest {
         account_id: OWNER.to_string(),
         folder: "INBOX".to_string(),

@@ -30,10 +30,7 @@ fn settings_unset() {
 fn a_card() -> NewCard {
     NewCard {
         title: "Price the levelers".to_string(),
-        notes: String::new(),
-        due: None,
-        waiting_on: None,
-        follow_up: None,
+        ..Default::default()
     }
 }
 
