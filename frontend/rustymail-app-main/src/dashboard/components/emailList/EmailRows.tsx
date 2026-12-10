@@ -8,7 +8,7 @@
 import React from 'react';
 import { Paperclip, Trash2, FolderOpen } from 'lucide-react';
 import { formatDate, truncateText } from './format';
-import { emailRowClassName } from './rowSelection';
+import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME } from './rowSelection';
 import type { Email, EmailContext } from './types';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
@@ -71,26 +71,29 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
                 {formatDate(email.date, email.internal_date)}
               </span>
             </div>
-            {/* Line 2: the subject, with the row's buttons at its end while the mouse is over the row. */}
-            <div className="flex items-center gap-1 h-5">
+            {/* Line 2: the subject, with the row's buttons at its end while the mouse is over the row
+                or the keyboard is on one of them. relative keeps the clipped buttons inside their row. */}
+            <div className="relative flex items-center gap-1 h-5">
               {email.has_attachments && (
                 <Paperclip className="h-3 w-3 text-muted-foreground flex-shrink-0" />
               )}
               <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
-              <button
-                onClick={(e) => handleMoveClick(email, e)}
-                className="hidden group-hover:block hover:bg-blue-500/10 p-0.5 rounded flex-shrink-0"
-                title="Move to folder"
-              >
-                <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              </button>
-              <button
-                onClick={(e) => handleDeleteEmail(email, e)}
-                className="hidden group-hover:block hover:bg-red-500/10 p-0.5 rounded flex-shrink-0"
-                title="Delete email"
-              >
-                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-              </button>
+              <span className={ROW_BUTTONS_CLASS_NAME}>
+                <button
+                  onClick={(e) => handleMoveClick(email, e)}
+                  className={`hover:bg-blue-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
+                  title="Move to folder"
+                >
+                  <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                </button>
+                <button
+                  onClick={(e) => handleDeleteEmail(email, e)}
+                  className={`hover:bg-red-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
+                  title="Delete email"
+                >
+                  <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                </button>
+              </span>
             </div>
             {/* Line 3: one line of the mail's text, cut off with an ellipsis. */}
             {email.body_text && (

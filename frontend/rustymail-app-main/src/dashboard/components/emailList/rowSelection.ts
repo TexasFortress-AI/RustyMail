@@ -19,3 +19,12 @@ const ROW_UNSELECTED = 'border-l-transparent hover:bg-muted';
 export function emailRowClassName(isSelected: boolean): string {
   return `${ROW_BASE} ${isSelected ? ROW_SELECTED : ROW_UNSELECTED}`;
 }
+
+// The move and delete buttons leave the whole line to the subject until the mouse is
+// over the row or the keyboard is on one of them. They are clipped, never display:none,
+// so Tab still reaches them, and focus on either brings both back into the line.
+export const ROW_BUTTONS_CLASS_NAME =
+  'flex items-center gap-1 flex-shrink-0 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only';
+
+// A ring in the theme's colour marks the button the keyboard is on.
+export const ROW_BUTTON_FOCUS_CLASS_NAME = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
