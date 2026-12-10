@@ -21,13 +21,14 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
   totalPages,
 }) => {
   return (
-    <div className="flex items-center justify-between mt-4 pt-4 border-t flex-shrink-0">
+    <div className="flex items-center justify-between px-3 py-1.5 border-t flex-shrink-0">
       <div className="flex gap-1">
         <Button
           onClick={() => setCurrentPage(1)}
           disabled={currentPage === 1}
           size="sm"
           variant="outline"
+          className="h-7 px-2 text-xs"
           title="First page"
         >
           <ChevronsLeft className="h-4 w-4" />
@@ -37,12 +38,13 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           disabled={currentPage === 1}
           size="sm"
           variant="outline"
+          className="h-7 px-2 text-xs"
         >
           <ChevronLeft className="h-4 w-4 mr-1" />
           Previous
         </Button>
       </div>
-      <span className="text-sm text-muted-foreground">
+      <span className="text-xs text-muted-foreground whitespace-nowrap">
         Page {currentPage} of {totalPages}
       </span>
       <div className="flex gap-1">
@@ -51,6 +53,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           disabled={currentPage >= totalPages}
           size="sm"
           variant="outline"
+          className="h-7 px-2 text-xs"
         >
           Next
           <ChevronRight className="h-4 w-4 ml-1" />
@@ -60,6 +63,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           disabled={currentPage >= totalPages}
           size="sm"
           variant="outline"
+          className="h-7 px-2 text-xs"
           title="Last page"
         >
           <ChevronsRight className="h-4 w-4" />

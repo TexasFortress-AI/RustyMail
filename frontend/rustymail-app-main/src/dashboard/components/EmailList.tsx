@@ -288,10 +288,10 @@ const EmailList: React.FC<EmailListProps> = ({
       {searchVisible && (
         <EmailSearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} setCurrentPage={setCurrentPage} clearSearch={clearSearch} filteredEmails={filteredEmails} />
       )}
-      <CardContent className="flex-1 flex flex-col overflow-hidden">
+      <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
         {isLoading ? (
           <div className="flex items-center justify-center p-8">
-            <RefreshCw className="h-8 w-8 animate-spin text-gray-400" />
+            <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
           <>

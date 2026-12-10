@@ -6,10 +6,13 @@
 // How a row of the email list looks, depending on whether it is the mail open in
 // the reading pane.
 
+// Rows sit flush against each other like a desktop mail list: one divider line under
+// each (the last leaves it to the pager's own top line), not a bordered card per mail.
+// border-l-2 keeps room for the selected row's marker, so selecting never shifts the text.
 // select-none: a double click opens the preview, and must not also select a word of the row.
-const ROW_BASE = 'group border rounded-lg p-3 cursor-pointer select-none transition-colors';
-const ROW_SELECTED = 'bg-accent border-primary';
-const ROW_UNSELECTED = 'hover:bg-muted';
+const ROW_BASE = 'group border-b last:border-b-0 border-l-2 border-border px-3 py-1.5 cursor-pointer select-none transition-colors';
+const ROW_SELECTED = 'bg-accent border-l-primary';
+const ROW_UNSELECTED = 'border-l-transparent hover:bg-muted';
 
 // The selected row keeps its highlight when the mouse leaves it; the others only
 // answer to hover. A row never carries both, so hovering cannot hide the selection.
