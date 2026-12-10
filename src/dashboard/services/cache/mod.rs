@@ -142,9 +142,7 @@ const DATABASE_URL_OPTIONS_MARK: char = '?';
 
 /// The file a database URL names, or `None` for an in-memory database, which has no file.
 fn on_disk_database_path(database_url: &str) -> Option<&str> {
-    let db_path = database_url
-        .strip_prefix("sqlite:")
-        .unwrap_or(database_url);
+    let db_path = database_url.strip_prefix("sqlite:").unwrap_or(database_url);
     let is_memory = db_path == ":memory:"
         || db_path.starts_with(":memory:")
         || db_path.contains("mode=memory")

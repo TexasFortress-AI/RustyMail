@@ -106,7 +106,9 @@ fn the_mail_store_is_the_database_files_plus_the_attachments() {
     let wal = temp.path().join("data/email_cache.db-wal");
     let shm = temp.path().join("data/email_cache.db-shm");
     let unrelated = temp.path().join("data/something_else.db");
-    let attachment = temp.path().join("attachments/owner@account.com/message-1/report.pdf");
+    let attachment = temp
+        .path()
+        .join("attachments/owner@account.com/message-1/report.pdf");
     write(&database, ONE_MEGABYTE);
     write(&wal, 40_000);
     write(&unrelated, ONE_MEGABYTE);

@@ -22,11 +22,17 @@ async fn counts_the_folder_and_the_whole_account_and_no_other_account() {
 
     for uid in 1..=3 {
         let email = create_test_email(uid, "In the inbox", "sender@example.com");
-        service.cache_email("INBOX", &email, account_id).await.unwrap();
+        service
+            .cache_email("INBOX", &email, account_id)
+            .await
+            .unwrap();
     }
     for uid in 1..=2 {
         let email = create_test_email(uid, "Filed away", "sender@example.com");
-        service.cache_email("Archive", &email, account_id).await.unwrap();
+        service
+            .cache_email("Archive", &email, account_id)
+            .await
+            .unwrap();
     }
     let elsewhere = create_test_email(1, "Someone else's", "sender@example.com");
     service
@@ -35,21 +41,30 @@ async fn counts_the_folder_and_the_whole_account_and_no_other_account() {
         .unwrap();
 
     assert_eq!(
-        service.count_stored_emails("INBOX", account_id).await.unwrap(),
+        service
+            .count_stored_emails("INBOX", account_id)
+            .await
+            .unwrap(),
         StoredEmailCounts {
             folder_emails: 3,
             account_emails: 5
         }
     );
     assert_eq!(
-        service.count_stored_emails("Archive", account_id).await.unwrap(),
+        service
+            .count_stored_emails("Archive", account_id)
+            .await
+            .unwrap(),
         StoredEmailCounts {
             folder_emails: 2,
             account_emails: 5
         }
     );
     assert_eq!(
-        service.count_stored_emails("INBOX", other_account).await.unwrap(),
+        service
+            .count_stored_emails("INBOX", other_account)
+            .await
+            .unwrap(),
         StoredEmailCounts {
             folder_emails: 1,
             account_emails: 1
@@ -68,7 +83,10 @@ async fn a_folder_the_cache_has_never_seen_holds_nothing() {
     let account_id = "owner@account.com";
     let service = setup_service_with_account(test_name, account_id).await;
     let email = create_test_email(1, "In the inbox", "sender@example.com");
-    service.cache_email("INBOX", &email, account_id).await.unwrap();
+    service
+        .cache_email("INBOX", &email, account_id)
+        .await
+        .unwrap();
 
     assert_eq!(
         service
