@@ -11,6 +11,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 
+use crate::dashboard::services::sync_binary::start_account_sync;
 use crate::dashboard::services::DashboardState;
 
 /// Response for the authorize endpoint.
@@ -210,7 +211,12 @@ pub async fn microsoft_callback(
     // Validate the connection to update the connection status indicator
     match account_service.get_account(&email).await {
         Ok(account) => match account_service.validate_connection(&account).await {
-            Ok(()) => info!("OAuth re-auth: connection validated for {}", email),
+            Ok(()) => {
+                info!("OAuth re-auth: connection validated for {}", email);
+                // Attempts made before sign-in failed and left the account waiting;
+                // fetch its mail now instead of after that wait.
+                start_account_sync(&email);
+            }
             Err(e) => warn!(
                 "OAuth re-auth: connection validation failed for {}: {}",
                 email, e
