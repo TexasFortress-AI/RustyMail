@@ -14,6 +14,8 @@ export const config = {
 
   // Dashboard specific settings
   dashboard: {
+    // Heading in the top bar. A packaged build can give its own name (VITE_APP_TITLE).
+    title: import.meta.env.VITE_APP_TITLE || 'RustyMail Dashboard',
     refreshInterval: 5000, // 5 seconds
     maxEmailsToShow: 20,
   }

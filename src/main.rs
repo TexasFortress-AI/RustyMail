@@ -7,6 +7,7 @@ use actix_cors::Cors;
 use actix_web::{web, App, HttpServer};
 use rustymail::config::Settings;
 use rustymail::dashboard::services::child_reaper::reap_in_background;
+use rustymail::dashboard::services::sync_binary::sync_binary;
 // Remove direct ImapClient import if only used for connect check, keep if factory needs it explicitly
 // use rustymail::imap::ImapClient;
 use dotenvy::dotenv;
@@ -120,32 +121,39 @@ async fn main() -> std::io::Result<()> {
     */
 
     // --- Load Account Credentials from accounts.json (single source of truth) ---
-    let account_store = AccountStore::new("config/accounts.json");
+    let account_store = Arc::new(AccountStore::new("config/accounts.json"));
     account_store
         .initialize()
         .await
         .expect("Failed to initialize account store");
-    let default_account = account_store
+    // The default account is read when a session is needed, not captured here,
+    // so a fresh install starts and its first account can be added in the dashboard.
+    match account_store
         .get_default_account()
         .await
         .expect("Failed to load default account from accounts.json")
-        .expect("No default account configured in accounts.json");
-
-    info!(
-        "Loaded default account from accounts.json: {}",
-        default_account.email_address
-    );
+    {
+        Some(account) => info!(
+            "Default account from accounts.json: {}",
+            account.email_address
+        ),
+        None => info!("No default account yet: add one in the dashboard's Accounts tab"),
+    }
 
     // --- Create IMAP Session Factory ---
     use futures_util::future::BoxFuture;
-    let imap_account = default_account.clone();
+    let factory_store = account_store.clone();
     let raw_imap_session_factory: Box<
         dyn Fn() -> BoxFuture<'static, Result<ImapClient<AsyncImapSessionWrapper>, ImapError>>
             + Send
             + Sync,
     > = Box::new(move || {
-        let account = imap_account.clone();
+        let store = factory_store.clone();
         Box::pin(async move {
+            let account = store
+                .require_default_account()
+                .await
+                .map_err(|e| ImapError::MissingData(e.to_string()))?;
             info!("ImapSessionFactory: Creating new IMAP session...");
             let client = ImapClient::<AsyncImapSessionWrapper>::connect(
                 &account.imap.host,
@@ -380,17 +388,9 @@ fn start_sync_process_spawner() {
         loop {
             interval.tick().await;
 
-            // Find the sync binary - check multiple locations
-            let sync_binary = if std::path::Path::new("./target/release/rustymail-sync").exists() {
-                "./target/release/rustymail-sync"
-            } else if std::path::Path::new("./rustymail-sync").exists() {
-                "./rustymail-sync"
-            } else {
-                // Try to find it in PATH
-                "rustymail-sync"
-            };
+            let sync_binary = sync_binary();
 
-            match std::process::Command::new(sync_binary).spawn() {
+            match std::process::Command::new(&sync_binary).spawn() {
                 Ok(child) => {
                     info!("Spawned sync process (pid: {:?})", child.id());
                     reap_in_background(child, "Sync");

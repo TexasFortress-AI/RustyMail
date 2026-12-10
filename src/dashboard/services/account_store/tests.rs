@@ -138,3 +138,45 @@ fn test_is_oauth() {
     account.oauth_provider = Some("microsoft".to_string());
     assert!(account.is_oauth());
 }
+
+#[tokio::test]
+async fn test_require_default_account_reports_a_fresh_install() {
+    let temp_dir = TempDir::new().unwrap();
+    let store = AccountStore::new(temp_dir.path().join("accounts.json"));
+    store.initialize().await.unwrap();
+
+    // A fresh install has no accounts: an error to report, not a panic.
+    let missing = store.require_default_account().await;
+    assert!(matches!(missing, Err(AccountStoreError::NotFound(_))));
+
+    let account = StoredAccount {
+        display_name: "First".to_string(),
+        email_address: "first@example.com".to_string(),
+        provider_type: None,
+        imap: ImapConfig {
+            host: "imap.example.com".to_string(),
+            port: 993,
+            username: "first@example.com".to_string(),
+            password: "password".to_string(),
+            use_tls: true,
+            use_starttls: false,
+        },
+        smtp: None,
+        oauth_provider: None,
+        oauth_access_token: None,
+        oauth_refresh_token: None,
+        oauth_token_expiry: None,
+        is_active: true,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+    };
+    store.add_account(account).await.unwrap();
+    store
+        .set_default_account("first@example.com")
+        .await
+        .unwrap();
+
+    // The same store, without a restart, now has a default account.
+    let found = store.require_default_account().await.unwrap();
+    assert_eq!(found.email_address, "first@example.com");
+}

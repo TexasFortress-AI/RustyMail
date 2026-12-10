@@ -75,8 +75,12 @@ impl Settings {
         let mut config_builder = config::Config::builder()
             // Default interface value
             .set_default("interface", "rest")?
-            // IMAP defaults - imap_port has a sensible default, but host requires env var
+            // The single-account IMAP fields are optional: accounts come from
+            // config/accounts.json, so a fresh install has none of them set.
+            .set_default("imap_host", "")?
             .set_default("imap_port", 993)?
+            .set_default("imap_user", "")?
+            .set_default("imap_pass", "")?
             // REST defaults
             .set_default("rest.enabled", true)?
             // SSE defaults

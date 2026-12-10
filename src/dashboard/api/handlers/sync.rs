@@ -42,21 +42,7 @@ pub async fn trigger_email_sync(
         mode_desc
     );
 
-    // Find the sync binary - honour RUSTYMAIL_SYNC_BINARY if set, then fall back to standard locations
-    let sync_binary = std::env::var("RUSTYMAIL_SYNC_BINARY")
-        .ok()
-        .filter(|p| !p.trim().is_empty())
-        .unwrap_or_else(|| {
-            if std::path::Path::new("./target/release/rustymail-sync").exists() {
-                "./target/release/rustymail-sync".to_string()
-            } else if std::path::Path::new("./target/debug/rustymail-sync").exists() {
-                "./target/debug/rustymail-sync".to_string()
-            } else if std::path::Path::new("./rustymail-sync").exists() {
-                "./rustymail-sync".to_string()
-            } else {
-                "rustymail-sync".to_string()
-            }
-        });
+    let sync_binary = crate::dashboard::services::sync_binary::sync_binary();
 
     // Build command with optional arguments
     let mut cmd = std::process::Command::new(&sync_binary);
