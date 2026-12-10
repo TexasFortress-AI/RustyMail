@@ -38,8 +38,10 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
 }) => {
   return (
     <Select key={currentAccount?.id} value={currentFolder} onValueChange={setCurrentFolder}>
-      <SelectTrigger className="w-[180px] h-8">
-        <SelectValue />
+      {/* The closed picker shows the folder's name alone; counts and sync times are in the
+          open list. It gives up width before anything else in the toolbar wraps. */}
+      <SelectTrigger className="w-[180px] min-w-24 flex-shrink h-8" title={formatFolderName(currentFolder)}>
+        <SelectValue>{formatFolderName(currentFolder)}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-[80vh]">
         {foldersLoading ? (
