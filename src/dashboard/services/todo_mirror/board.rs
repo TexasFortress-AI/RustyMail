@@ -30,6 +30,9 @@ pub struct NewCard {
     pub tags: Vec<String>,
     /// What doing it gains the owner, in their own words.
     pub gain: Option<String>,
+    /// A link that opens the card's entry in the app, e.g. `localmail://entry/12`.
+    /// Todo Tooling draws it as a button, and refuses a link of any other kind.
+    pub source_link: Option<String>,
 }
 
 /// What the mirror reads of a card.
@@ -71,6 +74,7 @@ pub fn capture_arguments(card: &NewCard) -> Value {
         ("planned", &card.planned),
         ("energy", &card.energy),
         ("gain", &card.gain),
+        ("source_link", &card.source_link),
     ];
     for (key, value) in optional {
         if let Some(value) = value {

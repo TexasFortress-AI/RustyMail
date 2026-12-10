@@ -144,8 +144,11 @@ async fn the_lists_and_the_board_are_kept_in_step_both_ways() {
         (None, Some("2026-12-20"))
     );
     assert_eq!(
-        made[1].notes,
-        format!("From a mail in Local Mail, filed in Jobs/Hollis.\nOpen it in Local Mail: localmail://entry/{task}")
+        (made[1].notes.as_str(), made[1].source_link.clone()),
+        (
+            "From a mail in Local Mail, filed in Jobs/Hollis.",
+            Some(format!("localmail://entry/{task}"))
+        )
     );
     let mirrored = service.follow_up(task).await.unwrap().unwrap();
     assert_eq!(

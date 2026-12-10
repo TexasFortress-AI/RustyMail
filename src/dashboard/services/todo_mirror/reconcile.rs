@@ -16,7 +16,6 @@ use tokio::sync::Mutex;
 
 /// The note left on a card whose entry was taken back with an undo.
 const UNDONE_NOTE: &str = "Undone in Local Mail.";
-const OPEN_IT: &str = "Open it in Local Mail:";
 /// What a link to an entry starts with, e.g. `localmail://entry/`. The app that
 /// wraps the server sets it; the entry's number is put after it.
 const ENTRY_LINK_VAR: &str = "FOLLOW_UP_LINK_PREFIX";
@@ -61,17 +60,15 @@ pub fn merged_done(local: bool, remote: bool, last_agreed: bool) -> bool {
 
 /// The card an entry gets. A waiting entry waits on its person, with its date as
 /// the day to follow up; a task's date is its deadline. The notes are the owner's
-/// description, where the mail was filed and, with `link_prefix`, a link that
-/// opens the entry in the app. The link names only the entry: no mail goes along.
+/// description and where the mail was filed. With `link_prefix` the card also
+/// carries a link that opens the entry in the app, which Todo Tooling draws as a
+/// button. The link names only the entry: no mail goes along.
 pub fn new_card(entry: &FollowUp, link_prefix: Option<&str>) -> NewCard {
     let is_waiting = entry.kind == FollowUpKind::Waiting.as_str();
-    let mut source = match &entry.folder {
+    let source = match &entry.folder {
         Some(folder) => format!("From a mail in Local Mail, filed in {folder}."),
         None => "From a mail in Local Mail.".to_string(),
     };
-    if let Some(prefix) = link_prefix {
-        source.push_str(&format!("\n{OPEN_IT} {prefix}{}", entry.id));
-    }
     let notes = match &entry.notes {
         Some(description) => format!("{description}\n\n{source}"),
         None => source,
@@ -90,6 +87,7 @@ pub fn new_card(entry: &FollowUp, link_prefix: Option<&str>) -> NewCard {
         estimate_minutes: qualities.estimate_minutes,
         tags: qualities.tags,
         gain: qualities.gain,
+        source_link: link_prefix.map(|prefix| format!("{prefix}{}", entry.id)),
     }
 }
 

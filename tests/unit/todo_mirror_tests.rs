@@ -340,14 +340,16 @@ fn a_card_carries_the_description_the_qualities_and_a_link_to_its_entry() {
     let card = new_card(&described, Some("localmail://entry/"));
     assert_eq!(
         card.notes,
-        "Ask Luis for photos of both doors.\n\nFrom a mail in Local Mail, filed in Jobs/Hollis.\nOpen it in Local Mail: localmail://entry/12"
+        "Ask Luis for photos of both doors.\n\nFrom a mail in Local Mail, filed in Jobs/Hollis."
     );
+    assert_eq!(card.source_link.as_deref(), Some("localmail://entry/12"));
     assert_eq!(
         capture_arguments(&card),
         json!({
             "title": "Damage photos", "notes": card.notes, "due": "2026-12-16",
             "planned": "2026-12-14", "flagged": true, "energy": "high", "estimate_minutes": 45,
             "tags": ["Phone", "Hollis"], "gain": "The kitchen stays on schedule",
+            "source_link": "localmail://entry/12",
         })
     );
     // Without a link setting the card has no link, and nothing unset is sent.
