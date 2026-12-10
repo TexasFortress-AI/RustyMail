@@ -67,6 +67,12 @@ impl ModelGuards {
             Bucket::Spam if known.kept(&message.from_address) => {
                 Some("you kept this sender's mail before".to_string())
             }
+            // The owner has approved documents from this sender's organisation
+            // before (e.g. a bank or brokerage); Noise still applies to promos,
+            // and auth-failure rules still catch spoofs before this guard runs.
+            Bucket::Spam if known.approved_count(&message.from_address) > 0 => {
+                Some("you have approved mail from this sender before".to_string())
+            }
             Bucket::NeedsReply if message.answered => Some("you have already replied".to_string()),
             Bucket::NeedsReply if self.too_old(message, now) => Some(format!(
                 "older than {} days",

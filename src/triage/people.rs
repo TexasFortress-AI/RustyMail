@@ -163,7 +163,7 @@ impl KnownPeople {
         let rows = sqlx::query(
             "SELECT coalesce(counterparty, from_address) AS from_address FROM triage_proposals
              WHERE account_id = ? AND applied_at IS NOT NULL
-               AND bucket IN ('Accounting', 'Legal', 'Credit', 'Alerts')",
+               AND coalesce(correction, bucket) IN ('Accounting', 'Legal', 'Credit', 'Alerts')",
         )
         .bind(account_id)
         .fetch_all(pool)

@@ -236,3 +236,45 @@ fn in_the_spam_folder_a_new_senders_keep_or_needs_reply_waits_too() {
         .hold_in_spam(&model(Bucket::Accounting), &lure)
         .is_some());
 }
+
+#[test]
+fn an_approved_organisation_is_never_filed_as_spam_by_a_model() {
+    let guards = ModelGuards {
+        needs_reply_max_age: Duration::days(30),
+    };
+    let known = KnownPeople::default().with_approved(["capitalone@notification.capitalone.com"]);
+
+    let notice = msg("capitalone@notification.capitalone.com", None);
+    let p = guards.check(model(Bucket::Spam), &notice, &known, Utc::now());
+    assert_eq!(
+        p.bucket,
+        Bucket::Keep,
+        "approved bank must not be filed as Spam by a model"
+    );
+    assert!(p.reason.contains("approved"), "{}", p.reason);
+
+    // Same organisation under another subdomain is protected too.
+    let sub = msg("alerts@email.capitalone.com", None);
+    let p_sub = guards.check(model(Bucket::Spam), &sub, &known, Utc::now());
+    assert_eq!(p_sub.bucket, Bucket::Keep);
+
+    // Marketing promos (Noise) from an approved organisation still go to Noise.
+    let promo = guards.check(model(Bucket::Noise), &sub, &known, Utc::now());
+    assert_eq!(promo.bucket, Bucket::Noise);
+
+    // Rule-based authentication failures (spoofs) still go to Spam.
+    let spoof = Proposal::from_rule(Bucket::Spam, "DMARC fail in Authentication-Results");
+    assert_eq!(
+        guards.check(spoof, &notice, &known, Utc::now()).bucket,
+        Bucket::Spam
+    );
+
+    // An unknown organisation can still be Spam.
+    let stranger = msg("promo@unknown-vendor.test", None);
+    assert_eq!(
+        guards
+            .check(model(Bucket::Spam), &stranger, &known, Utc::now())
+            .bucket,
+        Bucket::Spam
+    );
+}
