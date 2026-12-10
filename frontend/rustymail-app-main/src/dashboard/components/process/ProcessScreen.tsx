@@ -15,7 +15,7 @@ import { useAccount } from '@/contexts/AccountContext';
 import { isTyping } from '../../utils/isTyping';
 import EmailBody from '../EmailBody';
 import { SendMailDialog } from '../SendMailDialog';
-import { NOT_IN_A_LIST } from '../emailList/types';
+import { useShownMail } from '../emailList/useShownMail';
 import { useCachedFolders } from '../emailList/useCachedFolders';
 import DecisionPanel, { type DecisionDetails, type PanelMode } from './DecisionPanel';
 import type { PickedFolder } from './FolderPicker';
@@ -67,6 +67,7 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
 
   const ordered = queueOrder(queue?.one_at_a_time ?? [], skipped);
   const item: QueueItem | undefined = ordered[0];
+  const shownMail = useShownMail(item?.uid, item?.message_id);
   const batches = queue?.batches ?? [];
   const batchMails = batches.reduce((sum, batch) => sum + batch.items.length, 0);
 
@@ -212,7 +213,7 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
         <div className="min-h-0 flex-1 overflow-hidden">
           <EmailBody
             currentFolder={PROCESS_FOLDER}
-            selectedEmailContext={item && { uid: item.uid, message_id: item.message_id, index: NOT_IN_A_LIST }}
+            selectedEmailContext={shownMail}
           />
         </div>
       )}

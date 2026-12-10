@@ -9,6 +9,8 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import FolderPicker, { type PickedFolder } from './FolderPicker';
+import TaskDetailsFields from './TaskDetailsFields';
+import { EMPTY_DETAILS, estimateProblem, qualitiesFrom } from './taskDetails';
 import { senderLabel } from '../search/searchQuery';
 import type { FollowUpInput, QueueItem } from './processTypes';
 
@@ -48,8 +50,10 @@ const DecisionPanel: React.FC<DecisionPanelProps> = ({ mode, item, allFolders, i
   const [dueOn, setDueOn] = useState('');
   const [personName, setPersonName] = useState('');
   const [personAddress, setPersonAddress] = useState('');
+  const [details, setDetails] = useState(EMPTY_DETAILS);
   const needsFollowUp = mode !== 'file';
-  const isReady = mode === 'file' ? folder !== null : title.trim() !== '' && (mode === 'defer' || personName.trim() !== '');
+  const isNamed = title.trim() !== '' && (mode === 'defer' || personName.trim() !== '');
+  const isReady = mode === 'file' ? folder !== null : isNamed && estimateProblem(details.estimate) === null;
 
   const confirm = (forwardFirst: boolean) => {
     if (!isReady || isBusy) return;
@@ -59,6 +63,8 @@ const DecisionPanel: React.FC<DecisionPanelProps> = ({ mode, item, allFolders, i
           due_on: dueOn || undefined,
           person_name: personName.trim() || undefined,
           person_address: personAddress.trim() || undefined,
+          notes: details.notes.trim() || undefined,
+          qualities: qualitiesFrom(details),
         }
       : undefined;
     onConfirm({ folder, remember, followUp, forwardFirst });
@@ -87,6 +93,7 @@ const DecisionPanel: React.FC<DecisionPanelProps> = ({ mode, item, allFolders, i
           <input className={FIELD} type="date" aria-label="Due on" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
         </div>
       )}
+      {needsFollowUp && <TaskDetailsFields draft={details} onChange={setDetails} />}
       {needsFollowUp && <div className="pt-1 text-xs text-muted-foreground">And the mail itself:</div>}
       <FolderPicker
         suggestions={item.folders}

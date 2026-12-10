@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import { CACHED_FOLDERS_QUERY_KEY } from '../emailList/useCachedFolders';
-import type { DecideRequest, Decided, FollowUp, FollowUpKind, MirrorStatus, ProcessQueue } from './processTypes';
+import type { DecideRequest, Decided, EntryDetails, FollowUp, FollowUpKind, MirrorStatus, ProcessQueue } from './processTypes';
 
 export const PROCESS_QUEUE_QUERY_KEY = 'process-queue';
 export const FOLLOW_UPS_QUERY_KEY = 'follow-ups';
@@ -86,6 +86,20 @@ export function useFollowUps(kind: FollowUpKind) {
       return response.json();
     },
     refetchOnMount: 'always',
+  });
+}
+
+/** One entry and where the mail it came from is now; nothing is asked for null. */
+export function useEntry(id: number | null) {
+  return useQuery<EntryDetails>({
+    queryKey: [FOLLOW_UPS_QUERY_KEY, 'entry', id],
+    queryFn: async () => {
+      const response = await authFetch(`${API_BASE_URL}/dashboard/follow-ups/${id}`);
+      if (!response.ok) throw await failure(response, 'The entry could not be read');
+      return response.json();
+    },
+    enabled: id !== null,
+    retry: false,
   });
 }
 

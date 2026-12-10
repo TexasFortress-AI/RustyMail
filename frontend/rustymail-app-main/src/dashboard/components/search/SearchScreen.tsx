@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
 import EmailBody from '../EmailBody';
-import { NOT_IN_A_LIST } from '../emailList/types';
+import { useShownMail } from '../emailList/useShownMail';
 import AnswerCard from './AnswerCard';
 import PersonHeader from './PersonHeader';
 import SearchFilterChips from './SearchFilterChips';
@@ -47,6 +47,7 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
   const { data: results, isError } = useMailSearch(text, filters);
   const conversations = isActive ? (results?.conversations ?? []) : [];
   const open = selectedConversation(conversations, chosenKey);
+  const shownMail = useShownMail(open?.top.uid, open?.top.message_id);
   const accountLabel = (accountId: string) =>
     accounts.length > 1 ? (accounts.find((account) => account.id === accountId)?.account_name ?? accountId) : null;
 
@@ -115,9 +116,7 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
         <EmailBody
           currentFolder={open?.top.folder ?? ''}
           accountId={open?.top.account_id}
-          selectedEmailContext={
-            open && { uid: open.top.uid, message_id: open.top.message_id, index: NOT_IN_A_LIST }
-          }
+          selectedEmailContext={shownMail}
         />
       </div>
     </div>

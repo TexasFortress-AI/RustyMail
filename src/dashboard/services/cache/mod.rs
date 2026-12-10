@@ -19,6 +19,7 @@ pub mod app_connections;
 mod email_reads;
 mod email_writes;
 mod folders;
+pub mod follow_up_mail;
 pub mod follow_ups;
 pub mod mail_decisions;
 mod mail_search;

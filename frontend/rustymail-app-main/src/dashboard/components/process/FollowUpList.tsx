@@ -25,7 +25,7 @@ const TEXT: Record<FollowUpKind, { title: string; empty: string }> = {
 };
 const ISO_DAY = 'yyyy-MM-dd';
 
-const FollowUpRow: React.FC<{ entry: FollowUp; today: string }> = ({ entry, today }) => {
+const FollowUpRow: React.FC<{ entry: FollowUp; today: string; onOpen: () => void }> = ({ entry, today, onOpen }) => {
   const setDone = useSetFollowUpDone();
   const isDone = entry.done_at !== null;
   const due = isDone ? null : dueLabel(entry.due_on, today);
@@ -39,7 +39,9 @@ const FollowUpRow: React.FC<{ entry: FollowUp; today: string }> = ({ entry, toda
         onChange={() => setDone.mutate({ id: entry.id, done: !isDone })}
       />
       <div className={`min-w-0 flex-1 ${isDone ? 'text-muted-foreground line-through' : ''}`}>
-        <div className="text-sm">{entry.title}</div>
+        <button type="button" className="text-left text-sm hover:underline" title="Show this entry and its mail" onClick={onOpen}>
+          {entry.title}
+        </button>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground no-underline">
           {entry.person_name && <span>{entry.person_name}</span>}
           {due && <span className={due.isOverdue ? 'font-medium text-destructive' : ''}>{due.text}</span>}
@@ -61,7 +63,13 @@ const FollowUpRow: React.FC<{ entry: FollowUp; today: string }> = ({ entry, toda
   );
 };
 
-const FollowUpList: React.FC<{ kind: FollowUpKind; onConnect: () => void }> = ({ kind, onConnect }) => {
+interface FollowUpListProps {
+  kind: FollowUpKind;
+  onConnect: () => void;
+  onOpenEntry: (id: number) => void;
+}
+
+const FollowUpList: React.FC<FollowUpListProps> = ({ kind, onConnect, onOpenEntry }) => {
   const { data: entries, isError } = useFollowUps(kind);
   // Opening a list brings it and Todo Tooling into step.
   const { mutate: syncWithTodoTooling, data: mirrorStatus, isError: syncFailed } = useSyncFollowUps();
@@ -91,7 +99,7 @@ const FollowUpList: React.FC<{ kind: FollowUpKind; onConnect: () => void }> = ({
       {isError && <p className="p-6 text-sm text-destructive">The list could not be read.</p>}
       {entries?.length === 0 && <p className="p-6 text-sm text-muted-foreground">{TEXT[kind].empty}</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto">
-        {entries?.map((entry) => <FollowUpRow key={entry.id} entry={entry} today={today} />)}
+        {entries?.map((entry) => <FollowUpRow key={entry.id} entry={entry} today={today} onOpen={() => onOpenEntry(entry.id)} />)}
       </ul>
     </div>
   );

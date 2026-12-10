@@ -234,6 +234,25 @@ pub struct FollowUpsParams {
     kind: FollowUpKind,
 }
 
+/// GET /follow-ups/{id} — one entry of a list, and where the mail it came from
+/// is now. `mail` is null when the mail is not in this computer's copy.
+pub async fn get_follow_up(
+    state: Data<DashboardState>,
+    path: web::Path<i64>,
+) -> Result<impl Responder, ApiError> {
+    let cache = &state.cache_service;
+    let entry = cache
+        .follow_up(*path)
+        .await
+        .map_err(cache_failure)?
+        .ok_or_else(|| ApiError::NotFound("There is no such entry.".to_string()))?;
+    let mail = cache
+        .mail_of_follow_up(&entry)
+        .await
+        .map_err(cache_failure)?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "entry": entry, "mail": mail })))
+}
+
 /// GET /follow-ups?kind=waiting|task — one of the two lists, open entries first.
 pub async fn get_follow_ups(
     state: Data<DashboardState>,

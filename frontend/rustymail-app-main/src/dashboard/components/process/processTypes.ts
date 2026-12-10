@@ -45,12 +45,31 @@ export interface ProcessQueue {
   batches: Batch[];
 }
 
+export type Energy = 'low' | 'medium' | 'high';
+
+// What the owner sets on a task beyond its title, description and dates. Kept
+// with the entry and handed to Todo Tooling when its card is made; after that
+// they are changed there.
+export interface CardQualities {
+  // The day the owner means to work on it, YYYY-MM-DD.
+  planned_on?: string;
+  flagged?: boolean;
+  energy?: Energy;
+  estimate_minutes?: number;
+  tags?: string[];
+  // What doing it gains the owner, in their own words.
+  gain?: string;
+}
+
 export interface FollowUpInput {
   title: string;
   person_name?: string;
   person_address?: string;
   // YYYY-MM-DD
   due_on?: string;
+  // More about it, in the owner's words.
+  notes?: string;
+  qualities?: CardQualities;
 }
 
 // What the owner accepted, as POST /process/decide takes it.
@@ -81,6 +100,8 @@ export interface FollowUp {
   person_name: string | null;
   person_address: string | null;
   due_on: string | null;
+  notes: string | null;
+  qualities: CardQualities;
   account_id: string;
   message_id: string | null;
   folder: string | null;
@@ -91,6 +112,23 @@ export interface FollowUp {
   todo_done: boolean | null;
   created_at: string;
   done_at: string | null;
+}
+
+// Where the mail an entry came from is now, in this computer's copy of the mailbox.
+export interface EntryMail {
+  folder: string;
+  uid: number;
+  subject: string | null;
+  from_name: string | null;
+  from_address: string | null;
+  date: string | null;
+}
+
+// One entry with the mail behind it (GET /follow-ups/{id}). `mail` is null when
+// the mail is not in this computer's copy.
+export interface EntryDetails {
+  entry: FollowUp;
+  mail: EntryMail | null;
 }
 
 // What bringing the lists and Todo Tooling into step took (POST /follow-ups/sync).

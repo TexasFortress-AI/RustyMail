@@ -7,9 +7,10 @@
 //! decision to the card.
 
 use super::mail_search::{mail, OWNER};
-use super::process::cache;
+use super::process::{cache, CLIENT_FOLDER};
 use super::process_decisions::{offline_email_service, request};
 use super::*;
+use rustymail::dashboard::services::cache::follow_ups::FollowUpSource;
 use rustymail::dashboard::services::process::processor::{
     DecideRequest, MailProcessor, ProcessError,
 };
@@ -164,5 +165,82 @@ async fn qualities_that_cannot_be_kept_are_refused_before_anything_changes() {
         .await
         .unwrap()
         .is_empty());
+    cleanup_test_db(test_name);
+}
+
+#[tokio::test]
+#[serial]
+async fn the_mail_behind_an_entry_is_found_wherever_it_is_filed_now() {
+    let test_name = "follow_up_details_mail";
+    cleanup_test_db(test_name);
+    let service = setup_service_with_account(test_name, OWNER).await;
+    let levelers = mail(
+        7,
+        "Dock levelers",
+        "owen@brazos.example",
+        "Can you price that?",
+        0,
+    );
+    let message_id = levelers
+        .envelope
+        .as_ref()
+        .unwrap()
+        .message_id
+        .clone()
+        .unwrap();
+    let titled = FollowUpInput {
+        title: "Price two dock levelers".to_string(),
+        ..Default::default()
+    };
+    let add = |message_id: Option<&'static str>, folder: Option<&'static str>| {
+        let (service, titled) = (&service, &titled);
+        async move {
+            let source = FollowUpSource {
+                account_id: OWNER,
+                message_id,
+                folder,
+                ..Default::default()
+            };
+            let id = service
+                .add_follow_up(FollowUpKind::Task, titled, &source)
+                .await
+                .unwrap();
+            service.follow_up(id).await.unwrap().unwrap()
+        }
+    };
+    let message_id: &'static str = Box::leak(message_id.into_boxed_str());
+    let filed = add(Some(message_id), Some(CLIENT_FOLDER)).await;
+
+    // Not in the copy yet: the entry stands, with no mail to show.
+    assert_eq!(service.mail_of_follow_up(&filed).await.unwrap(), None);
+
+    // Still in the inbox: found there, by its Message-ID.
+    cache(&service, "INBOX", &levelers).await;
+    let found = service.mail_of_follow_up(&filed).await.unwrap().unwrap();
+    assert_eq!((found.folder.as_str(), found.uid), ("INBOX", 7));
+    assert_eq!(
+        (found.subject.as_deref(), found.from_address.as_deref()),
+        (Some("Dock levelers"), Some("owen@brazos.example"))
+    );
+    assert!(found.date.is_some());
+
+    // In the folder it was filed in as well, under another number: that copy leads.
+    let mut moved = levelers.clone();
+    moved.uid = 31;
+    cache(&service, CLIENT_FOLDER, &moved).await;
+    let found = service.mail_of_follow_up(&filed).await.unwrap().unwrap();
+    assert_eq!((found.folder.as_str(), found.uid), (CLIENT_FOLDER, 31));
+
+    // An entry that names no mail, or another account's mail, has none.
+    assert_eq!(
+        service
+            .mail_of_follow_up(&add(None, None).await)
+            .await
+            .unwrap(),
+        None
+    );
+    let mut elsewhere = filed.clone();
+    elsewhere.account_id = "bids@crestline.example".to_string();
+    assert_eq!(service.mail_of_follow_up(&elsewhere).await.unwrap(), None);
     cleanup_test_db(test_name);
 }

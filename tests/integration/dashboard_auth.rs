@@ -66,6 +66,7 @@ const DASHBOARD_ROUTES: &[(&str, &str)] = &[
     ("DELETE", "/connections/todo_tooling"),
     ("POST", "/connections/todo_tooling/test"),
     ("GET", "/follow-ups"),
+    ("GET", "/follow-ups/7"),
     ("POST", "/follow-ups/sync"),
     ("POST", "/follow-ups/1/done"),
     ("POST", "/emails/send"),
