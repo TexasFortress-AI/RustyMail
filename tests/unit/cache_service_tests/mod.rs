@@ -15,6 +15,7 @@ mod folders_and_sync;
 mod mail_search;
 mod process;
 mod process_decisions;
+mod todo_mirror;
 mod search_and_accounts;
 mod search_index;
 mod stored_mail;

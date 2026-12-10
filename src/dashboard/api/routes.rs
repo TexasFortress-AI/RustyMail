@@ -134,6 +134,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/follow-ups", web::get().to(handlers::get_follow_ups))
         .route(
+            "/follow-ups/sync",
+            web::post().to(handlers::sync_follow_ups),
+        )
+        .route(
             "/follow-ups/{id}/done",
             web::post().to(handlers::set_follow_up_done),
         )

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import { CACHED_FOLDERS_QUERY_KEY } from '../emailList/useCachedFolders';
-import type { DecideRequest, Decided, FollowUp, FollowUpKind, ProcessQueue } from './processTypes';
+import type { DecideRequest, Decided, FollowUp, FollowUpKind, MirrorStatus, ProcessQueue } from './processTypes';
 
 export const PROCESS_QUEUE_QUERY_KEY = 'process-queue';
 export const FOLLOW_UPS_QUERY_KEY = 'follow-ups';
@@ -86,6 +86,15 @@ export function useFollowUps(kind: FollowUpKind) {
       return response.json();
     },
     refetchOnMount: 'always',
+  });
+}
+
+/** Brings the two lists and Todo Tooling into step, then shows what changed. */
+export function useSyncFollowUps() {
+  const queryClient = useQueryClient();
+  return useMutation<MirrorStatus, Error, void>({
+    mutationFn: () => post('/follow-ups/sync', {}, 'Todo Tooling could not be asked'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS_QUERY_KEY] }),
   });
 }
 

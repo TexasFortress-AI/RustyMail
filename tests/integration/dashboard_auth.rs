@@ -62,6 +62,7 @@ const DASHBOARD_ROUTES: &[(&str, &str)] = &[
     ("GET", "/process/decisions"),
     ("DELETE", "/process/remembered-folder"),
     ("GET", "/follow-ups"),
+    ("POST", "/follow-ups/sync"),
     ("POST", "/follow-ups/1/done"),
     ("POST", "/emails/send"),
     ("POST", "/emails/delete"),

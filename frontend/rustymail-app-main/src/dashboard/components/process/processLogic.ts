@@ -6,7 +6,7 @@
 // Pure rules of the Process screen: its keys, the order of its queue, finding a
 // folder by typing, and how a decision and a due date read.
 
-import type { Outcome, QueueItem } from './processTypes';
+import type { MirrorStatus, Outcome, QueueItem } from './processTypes';
 
 export type ProcessAction =
   | 'accept'
@@ -89,6 +89,25 @@ export function decisionSummary(outcome: Outcome, subject: string, toFolder: str
   const what = count === 1 ? `“${subject || '(no subject)'}”` : `${count} mails`;
   const where = toFolder && outcome !== 'trash' ? `, filed in ${toFolder}` : '';
   return `${DONE_VERBS[outcome]} ${what}${outcome === 'file' ? where.replace(', filed', '') : where}`;
+}
+
+export interface MirrorNote {
+  text: string;
+  // What went wrong, for a closer look.
+  detail?: string;
+  isProblem: boolean;
+}
+
+// What a list says about Todo Tooling once it has been asked; nothing before that.
+export function mirrorNote(status: MirrorStatus | undefined): MirrorNote | null {
+  if (!status) return null;
+  if (!status.connected) return { text: 'Kept here only: Todo Tooling is not connected', isProblem: false };
+  const failed = status.failed ?? [];
+  if (failed.length > 0) {
+    const entries = failed.length === 1 ? '1 entry is' : `${failed.length} entries are`;
+    return { text: `${entries} not in step with Todo Tooling`, detail: failed.join('\n'), isProblem: true };
+  }
+  return { text: 'In step with Todo Tooling', isProblem: false };
 }
 
 export interface DueLabel {

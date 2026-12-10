@@ -127,6 +127,8 @@ pub struct FollowUp {
     pub decision_id: Option<i64>,
     pub todo_task_id: Option<String>,
     pub todo_synced_at: Option<DateTime<Utc>>,
+    /// Whether the entry and its card were both done when last compared.
+    pub todo_done: Option<bool>,
     pub created_at: DateTime<Utc>,
     pub done_at: Option<DateTime<Utc>>,
 }

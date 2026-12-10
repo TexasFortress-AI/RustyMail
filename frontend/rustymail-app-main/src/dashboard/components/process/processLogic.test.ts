@@ -13,6 +13,7 @@ import {
   dueLabel,
   keyForAction,
   matchingFolders,
+  mirrorNote,
   queueOrder,
 } from './processLogic.ts';
 import type { QueueItem } from './processTypes.ts';
@@ -69,6 +70,24 @@ test('the undo bar says what was done to which mail', () => {
   assert.equal(decisionSummary('defer', 'Dock levelers', 'Jobs/Brazos', 1), 'Deferred “Dock levelers”, filed in Jobs/Brazos');
   assert.equal(decisionSummary('respond', 'Tile choice', null, 1), 'Answered “Tile choice”');
   assert.equal(decisionSummary('trash', 'Sale', 'Trash', 3), 'Trashed 3 mails');
+});
+
+test('a list says how it stands with Todo Tooling', () => {
+  assert.equal(mirrorNote(undefined), null);
+  assert.deepEqual(mirrorNote({ connected: false }), {
+    text: 'Kept here only: Todo Tooling is not connected',
+    isProblem: false,
+  });
+  assert.deepEqual(mirrorNote({ connected: true, created: 2, changed: 0, failed: [] }), {
+    text: 'In step with Todo Tooling',
+    isProblem: false,
+  });
+  assert.deepEqual(mirrorNote({ connected: true, failed: ['Tile: refused'] }), {
+    text: '1 entry is not in step with Todo Tooling',
+    detail: 'Tile: refused',
+    isProblem: true,
+  });
+  assert.equal(mirrorNote({ connected: true, failed: ['a', 'b'] })?.text, '2 entries are not in step with Todo Tooling');
 });
 
 test('a due date reads in days from today', () => {

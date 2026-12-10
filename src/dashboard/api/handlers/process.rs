@@ -82,6 +82,9 @@ async fn decide_and_refresh(
             }
         });
     }
+    if decided.follow_up_id.is_some() {
+        mirror_in_background(state);
+    }
     Ok(decided)
 }
 
@@ -153,15 +156,22 @@ pub async fn undo_decision(
     let mut undone = 0;
     let mut failed = Vec::new();
     let mut first_failure = None;
+    let mut orphaned_cards = Vec::new();
     for decision in &decisions {
+        // Read before the undo: it takes the decision's entries off the lists.
+        let cards = cache.cards_of_decision(decision.id).await;
         match processor.undo(decision).await {
-            Ok(()) => undone += 1,
+            Ok(()) => {
+                undone += 1;
+                orphaned_cards.extend(cards.unwrap_or_default());
+            }
             Err(e) => {
                 failed.push(format!("{}: {}", decision.subject, e));
                 first_failure.get_or_insert(e);
             }
         }
     }
+    retire_cards_in_background(&state, orphaned_cards);
     // The mail is back on the server; bring it back into the cache so it shows.
     let first = &decisions[0];
     if let Err(e) = state
@@ -257,5 +267,6 @@ pub async fn set_follow_up_done(
     if !found {
         return Err(ApiError::NotFound(format!("There is no entry {id}.")));
     }
+    mirror_in_background(&state);
     Ok(HttpResponse::Ok().json(serde_json::json!({ "id": id, "done": body.done })))
 }

@@ -219,13 +219,11 @@ async fn each_list_shows_what_is_open_by_due_date_and_then_what_is_done() {
     );
     assert!(!service.set_follow_up_done(987_654, true).await.unwrap());
 
-    service
-        .set_follow_up_todo_task(later, "todo-42")
-        .await
-        .unwrap();
+    service.note_mirrored(later, "todo-42").await.unwrap();
     let mirrored = service.follow_up(later).await.unwrap().unwrap();
     assert_eq!(mirrored.todo_task_id.as_deref(), Some("todo-42"));
     assert!(mirrored.todo_synced_at.is_some());
+    assert_eq!(mirrored.todo_done, Some(false));
 
     cleanup_test_db(test_name);
 }

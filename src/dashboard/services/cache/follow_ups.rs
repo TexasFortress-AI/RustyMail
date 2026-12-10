@@ -13,7 +13,7 @@ macro_rules! select_follow_ups {
     ($tail:literal) => {
         concat!(
             "SELECT id, kind, title, person_name, person_address, due_on, account_id, \
-             message_id, folder, decision_id, todo_task_id, todo_synced_at, created_at, done_at \
+             message_id, folder, decision_id, todo_task_id, todo_synced_at, todo_done, created_at, done_at \
              FROM follow_ups ",
             $tail
         )
@@ -43,6 +43,7 @@ fn follow_up_from(row: sqlx::sqlite::SqliteRow) -> FollowUp {
         decision_id: row.get("decision_id"),
         todo_task_id: row.get("todo_task_id"),
         todo_synced_at: row.get("todo_synced_at"),
+        todo_done: row.get("todo_done"),
         created_at: row.get("created_at"),
         done_at: row.get("done_at"),
     }
@@ -111,16 +112,77 @@ impl CacheService {
         Ok(result.rows_affected() > 0)
     }
 
-    /// Notes which Todo Tooling card mirrors an entry.
-    pub async fn set_follow_up_todo_task(&self, id: i64, task_id: &str) -> Result<(), CacheError> {
+    /// The entries that may be out of step with Todo Tooling: open ones without a
+    /// card, and ones with a card that are open here or were open there when last
+    /// compared.
+    pub async fn follow_ups_to_mirror(&self) -> Result<Vec<FollowUp>, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
-        sqlx::query("UPDATE follow_ups SET todo_task_id = ?, todo_synced_at = ? WHERE id = ?")
-            .bind(task_id)
-            .bind(Utc::now())
-            .bind(id)
-            .execute(pool)
-            .await?;
+        let rows = sqlx::query(select_follow_ups!(
+            "WHERE (todo_task_id IS NULL AND done_at IS NULL)
+                OR (todo_task_id IS NOT NULL AND (done_at IS NULL OR COALESCE(todo_done, 0) = 0))
+             ORDER BY id"
+        ))
+        .fetch_all(pool)
+        .await?;
+        Ok(rows.into_iter().map(follow_up_from).collect())
+    }
+
+    /// Notes the Todo Tooling card just made for an open entry.
+    pub async fn note_mirrored(&self, id: i64, card_id: &str) -> Result<(), CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        sqlx::query(
+            "UPDATE follow_ups SET todo_task_id = ?, todo_done = 0, todo_synced_at = ? WHERE id = ?",
+        )
+        .bind(card_id)
+        .bind(Utc::now())
+        .bind(id)
+        .execute(pool)
+        .await?;
         Ok(())
+    }
+
+    /// Takes over what an entry and its card were brought to: the title, the date,
+    /// and whether both are done.
+    pub async fn apply_card(
+        &self,
+        id: i64,
+        title: &str,
+        due_on: Option<&str>,
+        done: bool,
+    ) -> Result<(), CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        let now = Utc::now();
+        sqlx::query(
+            "UPDATE follow_ups SET title = ?, due_on = ?,
+                done_at = CASE WHEN ? THEN COALESCE(done_at, ?) ELSE NULL END,
+                todo_done = ?, todo_synced_at = ?
+             WHERE id = ?",
+        )
+        .bind(title)
+        .bind(due_on)
+        .bind(done)
+        .bind(now)
+        .bind(done)
+        .bind(now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The Todo Tooling cards of the entries a decision put on the lists.
+    pub async fn cards_of_decision(&self, decision_id: i64) -> Result<Vec<String>, CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        let rows = sqlx::query(
+            "SELECT todo_task_id FROM follow_ups WHERE decision_id = ? AND todo_task_id IS NOT NULL",
+        )
+        .bind(decision_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| row.get("todo_task_id"))
+            .collect())
     }
 
     /// Remembers `folder` as where `sender`'s mail goes, replacing what was remembered.

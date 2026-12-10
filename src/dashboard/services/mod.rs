@@ -53,6 +53,7 @@ pub mod process;
 pub mod smtp;
 pub mod smtp_auth;
 pub mod sync;
+pub mod todo_mirror;
 pub mod sync_backoff;
 pub mod sync_binary;
 pub mod token_refresh_worker;

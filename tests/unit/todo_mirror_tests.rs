@@ -1,0 +1,359 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! The Todo Tooling mirror's rules, and its client against a stand-in for Todo
+//! Tooling's MCP endpoint that answers as the real one was seen to.
+
+use actix_web::{web, App, HttpRequest, HttpResponse, HttpServer};
+use rustymail::dashboard::services::process::FollowUp;
+use rustymail::dashboard::services::todo_mirror::board::{capture_arguments, card_from};
+use rustymail::dashboard::services::todo_mirror::http_board::TodoToolingBoard;
+use rustymail::dashboard::services::todo_mirror::reconcile::{merged_done, new_card};
+use rustymail::dashboard::services::todo_mirror::{BoardError, NewCard, TaskBoard};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+const TOKEN: &str = "made-up-token";
+const SESSION: &str = "session-7";
+
+/// A card as Todo Tooling answers it, open or completed.
+fn answered_card(id: &str, title: &str, is_done: bool) -> Value {
+    json!({
+        "id": id, "title": title, "notes": "", "project": null, "tags": [], "in_inbox": true,
+        "status": if is_done { "completed" } else { "open" }, "flagged": false,
+        "due": "2026-12-20", "planned": null, "defer": null,
+        "completed_at": if is_done { json!("2026-12-10T04:42:10.667+00:00") } else { Value::Null },
+        "created_at": "2026-12-10T04:42:04.308832+00:00",
+    })
+}
+
+#[test]
+fn a_card_is_read_from_what_todo_tooling_answers() {
+    let open = card_from(&answered_card("c1", "Price the levelers", false)).unwrap();
+    assert_eq!(
+        (open.id.as_str(), open.title.as_str(), open.done),
+        ("c1", "Price the levelers", false)
+    );
+    assert_eq!(open.due.as_deref(), Some("2026-12-20"));
+    assert!(
+        card_from(&answered_card("c1", "Price the levelers", true))
+            .unwrap()
+            .done
+    );
+    assert!(
+        card_from(&json!({"id": "c2", "status": "completed"}))
+            .unwrap()
+            .done
+    );
+    assert!(matches!(
+        card_from(&json!({"title": "No id"})),
+        Err(BoardError::Unreadable(_))
+    ));
+}
+
+#[test]
+fn only_what_a_new_card_has_is_sent() {
+    let mut card = NewCard {
+        title: "Door reorder date".to_string(),
+        notes: "From a mail in Local Mail.".to_string(),
+        due: None,
+        waiting_on: Some("Luis Ortega".to_string()),
+        follow_up: Some("2026-12-16".to_string()),
+    };
+    assert_eq!(
+        capture_arguments(&card),
+        json!({"title": "Door reorder date", "notes": "From a mail in Local Mail.",
+               "waiting_on": "Luis Ortega", "follow_up": "2026-12-16"})
+    );
+    card.waiting_on = None;
+    card.follow_up = None;
+    card.due = Some("2026-12-20".to_string());
+    assert_eq!(
+        capture_arguments(&card),
+        json!({"title": "Door reorder date", "notes": "From a mail in Local Mail.", "due": "2026-12-20"})
+    );
+}
+
+#[test]
+fn the_side_that_changed_since_the_last_comparison_is_followed() {
+    // (here, there, last agreed) -> both
+    let cases = [
+        ((false, false, false), false),
+        ((true, false, false), true), // ticked here
+        ((false, true, false), true), // completed there
+        ((true, true, false), true),  // both
+        ((false, true, true), false), // put back here
+        ((true, false, true), false), // reopened there
+        ((true, true, true), true),
+        ((false, false, true), false), // both reopened
+    ];
+    for ((here, there, agreed), both) in cases {
+        assert_eq!(
+            merged_done(here, there, agreed),
+            both,
+            "{here} {there} {agreed}"
+        );
+    }
+}
+
+fn entry(kind: &str, person: Option<&str>, due_on: Option<&str>, folder: Option<&str>) -> FollowUp {
+    FollowUp {
+        id: 1,
+        kind: kind.to_string(),
+        title: "Damage photos".to_string(),
+        person_name: person.map(str::to_string),
+        person_address: None,
+        due_on: due_on.map(str::to_string),
+        account_id: "dana@crestline.example".to_string(),
+        message_id: None,
+        folder: folder.map(str::to_string),
+        decision_id: None,
+        todo_task_id: None,
+        todo_synced_at: None,
+        todo_done: None,
+        created_at: chrono::Utc::now(),
+        done_at: None,
+    }
+}
+
+#[test]
+fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
+    let waiting = new_card(&entry(
+        "waiting",
+        Some("Luis Ortega"),
+        Some("2026-12-16"),
+        Some("Jobs/Hollis"),
+    ));
+    assert_eq!(
+        waiting,
+        NewCard {
+            title: "Damage photos".to_string(),
+            notes: "From a mail in Local Mail, filed in Jobs/Hollis.".to_string(),
+            due: None,
+            waiting_on: Some("Luis Ortega".to_string()),
+            follow_up: Some("2026-12-16".to_string()),
+        }
+    );
+    let task = new_card(&entry(
+        "task",
+        Some("Luis Ortega"),
+        Some("2026-12-16"),
+        None,
+    ));
+    assert_eq!(
+        (
+            task.due.as_deref(),
+            task.waiting_on,
+            task.follow_up,
+            task.notes.as_str()
+        ),
+        (Some("2026-12-16"), None, None, "From a mail in Local Mail.")
+    );
+    assert!(
+        !task.notes.contains("crestline"),
+        "the account is not sent along"
+    );
+}
+
+/// What the stand-in endpoint saw: each request's method, tool, arguments and headers.
+#[derive(Default)]
+struct Seen {
+    requests: Vec<(String, Value, Option<String>, Option<String>)>,
+    /// Answer the next tool call with 404, as a server that dropped the session does.
+    drop_session_once: bool,
+}
+
+async fn stand_in(
+    request: HttpRequest,
+    body: web::Json<Value>,
+    seen: web::Data<Mutex<Seen>>,
+) -> HttpResponse {
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    if header("Authorization").as_deref() != Some(&format!("Bearer {TOKEN}")) {
+        return HttpResponse::Unauthorized().finish();
+    }
+    let method = body["method"].as_str().unwrap_or_default().to_string();
+    let mut seen = seen.lock().unwrap();
+    seen.requests.push((
+        method.clone(),
+        body["params"].clone(),
+        header("Mcp-Session-Id"),
+        header("MCP-Protocol-Version"),
+    ));
+    let answer = |result: Value| json!({"jsonrpc": "2.0", "id": body["id"], "result": result});
+    let tool_answer =
+        |card: Value| answer(json!({"content": [{"type": "text", "text": card.to_string()}]}));
+    match method.as_str() {
+        "initialize" => HttpResponse::Ok()
+            .insert_header(("Mcp-Session-Id", SESSION))
+            .json(answer(json!({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}}))),
+        "notifications/initialized" => HttpResponse::Accepted().finish(),
+        "tools/call" if seen.drop_session_once => {
+            seen.drop_session_once = false;
+            HttpResponse::NotFound().finish()
+        }
+        "tools/call" => match body["params"]["name"].as_str().unwrap_or_default() {
+            // Answered as an event stream, the other form the protocol allows.
+            "capture" => HttpResponse::Ok().content_type("text/event-stream").body(format!(
+                "event: message\ndata: {}\n\n",
+                tool_answer(answered_card("card-1", body["params"]["arguments"]["title"].as_str().unwrap(), false))
+            )),
+            "get_task" if body["params"]["arguments"]["id"] == "missing" => HttpResponse::Ok().json(answer(
+                json!({"isError": true, "content": [{"type": "text", "text": "No such task"}]}),
+            )),
+            "get_task" => HttpResponse::Ok().json(tool_answer(answered_card("card-1", "Renamed there", false))),
+            "complete_task" => HttpResponse::Ok().json(answer(json!({
+                "content": [{"type": "text", "text": "done"}],
+                "structuredContent": answered_card("card-1", "Renamed there", body["params"]["arguments"]["completed"] == true),
+            }))),
+            _ => HttpResponse::Ok().json(json!({"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32602, "message": "Unknown tool"}})),
+        },
+        _ => HttpResponse::BadRequest().finish(),
+    }
+}
+
+async fn with_stand_in() -> (
+    String,
+    Arc<web::Data<Mutex<Seen>>>,
+    actix_web::dev::ServerHandle,
+) {
+    let seen = web::Data::new(Mutex::new(Seen::default()));
+    let shared = seen.clone();
+    let server = HttpServer::new(move || {
+        App::new()
+            .app_data(shared.clone())
+            .route("/mcp", web::post().to(stand_in))
+    })
+    .bind(("127.0.0.1", 0))
+    .unwrap();
+    let url = format!("http://127.0.0.1:{}/mcp", server.addrs()[0].port());
+    let running = server.run();
+    let handle = running.handle();
+    actix_web::rt::spawn(running);
+    (url, Arc::new(seen), handle)
+}
+
+fn new_task(title: &str) -> NewCard {
+    NewCard {
+        title: title.to_string(),
+        notes: "From a mail in Local Mail.".to_string(),
+        due: Some("2026-12-20".to_string()),
+        waiting_on: None,
+        follow_up: None,
+    }
+}
+
+#[actix_web::test]
+async fn the_client_starts_one_session_and_calls_the_three_tools() {
+    let (url, seen, handle) = with_stand_in().await;
+    let board = TodoToolingBoard::new(&url, TOKEN);
+
+    let made = board.create(&new_task("Price the levelers")).await.unwrap();
+    assert_eq!(
+        (made.id.as_str(), made.title.as_str(), made.done),
+        ("card-1", "Price the levelers", false)
+    );
+    let read = board.card("card-1").await.unwrap();
+    assert_eq!(read.title, "Renamed there");
+    assert!(
+        board
+            .set_done("card-1", true, Some("Undone in Local Mail."))
+            .await
+            .unwrap()
+            .done
+    );
+    assert!(!board.set_done("card-1", false, None).await.unwrap().done);
+
+    let seen = seen.lock().unwrap();
+    let methods: Vec<&str> = seen
+        .requests
+        .iter()
+        .map(|request| request.0.as_str())
+        .collect();
+    assert_eq!(
+        methods,
+        vec![
+            "initialize",
+            "notifications/initialized",
+            "tools/call",
+            "tools/call",
+            "tools/call",
+            "tools/call"
+        ],
+        "one session serves every call"
+    );
+    assert_eq!(
+        seen.requests[0].2, None,
+        "the first request has no session yet"
+    );
+    for request in &seen.requests[1..] {
+        assert_eq!(
+            (request.2.as_deref(), request.3.as_deref()),
+            (Some(SESSION), Some("2025-06-18"))
+        );
+    }
+    assert_eq!(
+        seen.requests[2].1,
+        json!({"name": "capture", "arguments": {"title": "Price the levelers", "notes": "From a mail in Local Mail.", "due": "2026-12-20"}})
+    );
+    assert_eq!(
+        seen.requests[3].1,
+        json!({"name": "get_task", "arguments": {"id": "card-1"}})
+    );
+    assert_eq!(
+        seen.requests[4].1,
+        json!({"name": "complete_task", "arguments": {"id": "card-1", "completed": true, "note": "Undone in Local Mail."}})
+    );
+    assert_eq!(
+        seen.requests[5].1,
+        json!({"name": "complete_task", "arguments": {"id": "card-1", "completed": false}})
+    );
+    drop(seen);
+    handle.stop(true).await;
+}
+
+#[actix_web::test]
+async fn what_todo_tooling_refuses_is_said_and_a_dropped_session_is_started_again() {
+    let (url, seen, handle) = with_stand_in().await;
+
+    let board = TodoToolingBoard::new(&url, TOKEN);
+    let missing = board.card("missing").await;
+    assert!(
+        matches!(&missing, Err(BoardError::Refused(reason)) if reason == "No such task"),
+        "{missing:?}"
+    );
+
+    seen.lock().unwrap().drop_session_once = true;
+    assert_eq!(board.card("card-1").await.unwrap().id, "card-1");
+    let starts = seen
+        .lock()
+        .unwrap()
+        .requests
+        .iter()
+        .filter(|request| request.0 == "initialize")
+        .count();
+    assert_eq!(starts, 2, "the session was started again after the 404");
+
+    let wrong_token = TodoToolingBoard::new(&url, "another-token")
+        .card("card-1")
+        .await;
+    assert!(
+        matches!(&wrong_token, Err(BoardError::Refused(reason)) if reason == "the token was not accepted"),
+        "{wrong_token:?}"
+    );
+    handle.stop(true).await;
+
+    let nobody_home = board.card("card-1").await;
+    assert!(
+        matches!(nobody_home, Err(BoardError::Unreachable(_))),
+        "{nobody_home:?}"
+    );
+}

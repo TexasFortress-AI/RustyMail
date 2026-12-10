@@ -6,11 +6,11 @@
 // The Waiting-for list (what people owe you) or the Tasks list (what you mean to
 // do): filled by the decisions made in Process, ticked off here.
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { format } from 'date-fns';
 import { Folder } from 'lucide-react';
-import { dueLabel } from './processLogic';
-import { useFollowUps, useSetFollowUpDone } from './useProcessQueue';
+import { dueLabel, mirrorNote } from './processLogic';
+import { useFollowUps, useSetFollowUpDone, useSyncFollowUps } from './useProcessQueue';
 import type { FollowUp, FollowUpKind } from './processTypes';
 
 const TEXT: Record<FollowUpKind, { title: string; empty: string }> = {
@@ -63,6 +63,10 @@ const FollowUpRow: React.FC<{ entry: FollowUp; today: string }> = ({ entry, toda
 
 const FollowUpList: React.FC<{ kind: FollowUpKind }> = ({ kind }) => {
   const { data: entries, isError } = useFollowUps(kind);
+  // Opening a list brings it and Todo Tooling into step.
+  const { mutate: syncWithTodoTooling, data: mirrorStatus, isError: syncFailed } = useSyncFollowUps();
+  useEffect(() => syncWithTodoTooling(), [syncWithTodoTooling]);
+  const mirror = mirrorNote(mirrorStatus);
   const today = format(new Date(), ISO_DAY);
   const open = entries?.filter((entry) => entry.done_at === null).length ?? 0;
   return (
@@ -70,6 +74,16 @@ const FollowUpList: React.FC<{ kind: FollowUpKind }> = ({ kind }) => {
       <div className="border-b border-border px-4 py-3">
         <span className="font-medium">{TEXT[kind].title}</span>
         <span className="ml-2 text-sm text-muted-foreground">{open} open</span>
+        {mirror && (
+          <span
+            className={`float-right text-xs ${mirror.isProblem ? 'text-destructive' : 'text-muted-foreground'}`}
+            title={mirror.detail}
+            data-testid="mirror-note"
+          >
+            {mirror.text}
+          </span>
+        )}
+        {syncFailed && <span className="float-right text-xs text-destructive">Todo Tooling could not be asked</span>}
       </div>
       {isError && <p className="p-6 text-sm text-destructive">The list could not be read.</p>}
       {entries?.length === 0 && <p className="p-6 text-sm text-muted-foreground">{TEXT[kind].empty}</p>}

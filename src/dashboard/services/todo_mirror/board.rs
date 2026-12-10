@@ -1,0 +1,82 @@
+// Copyright (c) 2025 TexasFortress.AI
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+//! What the mirror needs from Todo Tooling, and how its answers are read.
+
+use async_trait::async_trait;
+use serde_json::{json, Value};
+
+/// The status Todo Tooling gives a card that is done.
+const STATUS_COMPLETED: &str = "completed";
+
+/// A card to be made in Todo Tooling.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewCard {
+    pub title: String,
+    pub notes: String,
+    /// A hard deadline, YYYY-MM-DD.
+    pub due: Option<String>,
+    /// The person the card waits on.
+    pub waiting_on: Option<String>,
+    /// The day to follow up with that person, YYYY-MM-DD.
+    pub follow_up: Option<String>,
+}
+
+/// What the mirror reads of a card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    pub id: String,
+    pub title: String,
+    pub due: Option<String>,
+    pub done: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BoardError {
+    #[error("Todo Tooling could not be reached: {0}")]
+    Unreachable(String),
+    #[error("Todo Tooling refused: {0}")]
+    Refused(String),
+    #[error("Todo Tooling's answer could not be read: {0}")]
+    Unreadable(String),
+}
+
+/// Todo Tooling as the mirror uses it.
+#[async_trait]
+pub trait TaskBoard: Send + Sync {
+    async fn create(&self, card: &NewCard) -> Result<Card, BoardError>;
+    async fn card(&self, id: &str) -> Result<Card, BoardError>;
+    /// Completes the card, or with `done` false reopens it.
+    async fn set_done(&self, id: &str, done: bool, note: Option<&str>) -> Result<Card, BoardError>;
+}
+
+/// The arguments of Todo Tooling's `capture` tool for a new card. Only what is set
+/// is sent: a card with nothing but a title lands in the Inbox there.
+pub fn capture_arguments(card: &NewCard) -> Value {
+    let mut arguments = json!({ "title": card.title, "notes": card.notes });
+    let optional = [
+        ("due", &card.due),
+        ("waiting_on", &card.waiting_on),
+        ("follow_up", &card.follow_up),
+    ];
+    for (key, value) in optional {
+        if let Some(value) = value {
+            arguments[key] = json!(value);
+        }
+    }
+    arguments
+}
+
+/// Reads a card out of what `capture`, `get_task` and `complete_task` answer.
+pub fn card_from(answer: &Value) -> Result<Card, BoardError> {
+    let text = |key: &str| answer.get(key).and_then(Value::as_str).map(str::to_string);
+    let id = text("id").ok_or_else(|| BoardError::Unreadable("it names no card".to_string()))?;
+    Ok(Card {
+        id,
+        title: text("title").unwrap_or_default(),
+        due: text("due"),
+        done: text("completed_at").is_some() || text("status").as_deref() == Some(STATUS_COMPLETED),
+    })
+}

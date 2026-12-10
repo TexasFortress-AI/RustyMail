@@ -87,8 +87,20 @@ export interface FollowUp {
   decision_id: number | null;
   todo_task_id: string | null;
   todo_synced_at: string | null;
+  // Whether the entry and its card were both done when last compared.
+  todo_done: boolean | null;
   created_at: string;
   done_at: string | null;
+}
+
+// What bringing the lists and Todo Tooling into step took (POST /follow-ups/sync).
+export interface MirrorStatus {
+  // False when Todo Tooling is not set up for this server.
+  connected: boolean;
+  created?: number;
+  changed?: number;
+  // What could not be done, an entry per line.
+  failed?: string[];
 }
 
 // A decision that can still be taken back with Z.
