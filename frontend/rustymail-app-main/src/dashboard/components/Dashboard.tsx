@@ -27,6 +27,7 @@ import MailPanes from './dashboard/MailPanes';
 import AssistantPanes from './dashboard/AssistantPanes';
 import DashboardTabList from './dashboard/DashboardTabList';
 import Rail from './dashboard/Rail';
+import FolderTreePane from './folderTree/FolderTreePane';
 import SearchScreen from './search/SearchScreen';
 import TopSearchBox from './search/TopSearchBox';
 import {
@@ -241,6 +242,9 @@ const Dashboard: React.FC = () => {
               onEmailSelect={setSelectedEmailContext}
               pendingDeepLink={pendingDeepLink}
               onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
+              folderTree={
+                railShown && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} />
+              }
             />
 
             {assistantOnEmailTab && (
