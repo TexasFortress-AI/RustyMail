@@ -240,3 +240,83 @@ async fn approving_a_shared_document_trusts_its_sharer_not_the_platform() {
         "not Google"
     );
 }
+
+#[tokio::test]
+async fn approved_senders_follows_owner_correction_not_original_bucket() {
+    use rustymail::triage::people::KnownPeople;
+    let store = store().await;
+    let owner = "me@owner.test";
+
+    // Case 1: Held as Keep ("new sender: verify"), then approved by the owner
+    // via correction = 'Accounting' and applied.
+    let held_vendor = MessageRef {
+        from_address: "noreply@robinhood.com",
+        subject: "Your monthly statement is available",
+        counterparty: Some("noreply@robinhood.com"),
+        ..message(owner, 10)
+    };
+    let held = Proposal {
+        bucket: Bucket::Keep,
+        confidence: Some(0.9),
+        source: ProposalSource::Model,
+        model_id: Some("m".into()),
+        reason: "new sender: verify; model said Accounting".into(),
+        not_before: None,
+        list_name: None,
+        document: None,
+    };
+    assert!(store.insert_proposal(&held_vendor, &held).await.unwrap());
+    let vendor_id: i64 = sqlx::query_scalar("SELECT id FROM triage_proposals WHERE uid = 10")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE triage_proposals SET correction = 'Accounting' WHERE id = ?")
+        .bind(vendor_id)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store.mark_applied(vendor_id, "Accounting").await.unwrap();
+
+    // Case 2: Proposed as Alerts, but corrected by the owner to Spam and applied.
+    let phish_msg = MessageRef {
+        from_address: "alerts@phish-corp.test",
+        subject: "Urgent payment failed",
+        counterparty: Some("alerts@phish-corp.test"),
+        ..message(owner, 11)
+    };
+    let phish = Proposal {
+        bucket: Bucket::Alerts,
+        confidence: Some(0.9),
+        source: ProposalSource::Model,
+        model_id: Some("m".into()),
+        reason: "payment failed".into(),
+        not_before: None,
+        list_name: None,
+        document: None,
+    };
+    assert!(store.insert_proposal(&phish_msg, &phish).await.unwrap());
+    let phish_id: i64 = sqlx::query_scalar("SELECT id FROM triage_proposals WHERE uid = 11")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE triage_proposals SET correction = 'Spam' WHERE id = ?")
+        .bind(phish_id)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store.mark_applied(phish_id, "Spam").await.unwrap();
+
+    let known = KnownPeople::load(store.pool(), &[owner.to_string()])
+        .await
+        .unwrap();
+    assert!(
+        known.deals_with("noreply@robinhood.com"),
+        "owner-approved vendor via correction must be trusted"
+    );
+    assert_eq!(known.approved_count("noreply@robinhood.com"), 1);
+    assert!(
+        !known.deals_with("alerts@phish-corp.test"),
+        "sender corrected from Alerts to Spam must NOT be trusted"
+    );
+    assert_eq!(known.approved_count("alerts@phish-corp.test"), 0);
+}
