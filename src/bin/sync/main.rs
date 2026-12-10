@@ -26,6 +26,7 @@ use clap::Parser;
 use log::{debug, error, info, warn};
 use rustymail::backoff::BackoffPolicy;
 use rustymail::cache_flags::FlagCache;
+use rustymail::dashboard::services::cache::{CacheError, EmailRecord};
 use rustymail::dashboard::services::cache_prune::{prune_missing_folders, prune_missing_messages};
 use rustymail::dashboard::services::sync_backoff::SyncBackoffStore;
 use rustymail::imap::account_connect::{load_active_accounts, ImapAccount};
