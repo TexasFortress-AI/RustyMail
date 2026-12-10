@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { AccountSelector } from './AccountSelector';
 import { showsMailControls } from './accountPresence';
+import { configuredServerPickersPlace } from './serverPickersSetting';
 import { useSavedModelRestore } from './useSavedModelRestore';
 import ServerPickers from './ServerPickers';
 import { useAccount } from '@/contexts/AccountContext';
@@ -29,7 +30,7 @@ interface TopBarProps {
 const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
   const { theme, setTheme } = useTheme();
   const { accounts, loading: isAccountsLoading } = useAccount();
-  const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length);
+  const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length, configuredServerPickersPlace);
   useSavedModelRestore();
 
   return (

@@ -18,8 +18,19 @@ export function accountBoxState(loading: boolean, hasCurrentAccount: boolean): A
 // them in the top bar; a packaged mail app moves them to the Models tab.
 export type ServerPickersPlace = 'top-bar' | 'models-tab';
 
+// The build setting VITE_TOP_BAR_MAIL_ONLY: only "true" moves the pickers, so a
+// build that does not set it keeps the top bar it has always had.
+export function serverPickersPlace(mailOnlyTopBarSetting: string | undefined): ServerPickersPlace {
+  return mailOnlyTopBarSetting === 'true' ? 'models-tab' : 'top-bar';
+}
+
 // The adapter, AI provider and model controls act on mail, so they stay out of the
-// way until there is an account. They show while loading to avoid a flicker.
-export function showsMailControls(loading: boolean, accountCount: number): boolean {
-  return loading || accountCount > 0;
+// way until there is an account. They show while loading to avoid a flicker. When
+// the pickers live in the Models tab, the top bar never shows them.
+export function showsMailControls(
+  loading: boolean,
+  accountCount: number,
+  pickersPlace: ServerPickersPlace = 'top-bar'
+): boolean {
+  return pickersPlace === 'top-bar' && (loading || accountCount > 0);
 }
