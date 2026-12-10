@@ -38,6 +38,7 @@ pub mod mcp_stdio; // MCP stdio proxy integration tests
 pub mod mcp_stdio_roundtrip; // The Claude Desktop path: stdio binaries to /mcp
 pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEADER
 pub mod multi_account_sync;
+pub mod outbox_cleanup_logins; // Outbox cleanup: no pointless logins, backoff after a failure
 pub mod outbox_worker; // OutboxWorker: Outbox -> SMTP -> Sent, retries, orphan cleanup
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
 pub mod session_sync; // SyncService::sync_all_folders (shared session) and full_sync_folder

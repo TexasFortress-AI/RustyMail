@@ -15,7 +15,7 @@ use rustymail::dashboard::services::outbox_queue::{OutboxQueueItem, OutboxStatus
 use rustymail::dashboard::services::outbox_worker::OutboxWorker;
 use serial_test::serial;
 
-async fn register_imap_and_smtp_account(
+pub(super) async fn register_imap_and_smtp_account(
     state: &actix_web::web::Data<rustymail::dashboard::services::DashboardState>,
     email: &str,
     imap_port: u16,
@@ -56,7 +56,7 @@ async fn register_imap_and_smtp_account(
         .expect("register fake IMAP+SMTP account");
 }
 
-fn make_queue_item(account: &str, subject: &str, max_retries: i32) -> OutboxQueueItem {
+pub(super) fn make_queue_item(account: &str, subject: &str, max_retries: i32) -> OutboxQueueItem {
     let raw = format!(
         "From: {account}\r\n\
          To: rcpt@example.test\r\n\
