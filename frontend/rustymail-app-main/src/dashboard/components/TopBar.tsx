@@ -25,9 +25,11 @@ import { useAccount } from '@/contexts/AccountContext';
 
 interface TopBarProps {
   onAddAccount?: () => void;
+  /** The search box, in the layouts that keep one in the top bar. */
+  searchBox?: React.ReactNode;
 }
 
-const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
+const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
   const { theme, setTheme } = useTheme();
   const { accounts, loading: isAccountsLoading } = useAccount();
   const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length, configuredServerPickersPlace);
@@ -44,7 +46,9 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
             {dashboardConfig.dashboard.title}
           </div>
         </div>
-        
+
+        {searchBox}
+
         {/* One line at any width: labels drop out on a narrow window, nothing wraps. */}
         <div className="flex items-center space-x-3 min-w-0">
           <AccountSelector onAddAccount={onAddAccount} />

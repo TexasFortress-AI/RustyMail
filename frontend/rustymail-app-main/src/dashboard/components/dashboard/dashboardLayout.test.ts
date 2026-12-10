@@ -7,8 +7,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEVELOPER_TABS,
+  RAIL_TABS,
   dashboardLayout,
   dashboardTabs,
+  isDeveloperTab,
+  usesRail,
   emailTabHoldsAssistant,
   initialEmailListWidth,
   keepsMailTabsMounted,
@@ -58,4 +62,35 @@ test('the mail list starts at half the width, or 44% when it has the full height
 
 test('the mail-first list starts narrower than the reading pane beside it', () => {
   assert.ok(initialEmailListWidth('mail-first') < 50);
+});
+
+test('the workbench value turns the workbench layout on', () => {
+  assert.equal(dashboardLayout('workbench'), 'workbench');
+  assert.equal(dashboardLayout(' Workbench '), 'workbench');
+});
+
+test('only the workbench layout swaps the tab strip for a rail', () => {
+  assert.equal(usesRail('workbench'), true);
+  assert.equal(usesRail('mail-first'), false);
+  assert.equal(usesRail('four-pane'), false);
+});
+
+test('the workbench keeps mail to itself as the mail-first layout does', () => {
+  assert.equal(emailTabHoldsAssistant('workbench'), false);
+  assert.equal(keepsMailTabsMounted('workbench'), true);
+  assert.equal(initialEmailListWidth('workbench'), initialEmailListWidth('mail-first'));
+});
+
+test('the rail leads with mail and search, and the server screens sit behind Developer', () => {
+  assert.deepEqual(
+    RAIL_TABS.map((tab) => tab.label),
+    ['Mail', 'Search']
+  );
+  assert.deepEqual(
+    DEVELOPER_TABS.map((tab) => tab.label),
+    ['Assistant', 'Accounts', 'Jobs', 'Models', 'System']
+  );
+  assert.equal(isDeveloperTab('models'), true);
+  assert.equal(isDeveloperTab('email'), false);
+  assert.equal(isDeveloperTab('search'), false);
 });
