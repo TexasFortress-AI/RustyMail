@@ -57,6 +57,8 @@ pub mod smtp_service_tests;
 pub mod special_folders_tests;
 pub mod sqlite_pool_tests;
 pub mod sync_binary_tests;
+pub mod todo_mirror_tests;
+pub mod todo_tooling_stand_in;
 pub mod tool_policy_tests;
 pub mod triage_codes_tests;
 pub mod triage_counterparty_tests;

@@ -12,16 +12,16 @@ use std::path::Path;
 
 mod app_connections;
 mod emails;
-mod follow_up_details;
 mod folders_and_sync;
+mod follow_up_details;
 mod mail_search;
 mod process;
 mod process_decisions;
-mod todo_mirror;
-mod todo_mirror_dropped;
 mod search_and_accounts;
 mod search_index;
 mod stored_mail;
+mod todo_mirror;
+mod todo_mirror_dropped;
 
 // Helper function to create a test database configuration
 fn create_test_config(test_name: &str) -> CacheConfig {
