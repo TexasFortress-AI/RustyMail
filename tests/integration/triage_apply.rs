@@ -104,6 +104,9 @@ async fn apply_moves_verified_and_leaves_real_people_in_the_inbox() {
         summary.failures, summary.skipped
     );
     assert!(summary.failures.is_empty());
+    assert_eq!(summary.account, ACCOUNT, "the report names the account");
+    assert_eq!(summary.folder, "INBOX", "and the folder it worked on");
+    assert_eq!(summary.moved_unconfirmed, 0);
     assert_eq!(summary.created_folders, ["Noise", "Spam"]);
     assert_eq!(ids_in(&mailbox, "INBOX"), ["<friend@x.test>"]);
     assert_eq!(ids_in(&mailbox, "Noise"), ["<news@x.test>"]);
@@ -137,6 +140,61 @@ async fn apply_moves_verified_and_leaves_real_people_in_the_inbox() {
     .await
     .unwrap();
     assert_eq!(again.moved, 0);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_move_that_cannot_be_identified_is_counted_as_unconfirmed() {
+    // Without a Message-ID the copy can't be found in the destination: the
+    // message has left the INBOX, but the report must say it was not confirmed.
+    let (client, mailbox, store) = proposed_inbox().await;
+    {
+        let mut state = mailbox.lock().unwrap();
+        let inbox = state.folders.get_mut("INBOX").unwrap();
+        inbox.iter_mut().find(|m| m.uid == 1).unwrap().message_id = String::new();
+    }
+    let summary = apply_account(
+        &store,
+        &client,
+        ACCOUNT,
+        "INBOX",
+        &FolderMap::default(),
+        &default_options(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(summary.moved_unconfirmed, 1, "{:?}", summary.failures);
+    assert_eq!(summary.moved, 2, "the other two moves are confirmed");
+    assert!(
+        !folder_uids(&mailbox, "INBOX").contains(&1),
+        "the newsletter left the INBOX"
+    );
+}
+
+#[tokio::test]
+#[serial]
+async fn a_model_proposal_exactly_at_the_confidence_threshold_moves() {
+    // The stub model answers with confidence 0.95; the threshold is "at least".
+    let (client, _mailbox, store) = proposed_inbox().await;
+    let options = ApplyOptions {
+        min_confidence: 0.95,
+        ..default_options()
+    };
+    let summary = apply_account(
+        &store,
+        &client,
+        ACCOUNT,
+        "INBOX",
+        &FolderMap::default(),
+        &options,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        summary.moved, 3,
+        "{:?} {:?}",
+        summary.failures, summary.skipped
+    );
 }
 
 #[tokio::test]

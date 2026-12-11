@@ -256,7 +256,12 @@ impl FakeMailbox {
         let uid: u32 = command.split_whitespace().nth(2).unwrap().parse().unwrap();
         match self.folders[selected].iter().find(|m| m.uid == uid) {
             Some(message) => {
-                let headers = format!("Message-ID: {}\r\n\r\n", message.message_id);
+                // An empty Message-ID stands for a message that has none.
+                let headers = if message.message_id.is_empty() {
+                    "\r\n".to_string()
+                } else {
+                    format!("Message-ID: {}\r\n\r\n", message.message_id)
+                };
                 format!(
                     "* 1 FETCH (UID {} BODY[HEADER] {{{}}}\r\n{})\r\n{} OK done\r\n",
                     uid,
