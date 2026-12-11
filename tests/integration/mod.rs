@@ -29,6 +29,7 @@ pub mod fake_imap_flags; // \Seen and CONDSTORE for the fake IMAP server
 pub mod fake_imap_server; // TLS fake IMAP server shared by account-routing tests
 pub mod fake_smtp_server; // TLS fake SMTP server shared by outbox/sending tests
 pub mod flag_changes; // FLAGS-only refresh with CONDSTORE
+pub mod flag_resync; // Flag resync refreshes cached flags from the server
 pub mod folder_sync_and_jobs; // SyncService folder sync & JobPersistenceService lifecycle
 pub mod health_probe; // GET /health is the open liveness probe
 pub mod jobs_and_events; // Dashboard jobs HTTP handlers and EventBus integration wrappers
@@ -41,6 +42,7 @@ pub mod multi_account_sync;
 pub mod outbox_cleanup_logins; // Outbox cleanup: no pointless logins, backoff after a failure
 pub mod outbox_requeue; // An email interrupted mid-send is sent after a restart
 pub mod outbox_worker; // OutboxWorker: Outbox -> SMTP -> Sent, retries, orphan cleanup
+pub mod outbox_worker_running; // The running outbox loop, claiming and the Sent cache
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
 pub mod session_sync; // SyncService::sync_all_folders (shared session) and full_sync_folder
 pub mod smtp_send_lock; // send_email must not deadlock on the account-service lock
