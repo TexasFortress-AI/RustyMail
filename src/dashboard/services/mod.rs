@@ -314,7 +314,11 @@ pub async fn init(
     let sse_manager = Arc::new(sse_manager);
 
     // Create health service
-    let health_service = Arc::new(HealthService::new().with_event_bus(Arc::clone(&event_bus)));
+    let health_service = Arc::new(
+        HealthService::new()
+            .with_event_bus(Arc::clone(&event_bus))
+            .with_database(account_db_pool.clone()),
+    );
 
     // Initialize job persistence service
     let job_persistence = Arc::new(jobs::JobPersistenceService::new(account_db_pool.clone()));

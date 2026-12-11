@@ -119,6 +119,8 @@ pub struct HealthService {
     thresholds: HealthThresholds,
     start_time: Instant,
     event_bus: Option<Arc<EventBus>>,
+    /// The cache database every request needs.
+    database: Option<sqlx::SqlitePool>,
     http_client: Client,
     last_alerts: Arc<RwLock<Vec<HealthAlert>>>,
 }
@@ -150,6 +152,7 @@ impl HealthService {
             thresholds: HealthThresholds::default(),
             start_time: Instant::now(),
             event_bus: None,
+            database: None,
             http_client: Client::builder()
                 .timeout(Duration::from_secs(5))
                 .build()
@@ -165,6 +168,11 @@ impl HealthService {
 
     pub fn with_event_bus(mut self, event_bus: Arc<EventBus>) -> Self {
         self.event_bus = Some(event_bus);
+        self
+    }
+
+    pub fn with_database(mut self, database: sqlx::SqlitePool) -> Self {
+        self.database = Some(database);
         self
     }
 
@@ -259,21 +267,20 @@ impl HealthService {
     }
 
     // Readiness check (checks if all critical components are healthy)
+    // Ready while the cache database answers: every request needs it.
     pub async fn readiness(&self) -> bool {
-        let components = self.components.read().await;
-
-        // Check critical components
-        let critical: [&str; 0] = [];
-
-        for name in &critical {
-            if let Some(component) = components.get(*name) {
-                if component.status == HealthStatus::Unhealthy {
-                    return false;
-                }
-            }
+        match &self.database {
+            Some(_) => self.database_answers().await.is_ok(),
+            None => true,
         }
+    }
 
-        true
+    /// Asks the cache database a trivial query.
+    pub(super) async fn database_answers(&self) -> Result<(), sqlx::Error> {
+        if let Some(database) = &self.database {
+            sqlx::query("SELECT 1").execute(database).await?;
+        }
+        Ok(())
     }
 }
 

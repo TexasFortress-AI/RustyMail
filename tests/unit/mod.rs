@@ -39,6 +39,7 @@ pub mod child_reaper_tests;
 pub mod dashboard_client_count_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
+pub mod health_readiness_tests;
 pub mod health_resources_tests;
 pub mod mail_provider_tests;
 pub mod mcp_tool_list_tests; // The low-level and high-level MCP tool lists
@@ -70,4 +71,4 @@ pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
-pub mod wire_flag_tests;
+pub mod wire_flag_tests; // Ready only while the cache database answers

@@ -53,15 +53,28 @@ impl HealthService {
         components.insert("dashboard".to_string(), health);
     }
 
-    // Check database health (placeholder)
+    // Check that the cache database answers
     async fn check_database_health(&self) {
-        // Placeholder for future database health checks
+        if self.database.is_none() {
+            return;
+        }
+        let started = Instant::now();
+        let (status, message) = match self.database_answers().await {
+            Ok(()) => (
+                HealthStatus::Healthy,
+                "Cache database answering".to_string(),
+            ),
+            Err(e) => (
+                HealthStatus::Unhealthy,
+                format!("Cache database unavailable: {}", e),
+            ),
+        };
         let health = ComponentHealth {
             name: "database".to_string(),
-            status: HealthStatus::Healthy,
-            message: Some("No database configured".to_string()),
+            status,
+            message: Some(message),
             last_check: Utc::now(),
-            response_time_ms: None,
+            response_time_ms: Some(started.elapsed().as_millis() as u64),
         };
 
         let mut components = self.components.write().await;
