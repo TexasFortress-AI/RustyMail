@@ -194,6 +194,17 @@ impl OutboxQueueService {
         Ok(())
     }
 
+    /// Return emails a stopped run left as "sending" to the queue. Only one
+    /// worker runs, so at its start nothing is really being sent. The stage
+    /// flags (outbox_saved, smtp_sent, ...) let the retry skip what was done.
+    pub async fn requeue_interrupted(&self) -> Result<u64, sqlx::Error> {
+        let result =
+            sqlx::query("UPDATE outbox_queue SET status = 'pending' WHERE status = 'sending'")
+                .execute(&self.pool)
+                .await?;
+        Ok(result.rows_affected())
+    }
+
     /// Mark SMTP as sent successfully
     pub async fn mark_smtp_sent(&self, id: i64) -> Result<(), sqlx::Error> {
         sqlx::query!(
