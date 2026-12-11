@@ -68,6 +68,12 @@ impl OutboxWorker {
             self.poll_interval.as_secs()
         );
 
+        match self.queue_service.requeue_interrupted().await {
+            Ok(0) => {}
+            Ok(n) => warn!("Requeued {} outbox email(s) interrupted mid-send", n),
+            Err(e) => error!("Failed to requeue interrupted outbox emails: {}", e),
+        }
+
         let mut iteration_count = 0u64;
         let cleanup_interval = 12; // Run cleanup every 12 iterations (60 seconds with 5-second poll)
 
