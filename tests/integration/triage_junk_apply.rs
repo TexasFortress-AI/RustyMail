@@ -242,3 +242,55 @@ async fn an_inbox_move_to_a_non_spam_folder_strips_the_spam_tag_but_spam_keeps_i
         "Spam destination must keep its spam tag: {scam_body}"
     );
 }
+
+#[tokio::test]
+#[serial]
+async fn a_tagged_message_without_a_message_id_moves_as_it_is() {
+    // An untagged copy can't be found again without a Message-ID, so the
+    // original moves unchanged: no copy is appended, nothing is duplicated.
+    let (client, mailbox, runner) = junk_setup().await;
+    {
+        let mut state = mailbox.lock().unwrap();
+        let junk = state.folders.get_mut(JUNK).unwrap();
+        junk.iter_mut().find(|m| m.uid == 1).unwrap().message_id = String::new();
+        state.raw_bodies.insert(
+            String::new(),
+            "List-Unsubscribe: <mailto:u@shop.test>\r\nFrom: news@shop.test\r\n\
+             To: me@example.test\r\nSubject: ***SPAM*** Deals\r\n\
+             Content-Type: text/plain; charset=utf-8\r\n\r\nSale\r\n"
+                .to_string(),
+        );
+    }
+    runner
+        .triage_junk(&client, ACCOUNT, JUNK, RunOptions::default())
+        .await
+        .unwrap();
+
+    let role = ApplyIn::SpamFolder { inbox: "INBOX" };
+    let summary = apply_folder(
+        &runner.store,
+        &client,
+        ACCOUNT,
+        JUNK,
+        role,
+        &FolderMap::default(),
+        &options(),
+    )
+    .await
+    .unwrap();
+
+    assert!(summary.failures.is_empty(), "{:?}", summary.failures);
+    assert_eq!(summary.untagged, 0, "not untagged");
+    assert_eq!(summary.moved_unconfirmed, 1, "moved, but unidentifiable");
+    let state = mailbox.lock().unwrap();
+    assert!(state.appended.is_empty(), "no copy was appended");
+    assert_eq!(
+        state.folders["Noise"].len(),
+        1,
+        "exactly one message in Noise"
+    );
+    assert!(
+        state.folders[JUNK].iter().all(|m| m.uid != 1),
+        "it left the spam folder"
+    );
+}
