@@ -45,7 +45,7 @@ enum StepError {
 enum Step {
     Created,
     Changed,
-    InStep,
+    Unchanged,
 }
 
 /// Whether an entry and its card are done, given what each says now and what both
@@ -129,7 +129,7 @@ impl TodoMirror {
             match self.bring_into_step(&entry).await {
                 Ok(Step::Created) => report.created += 1,
                 Ok(Step::Changed) => report.changed += 1,
-                Ok(Step::InStep) => {}
+                Ok(Step::Unchanged) => {}
                 Err(error) => {
                     let is_unreachable =
                         matches!(error, StepError::Board(BoardError::Unreachable(_)));
@@ -189,7 +189,7 @@ impl TodoMirror {
         Ok(if is_changed {
             Step::Changed
         } else {
-            Step::InStep
+            Step::Unchanged
         })
     }
 }

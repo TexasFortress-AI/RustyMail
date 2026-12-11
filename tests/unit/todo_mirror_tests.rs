@@ -180,6 +180,7 @@ async fn the_client_starts_one_session_and_calls_the_three_tools() {
             .done
     );
     assert!(!board.set_done("card-1", false, None).await.unwrap().done);
+    handle.stop(true).await;
 
     let seen = seen.lock().unwrap();
     let methods: Vec<&str> = seen
@@ -225,8 +226,6 @@ async fn the_client_starts_one_session_and_calls_the_three_tools() {
         seen.requests[5].1,
         json!({"name": "complete_task", "arguments": {"id": "card-1", "completed": false}})
     );
-    drop(seen);
-    handle.stop(true).await;
 }
 
 #[actix_web::test]
