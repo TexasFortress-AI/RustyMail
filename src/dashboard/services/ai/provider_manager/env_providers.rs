@@ -9,6 +9,7 @@
 //! same priority stay in list order.
 
 use super::*;
+use crate::dashboard::services::ai::provider::morpheus;
 
 /// Model name for a server that decides for itself which model is loaded.
 const SERVER_LOADED_MODEL: &str = "local";
@@ -110,9 +111,10 @@ pub(super) const ENV_PROVIDERS: &[EnvProvider] = &[
         name: "morpheus",
         provider_type: ProviderType::Morpheus,
         priority: 3,
-        switch: Switch::ApiKey("MORPHEUS_API_KEY"),
+        // The node user's password; the node URL and user are read by the adapter.
+        switch: Switch::ApiKey(morpheus::NODE_PASSWORD_VAR),
         model: ModelSource::EnvVar {
-            var: "MORPHEUS_MODEL",
+            var: morpheus::MODEL_ID_VAR,
             skipped_as: "Morpheus",
         },
         tuning: Some(TuningVars {

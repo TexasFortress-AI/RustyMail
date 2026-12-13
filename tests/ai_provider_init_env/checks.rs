@@ -164,6 +164,13 @@ pub async fn assert_own_adapter(manager: &ProviderManager, provider: &EnvProvide
             ),
             other => panic!("{name}: expected its adapter's request to fail, got {other:?}"),
         },
+        Adapter::RefusedAs(prefix) => match answer {
+            Err(ApiError::UnprocessableEntity { message }) => assert!(
+                message.starts_with(prefix),
+                "{name}: adapter refused with {message:?}, expected {prefix:?}"
+            ),
+            other => panic!("{name}: expected its adapter to refuse, got {other:?}"),
+        },
         Adapter::ClaudeList => {
             let models = answer.expect("Anthropic's adapter lists models without a request");
             assert!(

@@ -72,7 +72,9 @@ impl ProviderManager {
                 let provider_to_use = if let Some(ref model_override) = model_name {
                     // For Morpheus, we can update the model
                     if provider_name == "morpheus" {
-                        if let Ok(api_key) = std::env::var("MORPHEUS_API_KEY") {
+                        if let Ok(api_key) = std::env::var(
+                            crate::dashboard::services::ai::provider::morpheus::NODE_PASSWORD_VAR,
+                        ) {
                             Arc::new(
                                 crate::dashboard::services::ai::provider::morpheus::MorpheusAdapter::new(
                                     api_key,
