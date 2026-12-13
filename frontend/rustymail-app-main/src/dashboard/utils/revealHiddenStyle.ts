@@ -6,7 +6,7 @@
 // reading the same email still sees it (and the text may be instructions to
 // that model). Removing the hiding declarations shows the owner that text.
 // The server drops the same declarations' text before a model reads an email
-// (src/ai_text/visible_text.rs); keep the two lists in step.
+// (src/ai_text/hiding_style.rs); keep the two lists in step.
 
 /** Font sizes below these are unreadable: px/pt, em/rem, %. */
 const TINY_FONT = { px: 2, pt: 2, em: 0.2, rem: 0.2, '%': 20 } as const;
