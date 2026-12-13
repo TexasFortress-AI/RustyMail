@@ -52,8 +52,7 @@ impl<C: Classifier> TriageRunner<C> {
                 message.received_at = email.internal_date;
             }
             message.from_correspondent = known.contains(&message.from_address);
-            message.new_counterparty = counterparty(&message, &self.platform_domains)
-                .is_none_or(|party| !known.deals_with(party));
+            message.new_counterparty = is_new_counterparty(&message, known, &self.platform_domains);
             message.answered = flagged_answered.contains(&message.uid) || known.answered(&message);
             let proposal = match self.propose(&message, known, pass.role).await {
                 // The owner settled it earlier: today's verdict is shown, but
