@@ -7,6 +7,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             ClaudeSettings().tabItem { Label("Claude", systemImage: "sparkles") }
+            MicrosoftSettings().tabItem { Label("Microsoft", systemImage: "person.badge.key") }
             ModelSettings().tabItem { Label("Models", systemImage: "cpu") }
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
         }
@@ -15,7 +16,7 @@ struct SettingsView: View {
 }
 
 /// Changes that only take effect when the server starts again.
-private struct RestartRow: View {
+struct RestartRow: View {
     @EnvironmentObject private var model: AppModel
     let changed: Bool
 
