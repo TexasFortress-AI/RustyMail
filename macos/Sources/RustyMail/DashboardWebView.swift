@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import RustyMailShell
 
 /// The dashboard, in a web view that is already signed in.
 struct DashboardWebView: NSViewRepresentable {
@@ -37,27 +38,37 @@ struct DashboardWebView: NSViewRepresentable {
         var cookies: [HTTPCookie] = []
         var loaded = -1
 
-        private func isDashboard(_ url: URL) -> Bool {
-            url.host == home?.host && url.port == home?.port
-        }
+        /// Decides where every link may go; see LinkRouter for the rules.
+        private var router: LinkRouter { LinkRouter(home: home) }
 
-        /// The dashboard stays in the window; every other link opens in the browser.
+        /// The dashboard stays in the window; web and mail links open in the browser.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard let target = action.request.url, let scheme = target.scheme else { return decisionHandler(.cancel) }
+            guard let target = action.request.url else { return decisionHandler(.cancel) }
             if action.shouldPerformDownload { return decisionHandler(.download) }
-            if isDashboard(target) || ["about", "blob", "data"].contains(scheme) { return decisionHandler(.allow) }
-            if action.targetFrame?.isMainFrame ?? true, ["http", "https", "mailto"].contains(scheme) {
-                NSWorkspace.shared.open(target)
+            switch router.destination(for: target) {
+            case .dashboard, .inPage:
+                return decisionHandler(.allow)
+            case .browser:
+                if action.targetFrame?.isMainFrame ?? true { NSWorkspace.shared.open(target) }
+            case .blocked:
+                break
             }
             decisionHandler(.cancel)
         }
 
-        /// Links that ask for a new window open in the browser too.
+        /// Links that ask for a new window follow the same rules: the dashboard loads
+        /// here, web and mail links open in the browser, and nothing else opens at all.
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let target = action.request.url {
-                if isDashboard(target) { webView.load(action.request) } else { NSWorkspace.shared.open(target) }
+            guard let target = action.request.url else { return nil }
+            switch router.destination(for: target) {
+            case .dashboard:
+                webView.load(action.request)
+            case .browser:
+                NSWorkspace.shared.open(target)
+            case .inPage, .blocked:
+                break
             }
             return nil
         }
