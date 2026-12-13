@@ -13,7 +13,7 @@
 
 use super::answered::answered_uids;
 use super::classifier::Classifier;
-use super::counterparty::counterparty;
+use super::counterparty::{counterparty, is_new_counterparty};
 use super::destinations::FolderResolver;
 use super::folders::FolderMap;
 use super::guards::ModelGuards;
