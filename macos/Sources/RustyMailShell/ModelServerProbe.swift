@@ -1,6 +1,6 @@
 import Foundation
 
-/// Looks for a local model server (Ollama) and lists the models it has.
+/// Looks for the local model server (Ollama or model_serve) and lists the models it has.
 public enum ModelServerProbe {
     public enum Status: Equatable, Sendable {
         /// No address is set, or it is not on this Mac.
@@ -11,23 +11,13 @@ public enum ModelServerProbe {
         case running(models: [String])
     }
 
-    public static let modelListPath = "api/tags"
-
     public static func check(_ settings: ShellSettings) async -> Status {
         guard let server = settings.localModelServer else { return .notConfigured }
-        var request = URLRequest(url: server.appendingPathComponent(modelListPath))
+        var request = URLRequest(url: server.appendingPathComponent(settings.modelBackend.modelListPath))
         request.timeoutInterval = 2
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return .notRunning }
-        return .running(models: modelNames(in: data))
-    }
-
-    static func modelNames(in data: Data) -> [String] {
-        struct ModelList: Decodable {
-            struct Model: Decodable { let name: String }
-            let models: [Model]
-        }
-        return ((try? JSONDecoder().decode(ModelList.self, from: data))?.models.map(\.name) ?? []).sorted()
+        return .running(models: settings.modelBackend.modelNames(in: data))
     }
 
     /// One line for the status bar and Settings.
@@ -36,7 +26,7 @@ public enum ModelServerProbe {
         case .notConfigured:
             return "No local model server set. Mail, search and Claude work without one."
         case .notRunning:
-            return "No model server at \(settings.modelServerURL). Mail, search and Claude work without one."
+            return "No \(settings.modelBackend.displayName) server at \(settings.modelServerURL). Mail, search and Claude work without one."
         case .running(let models) where models.isEmpty:
             return "Model server found, but it has no models yet."
         case .running(let models):

@@ -35,13 +35,16 @@ public enum ServerEnvironment {
     ///
     /// The assistant model also sorts mail when no decision model is named; with a
     /// decision model it gives the second opinion instead.
+    ///
+    /// The dashboard's own settings are named after the backend (`OLLAMA_*` or
+    /// `MODEL_SERVE_*`); triage's are the same for both, as both answer the same paths.
     static func models(_ settings: ShellSettings) -> [String: String] {
         guard let server = settings.localModelServer else { return [:] }
         let address = server.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         var environment: [String: String] = [:]
         if !settings.chatModel.isEmpty {
-            environment["OLLAMA_BASE_URL"] = address
-            environment["OLLAMA_MODEL"] = settings.chatModel
+            environment[settings.modelBackend.baseURLVariable] = address
+            environment[settings.modelBackend.modelVariable] = settings.chatModel
             environment["TRIAGE_MODEL_URL"] = address + "/v1"
             environment[settings.triageModel.isEmpty ? "TRIAGE_MODEL" : "TRIAGE_MODEL_LARGE"] = settings.chatModel
         }

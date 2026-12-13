@@ -3,12 +3,14 @@ import Foundation
 /// The settings the app keeps for itself (in its preferences), as opposed to mail
 /// accounts, which the server keeps.
 public struct ShellSettings: Equatable, Sendable {
-    /// Port of the server on this Mac. Upstream's own setup uses 9437, so the app
-    /// takes a different one and both can run side by side.
+    /// Port of the server on this Mac. A server run from the repository uses 9437, so
+    /// the app takes a different one and both can run side by side.
     public var port: Int
     /// Seconds between background mail syncs.
     public var syncIntervalSeconds: Int
-    /// Address of a local model server (Ollama or compatible); empty for none.
+    /// Which kind of local model server is at `modelServerURL`.
+    public var modelBackend: ModelBackend
+    /// Address of the local model server (Ollama or model_serve); empty for none.
     public var modelServerURL: String
     /// Model for the dashboard's assistant and for triage's second opinion.
     public var chatModel: String
@@ -19,12 +21,14 @@ public struct ShellSettings: Equatable, Sendable {
 
     public static let defaultPort = 9467
     public static let defaultSyncIntervalSeconds = 300
-    public static let defaultModelServerURL = "http://127.0.0.1:11434"
+    public static let defaultModelBackend = ModelBackend.ollama
+    public static let defaultModelServerURL = defaultModelBackend.defaultServerURL
     public static let validPorts = 1024...65533
 
     public enum Key {
         public static let port = "serverPort"
         public static let syncIntervalSeconds = "syncIntervalSeconds"
+        public static let modelBackend = "modelBackend"
         public static let modelServerURL = "modelServerURL"
         public static let chatModel = "chatModel"
         public static let triageModel = "triageModel"
@@ -33,11 +37,14 @@ public struct ShellSettings: Equatable, Sendable {
 
     public init(port: Int = ShellSettings.defaultPort,
                 syncIntervalSeconds: Int = ShellSettings.defaultSyncIntervalSeconds,
-                modelServerURL: String = ShellSettings.defaultModelServerURL,
+                modelBackend: ModelBackend = ShellSettings.defaultModelBackend,
+                modelServerURL: String? = nil,
                 chatModel: String = "", triageModel: String = "", triageEveryHours: Int = 0) {
         self.port = port
         self.syncIntervalSeconds = syncIntervalSeconds
-        self.modelServerURL = modelServerURL
+        self.modelBackend = modelBackend
+        // Each backend listens somewhere else, so an address nobody gave is the backend's own.
+        self.modelServerURL = modelServerURL ?? modelBackend.defaultServerURL
         self.chatModel = chatModel
         self.triageModel = triageModel
         self.triageEveryHours = triageEveryHours
@@ -50,6 +57,10 @@ public struct ShellSettings: Equatable, Sendable {
         if Self.validPorts.contains(storedPort) { port = storedPort }
         let storedInterval = defaults.integer(forKey: Key.syncIntervalSeconds)
         if storedInterval >= 60 { syncIntervalSeconds = storedInterval }
+        if let stored = defaults.string(forKey: Key.modelBackend), let backend = ModelBackend(rawValue: stored) {
+            modelBackend = backend
+            modelServerURL = backend.defaultServerURL
+        }
         if let url = defaults.string(forKey: Key.modelServerURL) { modelServerURL = url.trimmed }
         chatModel = (defaults.string(forKey: Key.chatModel) ?? "").trimmed
         triageModel = (defaults.string(forKey: Key.triageModel) ?? "").trimmed
