@@ -59,4 +59,5 @@ pub mod dashboard_save_draft;
 pub mod draft_tools_threading;
 pub mod morpheus_tee; // Morpheus TEE exception to local-only AI
 pub mod outbox_sends_stored_message;
+pub mod synopsis_visible_text;
 pub mod token_refresh_backoff; // Token refresh: backoff after a refused refresh // Outbox delivers the stored message (Message-ID, reply headers, Bcc via envelope) // POST /emails/draft: reply drafts saved to Drafts in their thread, never sent // draft_reply threads under the original; draft_email has no reply headers
