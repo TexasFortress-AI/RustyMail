@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds Local Mail.app: the Rust programs, the dashboard and the Swift app in one
-# signed bundle at macos/build/Local Mail.app.
+# Builds RustyMail.app: the Rust programs, the dashboard and the Swift app in one
+# signed bundle at macos/build/RustyMail.app.
 #
 #   bash macos/scripts/build-app.sh
 #
-# Needs cargo, npm and swift. Signs with CODE_SIGN_IDENTITY, else the certificate used
+# Needs cargo, npm and swift. Respects CARGO_TARGET_DIR. Signs with CODE_SIGN_IDENTITY, else the certificate used
 # last time, else the Mac's one Apple Development (or Developer ID) certificate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -66,11 +66,16 @@ printf '== Rust programs ==\n'
 CARGO_BINS=()
 for program in "${PROGRAMS[@]}"; do CARGO_BINS+=(--bin "$program"); done
 (cd "$REPO_DIR" && cargo build --release --locked "${CARGO_BINS[@]}")
+# Where cargo left them: CARGO_TARGET_DIR when the caller builds somewhere of their own
+# (so a server running out of target/release is not replaced under it), else target/.
+# A relative CARGO_TARGET_DIR is relative to the repository, where cargo ran.
+RUST_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/target}"
+[[ "$RUST_TARGET_DIR" == /* ]] || RUST_TARGET_DIR="$REPO_DIR/$RUST_TARGET_DIR"
 
 printf '== Dashboard ==\n'
 # The dashboard calls the server it was loaded from (/api), so the ports its build
 # configuration insists on are only names here; the app's real port is set at run time.
-# Its heading carries the app's name instead of upstream's "RustyMail Dashboard".
+# Its heading carries the app's name instead of "RustyMail Dashboard".
 (
     cd "$FRONTEND_DIR"
     [[ -d node_modules ]] || npm ci
@@ -92,7 +97,7 @@ STAGED_APP="$STAGING/$APP_NAME.app"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources"
 cp "$BIN_DIR/$EXECUTABLE" "$STAGED_APP/Contents/MacOS/$EXECUTABLE"
 for program in "${PROGRAMS[@]}"; do
-    cp "$REPO_DIR/target/release/$program" "$STAGED_APP/Contents/MacOS/$program"
+    cp "$RUST_TARGET_DIR/release/$program" "$STAGED_APP/Contents/MacOS/$program"
 done
 cp Resources/Info.plist "$STAGED_APP/Contents/Info.plist"
 # The icon Info.plist names. It is drawn by scripts/make-icon.swift; run that to change it.
