@@ -11,12 +11,11 @@ import { RefreshCw, X, Paperclip, Download } from 'lucide-react';
 import type { Account, AttachmentInfo } from '../../../types';
 import { sanitizeEmailHtml } from '../../utils/sanitizeEmailHtml';
 import { formatDate, formatFileSize } from './format';
-import type { Email, EmailContext } from './types';
+import type { Email } from './types';
 
 interface EmailPreviewModalProps {
   selectedEmail: Email;
   setSelectedEmail: (email: Email | null) => void;
-  onEmailSelect?: (context: EmailContext | undefined) => void;
   currentAccount: Account | null;
   loadingAttachments: boolean;
   attachments: AttachmentInfo[];
@@ -27,7 +26,6 @@ interface EmailPreviewModalProps {
 export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
   selectedEmail,
   setSelectedEmail,
-  onEmailSelect,
   currentAccount,
   loadingAttachments,
   attachments,
@@ -43,10 +41,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
         aria-label={selectedEmail.subject || 'Email preview'}
       >
         <button
-          onClick={() => {
-            setSelectedEmail(null);
-            onEmailSelect?.(undefined);
-          }}
+          onClick={() => setSelectedEmail(null)}
           className="absolute top-4 right-4 p-1 hover:bg-muted rounded-full transition-colors"
           aria-label="Close"
         >
@@ -123,10 +118,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
           </div>
         ) : null}
 
-        <Button onClick={() => {
-          setSelectedEmail(null);
-          onEmailSelect?.(undefined);
-        }}>Close</Button>
+        <Button onClick={() => setSelectedEmail(null)}>Close</Button>
       </div>
     </div>
   );

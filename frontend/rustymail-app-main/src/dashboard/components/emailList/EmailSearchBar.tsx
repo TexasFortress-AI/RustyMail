@@ -26,7 +26,7 @@ export const EmailSearchBar: React.FC<EmailSearchBarProps> = ({
   filteredEmails,
 }) => {
   return (
-    <div className="px-6 pb-3">
+    <div className="px-3 py-2 border-b">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
@@ -38,7 +38,7 @@ export const EmailSearchBar: React.FC<EmailSearchBarProps> = ({
             // A new search starts on page 1
             if (e.target.value) setCurrentPage(1);
           }}
-          className="pl-9 pr-9"
+          className="h-8 pl-9 pr-9"
           autoFocus
         />
         {searchQuery && (
