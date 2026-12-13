@@ -61,7 +61,7 @@ async fn atomic_move_transfers_message_from_source_to_destination() {
 
 #[tokio::test]
 #[serial]
-async fn atomic_move_missing_uid_returns_missing_data_error() {
+async fn atomic_move_missing_uid_returns_email_not_found() {
     let (ops, mailbox) = connect_atomic(
         vec![(10, "<present@example.test>")],
         MoveBehavior::RefuseCopyAndMove,
@@ -75,8 +75,8 @@ async fn atomic_move_missing_uid_returns_missing_data_error() {
         .expect_err("missing UID must fail when fallback checks existence");
 
     assert!(
-        matches!(err, ImapError::MissingData(ref msg) if msg.contains("999")),
-        "expected MissingData mentioning UID 999, got {:?}",
+        matches!(err, ImapError::EmailNotFound(ref uids) if uids == &[999]),
+        "expected EmailNotFound for UID 999, got {:?}",
         err
     );
     let state = mailbox.lock().unwrap();
