@@ -30,6 +30,8 @@ pub enum Model {
 pub enum Adapter {
     /// Asked for its models, it fails with a message that starts like this.
     FailsAs(&'static str),
+    /// Refuses before sending anything, with a message that starts like this.
+    RefusedAs(&'static str),
     /// Anthropic's adapter answers from a fixed list and sends nothing.
     ClaudeList,
 }
@@ -91,18 +93,19 @@ pub const MORPHEUS: EnvProvider = EnvProvider {
     name: "morpheus",
     provider_type: ProviderType::Morpheus,
     priority: 3,
-    switch_var: "MORPHEUS_API_KEY",
+    switch_var: "MORPHEUS_NODE_PASSWORD",
     switch_is_api_key: true,
     model: Model::FromVar {
-        var: "MORPHEUS_MODEL",
+        var: "MORPHEUS_MODEL_ID",
         skipped_log:
-            "MORPHEUS_API_KEY is set but MORPHEUS_MODEL is not - skipping Morpheus provider",
+            "MORPHEUS_NODE_PASSWORD is set but MORPHEUS_MODEL_ID is not - skipping Morpheus provider",
     },
     max_tokens_var: "MORPHEUS_MAX_TOKENS",
     temperature_var: "MORPHEUS_TEMPERATURE",
     reads_tuning: true,
     started_log: "Initialized Morpheus provider",
-    adapter: Adapter::FailsAs("Morpheus models: "),
+    // The sandbox points MORPHEUS_NODE_URL nowhere: the TEE adapter refuses it.
+    adapter: Adapter::RefusedAs("MORPHEUS_NODE_URL must be the Morpheus node on this machine"),
 };
 
 pub const OLLAMA: EnvProvider = EnvProvider {
