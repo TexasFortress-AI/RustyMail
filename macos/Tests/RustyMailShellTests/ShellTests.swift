@@ -148,9 +148,16 @@ final class ServerEnvironmentTests: XCTestCase {
 }
 
 final class AppInfoTests: XCTestCase {
-    func testTheNameComesFromTheBundle() {
-        // The test bundle's own Info.plist names it after the test target.
-        XCTAssertEqual(AppInfo.name(bundle: Bundle(for: InMemorySecrets.self)), "RustyMailShellTests")
+    func testTheNameComesFromTheBundle() throws {
+        // A bundle made here, since what the test runner's own bundle is called depends on the toolchain.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rustymail-\(UUID().uuidString).bundle")
+        let contents = folder.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let plist = try PropertyListSerialization.data(fromPropertyList: [AppInfo.nameKey: "Some Other Name"], format: .xml, options: 0)
+        try plist.write(to: contents.appendingPathComponent("Info.plist"))
+        let named = try XCTUnwrap(Bundle(url: folder))
+        XCTAssertEqual(AppInfo.name(bundle: named), "Some Other Name")
     }
 
     func testOutsideABundleTheNameFallsBack() throws {
