@@ -55,5 +55,7 @@ pub mod triage_junk_apply; // Applying it: rescues, junk marks, no loop back
 pub mod triage_runner; // TriageRunner::run_account, review_junk, dry_run, and backfill
 pub mod write_tools_account_routing; // Write tools hit the named account's IMAP server; moves are verified
                                      // pub mod test_uid_search_fix; // TODO: Fix ImapSession import
+pub mod dashboard_save_draft;
+pub mod draft_tools_threading;
 pub mod outbox_sends_stored_message;
-pub mod token_refresh_backoff; // Token refresh: backoff after a refused refresh // Outbox delivers the stored message (Message-ID, reply headers, Bcc via envelope)
+pub mod token_refresh_backoff; // Token refresh: backoff after a refused refresh // Outbox delivers the stored message (Message-ID, reply headers, Bcc via envelope) // POST /emails/draft: reply drafts saved to Drafts in their thread, never sent // draft_reply threads under the original; draft_email has no reply headers

@@ -109,6 +109,8 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         .route("/emails", web::get().to(handlers::get_cached_emails))
         // SMTP email sending endpoint
         .route("/emails/send", web::post().to(handlers::send_email))
+        // Save a draft for the owner to review (sends nothing)
+        .route("/emails/draft", web::post().to(handlers::save_draft))
         // Email deletion endpoint
         .route("/emails/delete", web::post().to(handlers::delete_email))
         .route("/events", web::get().to(sse::sse_handler))
