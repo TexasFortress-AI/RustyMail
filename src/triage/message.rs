@@ -4,6 +4,7 @@
 
 //! The parts of a message that triage looks at, parsed from its raw bytes.
 
+use crate::ai_text::model_body;
 use chrono::{DateTime, Utc};
 use mail_parser::{Address, MessageParser};
 
@@ -62,7 +63,12 @@ impl TriageMessage {
             .headers_raw()
             .map(|(name, value)| (name.to_ascii_lowercase(), unfold(value)))
             .collect();
-        let body = message.body_text(0).unwrap_or_default();
+        // The owner sees the HTML part when there is one; the model reads the same.
+        let html = message
+            .html_part(0)
+            .filter(|part| part.is_text_html())
+            .and_then(|_| message.body_html(0));
+        let body = model_body(message.body_text(0).as_deref(), html.as_deref());
         let fuller_excerpt = excerpt(&body, fuller_chars.max(excerpt_chars));
         let debt_collector_notice = super::rules::carries_debt_collector_disclosure(&body);
         Some(Self {

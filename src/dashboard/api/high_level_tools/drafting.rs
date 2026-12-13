@@ -101,15 +101,16 @@ pub(super) async fn handle_draft_reply(state: &DashboardState, arguments: Value)
         .get("subject")
         .and_then(|v| v.as_str())
         .unwrap_or("(no subject)");
-    let original_body = email_data
-        .get("body_text")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    // The drafting model reads the email as the owner sees it.
+    let original_body = crate::ai_text::model_body(
+        email_data.get("body_text").and_then(|v| v.as_str()),
+        email_data.get("body_html").and_then(|v| v.as_str()),
+    );
 
     let request = DraftReplyRequest {
         original_from: original_from.to_string(),
         original_subject: original_subject.to_string(),
-        original_body: original_body.to_string(),
+        original_body,
         instruction,
     };
 

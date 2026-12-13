@@ -34,6 +34,20 @@ const DEFAULT_MAX_ITERATIONS: usize = 1000;
 
 /// Get max iterations from environment or use default
 /// The name in an MCP tool definition.
+/// A tool's result as the model receives it: each email reduced to the text
+/// the owner sees, fenced as data.
+pub fn tool_message(tool_call_id: &str, result: &Value) -> Value {
+    let mut for_model = result.clone();
+    crate::ai_text::for_model(&mut for_model);
+    json!({
+        "role": "tool",
+        "tool_call_id": tool_call_id,
+        "content": untrusted::fence(
+            &serde_json::to_string(&for_model).unwrap_or_else(|_| "{}".to_string())
+        )
+    })
+}
+
 fn tool_name_of(tool: &Value) -> Option<&str> {
     tool.get("name").and_then(Value::as_str)
 }
@@ -253,13 +267,7 @@ impl AgentExecutor {
                         .and_then(|v| v.as_str())
                         .unwrap_or("unknown");
 
-                    messages.push(json!({
-                        "role": "tool",
-                        "tool_call_id": tool_call_id,
-                        "content": untrusted::fence(
-                            &serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
-                        )
-                    }));
+                    messages.push(tool_message(tool_call_id, &result));
                 }
             } else {
                 // No tool calls - model has finished
