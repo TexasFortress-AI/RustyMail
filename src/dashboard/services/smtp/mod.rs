@@ -3,15 +3,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-use chrono;
-use lettre::message::header;
 use lettre::{
-    message::{header::ContentType, Mailbox, MultiPart, SinglePart},
     transport::smtp::{
         authentication::Credentials,
         client::{Tls, TlsParameters},
     },
-    AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -21,16 +18,18 @@ use tokio::sync::Mutex as TokioMutex;
 use tokio::time::timeout;
 
 use super::account::AccountService;
-use super::message_id::new_message_id;
 use crate::imap::client::ImapClient;
 use crate::imap::error::ImapError;
 use crate::imap::session::AsyncImapSessionWrapper;
 use crate::imap::special_folders::{FolderTarget, SpecialUse};
 use crate::prelude::CloneableImapSessionFactory;
 
+mod compose;
 mod drafts;
 mod imap_copies;
 mod smtp_only;
+
+pub use compose::{compose_message, reply_references};
 
 // Folder name constants (can be configured via environment or config file in the future)
 
@@ -68,6 +67,10 @@ pub enum SmtpError {
     #[error("Account not found: {0}")]
     AccountNotFound(String),
 
+    /// A recipient address the caller gave could not be parsed.
+    #[error("Invalid {0}")]
+    InvalidAddress(String),
+
     #[error("SMTP credentials not configured for account: {0}")]
     MissingCredentials(String),
 }
@@ -80,6 +83,12 @@ pub struct SendEmailRequest {
     pub subject: String,
     pub body: String,
     pub body_html: Option<String>,
+    /// Message-ID being replied to, with angle brackets (`<id@host>`).
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    /// The thread's Message-IDs, oldest first, separated by spaces.
+    #[serde(default)]
+    pub references: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -139,79 +148,7 @@ impl SmtpService {
         let smtp_port = account.smtp_port.unwrap_or(587) as u16;
         let use_starttls = account.smtp_use_starttls.unwrap_or(true);
 
-        // Build from address with properly quoted display name
-        let from_mailbox: Mailbox = if account.display_name.is_empty() {
-            // Just use the email address if no display name
-            account
-                .email_address
-                .parse()
-                .map_err(|e| SmtpError::ConfigError(format!("Invalid from address: {}", e)))?
-        } else {
-            // Quote the display name if it contains special characters
-            let quoted_name = if account
-                .display_name
-                .contains(|c: char| "()<>[]:;@\\,\"".contains(c))
-            {
-                format!("\"{}\"", account.display_name.replace('\"', "\\\""))
-            } else {
-                account.display_name.clone()
-            };
-            format!("{} <{}>", quoted_name, account.email_address)
-                .parse()
-                .map_err(|e| SmtpError::ConfigError(format!("Invalid from address: {}", e)))?
-        };
-
-        // Build email message
-        let mut email_builder = Message::builder()
-            .from(from_mailbox)
-            .message_id(Some(new_message_id(&account.email_address)))
-            .subject(&request.subject);
-
-        // Add To recipients
-        for to_addr in &request.to {
-            email_builder = email_builder.to(to_addr.parse().map_err(|e| {
-                SmtpError::ConfigError(format!("Invalid to address {}: {}", to_addr, e))
-            })?);
-        }
-
-        // Add CC recipients
-        if let Some(cc_addrs) = &request.cc {
-            for cc_addr in cc_addrs {
-                email_builder = email_builder.cc(cc_addr.parse().map_err(|e| {
-                    SmtpError::ConfigError(format!("Invalid cc address {}: {}", cc_addr, e))
-                })?);
-            }
-        }
-
-        // Add BCC recipients
-        if let Some(bcc_addrs) = &request.bcc {
-            for bcc_addr in bcc_addrs {
-                email_builder = email_builder.bcc(bcc_addr.parse().map_err(|e| {
-                    SmtpError::ConfigError(format!("Invalid bcc address {}: {}", bcc_addr, e))
-                })?);
-            }
-        }
-
-        // Build multipart body (plain text + optional HTML)
-        let email = if let Some(html_body) = &request.body_html {
-            email_builder.multipart(
-                MultiPart::alternative()
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_PLAIN)
-                            .body(request.body.clone()),
-                    )
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_HTML)
-                            .body(html_body.clone()),
-                    ),
-            )?
-        } else {
-            email_builder
-                .header(ContentType::TEXT_PLAIN)
-                .body(request.body.clone())?
-        };
+        let email = compose_message(&account, &request)?;
 
         // Get message ID before sending
         let message_id = email.headers().get_raw("Message-ID").map(|v| v.to_string());

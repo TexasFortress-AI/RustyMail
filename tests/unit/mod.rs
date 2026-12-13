@@ -36,6 +36,7 @@ pub mod cache_service_tests;
 pub mod chat_closing_tests;
 pub mod chat_tool_gate_tests;
 pub mod child_reaper_tests;
+pub mod compose_message_tests;
 pub mod dashboard_client_count_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
@@ -71,4 +72,4 @@ pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
-pub mod wire_flag_tests; // Ready only while the cache database answers
+pub mod wire_flag_tests; // Ready only while the cache database answers // One composer for sends and drafts: From name, Message-ID, reply headers

@@ -114,6 +114,8 @@ fn create_test_email_request() -> SendEmailRequest {
         subject: "Test Subject".to_string(),
         body: "Test email body".to_string(),
         body_html: None,
+        in_reply_to: None,
+        references: None,
     }
 }
 
@@ -192,6 +194,8 @@ async fn test_send_email_request_with_cc_bcc() {
         subject: "Test Subject".to_string(),
         body: "Test email body".to_string(),
         body_html: None,
+        in_reply_to: None,
+        references: None,
     };
 
     assert!(request.cc.is_some());
@@ -214,6 +218,8 @@ async fn test_send_email_request_with_html_body() {
         subject: "Test Subject".to_string(),
         body: "Plain text body".to_string(),
         body_html: Some("<p>HTML body</p>".to_string()),
+        in_reply_to: None,
+        references: None,
     };
 
     assert!(request.body_html.is_some());

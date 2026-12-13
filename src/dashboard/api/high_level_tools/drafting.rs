@@ -6,6 +6,8 @@
 //! High-level tools: drafting replies and new emails.
 
 use super::*;
+use crate::dashboard::services::smtp::reply_references;
+use crate::dashboard::services::SendEmailRequest;
 
 pub(super) async fn handle_draft_reply(state: &DashboardState, arguments: Value) -> Value {
     use crate::dashboard::services::ai::email_drafter::{DraftReplyRequest, EmailDrafter};
@@ -124,14 +126,22 @@ pub(super) async fn handle_draft_reply(state: &DashboardState, arguments: Value)
                 format!("Re: {}", original_subject)
             };
 
+            // Thread the draft under the original message.
+            let parent_id = email_data.get("message_id").and_then(|v| v.as_str());
+            let parent_refs = email_data.get("references_header").and_then(|v| v.as_str());
+            let draft_request = SendEmailRequest {
+                to: vec![request.original_from.clone()],
+                cc: None,
+                bcc: None,
+                subject: reply_subject,
+                body: draft.clone(),
+                body_html: None,
+                in_reply_to: parent_id.map(str::to_string),
+                references: parent_id.map(|id| reply_references(id, parent_refs)),
+            };
             match state
                 .smtp_service
-                .save_draft(
-                    &account_email,
-                    &request.original_from,
-                    &reply_subject,
-                    &draft,
-                )
+                .save_draft(&account_email, &draft_request)
                 .await
             {
                 Ok(_) => {
@@ -229,7 +239,19 @@ pub(super) async fn handle_draft_email(state: &DashboardState, arguments: Value)
             // Save the draft to the Drafts folder
             match state
                 .smtp_service
-                .save_draft(&account_id, &request.to, &request.subject, &draft)
+                .save_draft(
+                    &account_id,
+                    &SendEmailRequest {
+                        to: vec![request.to.clone()],
+                        cc: None,
+                        bcc: None,
+                        subject: request.subject.clone(),
+                        body: draft.clone(),
+                        body_html: None,
+                        in_reply_to: None,
+                        references: None,
+                    },
+                )
                 .await
             {
                 Ok(_) => {
