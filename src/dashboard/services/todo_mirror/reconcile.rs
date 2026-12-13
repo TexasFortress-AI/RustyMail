@@ -15,8 +15,8 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 /// The note left on a card whose entry was taken back with an undo.
-const UNDONE_NOTE: &str = "Undone in Local Mail.";
-/// What a link to an entry starts with, e.g. `localmail://entry/`. The app that
+const UNDONE_NOTE: &str = "Undone in RustyMail.";
+/// What a link to an entry starts with, e.g. `rustymail://entry/`. The app that
 /// wraps the server sets it; the entry's number is put after it.
 const ENTRY_LINK_VAR: &str = "FOLLOW_UP_LINK_PREFIX";
 
@@ -66,8 +66,8 @@ pub fn merged_done(local: bool, remote: bool, last_agreed: bool) -> bool {
 pub fn new_card(entry: &FollowUp, link_prefix: Option<&str>) -> NewCard {
     let is_waiting = entry.kind == FollowUpKind::Waiting.as_str();
     let source = match &entry.folder {
-        Some(folder) => format!("From a mail in Local Mail, filed in {folder}."),
-        None => "From a mail in Local Mail.".to_string(),
+        Some(folder) => format!("From a mail in RustyMail, filed in {folder}."),
+        None => "From a mail in RustyMail.".to_string(),
     };
     let notes = match &entry.notes {
         Some(description) => format!("{description}\n\n{source}"),

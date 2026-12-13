@@ -103,7 +103,7 @@ async fn the_lists_and_the_board_are_kept_in_step_both_ways() {
     let service = Arc::new(setup_service_with_account(test_name, OWNER).await);
     let board = Arc::new(BoardInMemory::default());
     let mirror = TodoMirror::new(service.clone(), board.clone())
-        .with_entry_links(Some("localmail://entry/".to_string()));
+        .with_entry_links(Some("rustymail://entry/".to_string()));
     let source = FollowUpSource {
         account_id: OWNER,
         folder: Some("Jobs/Hollis"),
@@ -150,8 +150,8 @@ async fn the_lists_and_the_board_are_kept_in_step_both_ways() {
     assert_eq!(
         (made[1].notes.as_str(), made[1].source_link.clone()),
         (
-            "From a mail in Local Mail, filed in Jobs/Hollis.",
-            Some(format!("localmail://entry/{task}"))
+            "From a mail in RustyMail, filed in Jobs/Hollis.",
+            Some(format!("rustymail://entry/{task}"))
         )
     );
     let mirrored = service.follow_up(task).await.unwrap().unwrap();
@@ -308,7 +308,7 @@ async fn what_fails_is_reported_and_tried_again_and_an_undone_entrys_card_is_com
     assert!(board.cards.lock().unwrap()[0].done);
     assert_eq!(
         *board.notes.lock().unwrap(),
-        vec!["Undone in Local Mail.".to_string()]
+        vec!["Undone in RustyMail.".to_string()]
     );
     assert_eq!(
         mirror.sync().await.unwrap(),

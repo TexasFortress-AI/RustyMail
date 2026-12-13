@@ -46,7 +46,7 @@ fn a_card_is_read_from_what_todo_tooling_answers() {
 fn only_what_a_new_card_has_is_sent() {
     let mut card = NewCard {
         title: "Door reorder date".to_string(),
-        notes: "From a mail in Local Mail.".to_string(),
+        notes: "From a mail in RustyMail.".to_string(),
         due: None,
         waiting_on: Some("Luis Ortega".to_string()),
         follow_up: Some("2026-12-16".to_string()),
@@ -54,7 +54,7 @@ fn only_what_a_new_card_has_is_sent() {
     };
     assert_eq!(
         capture_arguments(&card),
-        json!({"title": "Door reorder date", "notes": "From a mail in Local Mail.",
+        json!({"title": "Door reorder date", "notes": "From a mail in RustyMail.",
                "waiting_on": "Luis Ortega", "follow_up": "2026-12-16"})
     );
     card.waiting_on = None;
@@ -62,7 +62,7 @@ fn only_what_a_new_card_has_is_sent() {
     card.due = Some("2026-12-20".to_string());
     assert_eq!(
         capture_arguments(&card),
-        json!({"title": "Door reorder date", "notes": "From a mail in Local Mail.", "due": "2026-12-20"})
+        json!({"title": "Door reorder date", "notes": "From a mail in RustyMail.", "due": "2026-12-20"})
     );
 }
 
@@ -125,7 +125,7 @@ fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
         waiting,
         NewCard {
             title: "Damage photos".to_string(),
-            notes: "From a mail in Local Mail, filed in Jobs/Hollis.".to_string(),
+            notes: "From a mail in RustyMail, filed in Jobs/Hollis.".to_string(),
             due: None,
             waiting_on: Some("Luis Ortega".to_string()),
             follow_up: Some("2026-12-16".to_string()),
@@ -143,7 +143,7 @@ fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
             task.follow_up,
             task.notes.as_str()
         ),
-        (Some("2026-12-16"), None, None, "From a mail in Local Mail.")
+        (Some("2026-12-16"), None, None, "From a mail in RustyMail.")
     );
     assert!(
         !task.notes.contains("crestline"),
@@ -154,7 +154,7 @@ fn a_waiting_entry_waits_on_its_person_and_a_tasks_date_is_its_deadline() {
 fn new_task(title: &str) -> NewCard {
     NewCard {
         title: title.to_string(),
-        notes: "From a mail in Local Mail.".to_string(),
+        notes: "From a mail in RustyMail.".to_string(),
         due: Some("2026-12-20".to_string()),
         ..Default::default()
     }
@@ -174,7 +174,7 @@ async fn the_client_starts_one_session_and_calls_the_three_tools() {
     assert_eq!(read.title, "Renamed there");
     assert!(
         board
-            .set_done("card-1", true, Some("Undone in Local Mail."))
+            .set_done("card-1", true, Some("Undone in RustyMail."))
             .await
             .unwrap()
             .done
@@ -212,7 +212,7 @@ async fn the_client_starts_one_session_and_calls_the_three_tools() {
     }
     assert_eq!(
         seen.requests[2].1,
-        json!({"name": "capture", "arguments": {"title": "Price the levelers", "notes": "From a mail in Local Mail.", "due": "2026-12-20"}})
+        json!({"name": "capture", "arguments": {"title": "Price the levelers", "notes": "From a mail in RustyMail.", "due": "2026-12-20"}})
     );
     assert_eq!(
         seen.requests[3].1,
@@ -220,7 +220,7 @@ async fn the_client_starts_one_session_and_calls_the_three_tools() {
     );
     assert_eq!(
         seen.requests[4].1,
-        json!({"name": "complete_task", "arguments": {"id": "card-1", "completed": true, "note": "Undone in Local Mail."}})
+        json!({"name": "complete_task", "arguments": {"id": "card-1", "completed": true, "note": "Undone in RustyMail."}})
     );
     assert_eq!(
         seen.requests[5].1,
@@ -341,26 +341,26 @@ fn a_card_carries_the_description_the_qualities_and_a_link_to_its_entry() {
     described.notes = Some("Ask Luis for photos of both doors.".to_string());
     described.qualities = qualities();
 
-    let card = new_card(&described, Some("localmail://entry/"));
+    let card = new_card(&described, Some("rustymail://entry/"));
     assert_eq!(
         card.notes,
-        "Ask Luis for photos of both doors.\n\nFrom a mail in Local Mail, filed in Jobs/Hollis."
+        "Ask Luis for photos of both doors.\n\nFrom a mail in RustyMail, filed in Jobs/Hollis."
     );
-    assert_eq!(card.source_link.as_deref(), Some("localmail://entry/12"));
+    assert_eq!(card.source_link.as_deref(), Some("rustymail://entry/12"));
     assert_eq!(
         capture_arguments(&card),
         json!({
             "title": "Damage photos", "notes": card.notes, "due": "2026-12-16",
             "planned": "2026-12-14", "flagged": true, "energy": "high", "estimate_minutes": 45,
             "tags": ["Phone", "Hollis"], "gain": "The kitchen stays on schedule",
-            "source_link": "localmail://entry/12",
+            "source_link": "rustymail://entry/12",
         })
     );
     // Without a link setting the card has no link, and nothing unset is sent.
     let plain = new_card(&entry("task", None, None, None), None);
     assert_eq!(
         capture_arguments(&plain),
-        json!({"title": "Damage photos", "notes": "From a mail in Local Mail."})
+        json!({"title": "Damage photos", "notes": "From a mail in RustyMail."})
     );
 }
 

@@ -32,7 +32,7 @@ pub struct NewCard {
     pub tags: Vec<String>,
     /// What doing it gains the owner, in their own words.
     pub gain: Option<String>,
-    /// A link that opens the card's entry in the app, e.g. `localmail://entry/12`.
+    /// A link that opens the card's entry in the app, e.g. `rustymail://entry/12`.
     /// Todo Tooling draws it as a button, and refuses a link of any other kind.
     pub source_link: Option<String>,
 }

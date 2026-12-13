@@ -5,7 +5,7 @@
 
 // A link to one entry of the Waiting-for or the Tasks list: the dashboard's
 // address with ?entry=<number>. The Mac app turns its own link
-// (localmail://entry/<number>) into this one.
+// (rustymail://entry/<number>) into this one.
 
 // The query parameter that names the entry to open.
 export const ENTRY_PARAM = 'entry';
