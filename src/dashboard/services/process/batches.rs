@@ -70,6 +70,6 @@ pub fn into_batches(items: Vec<QueueItem>) -> Vec<Batch> {
             }
         })
         .collect();
-    batches.sort_by(|a, b| b.items.len().cmp(&a.items.len()));
+    batches.sort_by_key(|batch| std::cmp::Reverse(batch.items.len()));
     batches
 }
