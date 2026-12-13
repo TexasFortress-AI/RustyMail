@@ -155,6 +155,13 @@ pub fn format_apply_summary(summary: &ApplySummary) -> String {
         summary.folder,
         summary.failures.len()
     );
+    if summary.gone > 0 {
+        let _ = writeln!(
+            out,
+            "  already gone from {} (proposal dropped): {}",
+            summary.folder, summary.gone
+        );
+    }
     for folder in &summary.created_folders {
         let _ = writeln!(out, "  created folder {}", folder);
     }
