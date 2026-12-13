@@ -7,14 +7,15 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 
-export function useDashboardResizers() {
+// initialEmailListWidth: the mail list's share of the width, in percent, before any drag.
+export function useDashboardResizers(initialEmailListWidth: number) {
   // Splitter state for Email tab (vertical - top/bottom)
   const [emailTopHeight, setEmailTopHeight] = useState(60); // percentage for top section
   const [isResizingEmail, setIsResizingEmail] = useState(false);
   const emailResizeStartRef = useRef({ clientY: 0, startTopHeight: 0, containerHeight: 0 });
 
   // Splitter state for Email top section (horizontal - EmailList/McpTools)
-  const [emailListWidth, setEmailListWidth] = useState(50); // percentage for EmailList
+  const [emailListWidth, setEmailListWidth] = useState(initialEmailListWidth); // percentage for EmailList
   const [isResizingEmailTop, setIsResizingEmailTop] = useState(false);
   const emailTopResizeStartRef = useRef({ clientX: 0, startLeftWidth: 0, containerWidth: 0 });
 

@@ -33,10 +33,23 @@ import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachm
 
 export type { EmailContext } from './emailList/types';
 
+// What the toolbar shows depends on its own width, not the window's: the list shares
+// the window with the reading pane, so the window's width says nothing about its room.
+// The widths are of the toolbar inside its padding, which is what a container query measures.
+//
+// From 30.5rem (488px) the count and the Compose label fit on the line beside the idle
+// sync button with the folder picker at its narrowest. The mail-first list starts just
+// wider than that in a 1280-wide window (MAIL_FIRST_EMAIL_LIST_WIDTH in dashboardLayout.ts).
+const TOOLBAR_ROOMY_ONLY = 'hidden [@container(min-width:30.5rem)]:inline';
+// A running sync swaps the sync button for a wider progress bar (marked data-syncing by
+// SyncStatusPanel). Below 33rem (528px) the count gives its place to it.
+const TOOLBAR_COUNT_YIELDS_TO_SYNC = '[@container(max-width:32.99rem)]:group-has-[[data-syncing]]/toolbar:hidden';
+
 const EmailList: React.FC<EmailListProps> = ({
   currentFolder,
   setCurrentFolder,
   onEmailSelect,
+  selectedUid,
   onRefetchReady,
   pendingSelectUid = null,
   pendingSelectFolder,
@@ -185,12 +198,11 @@ const EmailList: React.FC<EmailListProps> = ({
     return `${Math.floor(diffHours / 24)}d ago`;
   };
 
-  // Handle ESC key to close modal
+  // Handle ESC key to close modal. The mail stays selected in the reading pane.
   useEffect(() => {
     const handleEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelectedEmail(null);
-        onEmailSelect?.(undefined);
       }
     };
 
@@ -239,27 +251,28 @@ const EmailList: React.FC<EmailListProps> = ({
   return (
     <>
     <Card className="h-full flex flex-col min-h-0">
-      <CardHeader className="flex flex-row items-center justify-between flex-shrink-0">
-        <CardTitle className="flex items-center gap-3">
-          <Mail className="h-5 w-5" />
-          <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
-          {currentAccount?.connection_status?.imap && (
-            <ConnectionStatusIndicator
-              label="IMAP"
-              attempt={currentAccount.connection_status.imap}
-              compact
-              onReauthorize={currentAccount.oauth_provider === 'microsoft' ? handleReauthorize : undefined}
-            />
-          )}
-          <span className="text-sm font-normal text-muted-foreground">
-            ({data?.emails.length || 0} of {data?.count || 0} emails)
-          </span>
-        </CardTitle>
-        <div className="flex gap-2">
+      {/* The toolbar stays on one line at any list width: the folder picker shrinks, the
+          count and the Compose label only show when the toolbar itself (not the window)
+          is wide enough for them, and the count makes way for the sync progress bar. */}
+      <CardHeader className="group/toolbar flex flex-row items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
+        <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
+        {currentAccount?.connection_status?.imap && (
+          <ConnectionStatusIndicator
+            label="IMAP"
+            attempt={currentAccount.connection_status.imap}
+            compact
+            onReauthorize={currentAccount.oauth_provider === 'microsoft' ? handleReauthorize : undefined}
+          />
+        )}
+        <span className={`${TOOLBAR_ROOMY_ONLY} ${TOOLBAR_COUNT_YIELDS_TO_SYNC} whitespace-nowrap text-xs text-muted-foreground`}>
+          {(data?.emails.length || 0).toLocaleString()} of {(data?.count || 0).toLocaleString()}
+        </span>
+        <div className="flex items-center gap-2 ml-auto flex-shrink-0">
           <Button
             onClick={toggleSearch}
             size="sm"
             variant={searchVisible ? "secondary" : "outline"}
+            className="h-8 w-8 p-0"
             title={searchVisible ? "Hide search" : "Search emails"}
           >
             <Search className="h-4 w-4" />
@@ -271,9 +284,12 @@ const EmailList: React.FC<EmailListProps> = ({
             }}
             size="sm"
             variant="default"
+            className="h-8 px-2"
+            title="Compose"
+            aria-label="Compose"
           >
-            <PenSquare className="mr-2 h-4 w-4" />
-            Compose
+            <PenSquare className="h-4 w-4" />
+            <span className={TOOLBAR_ROOMY_ONLY}>Compose</span>
           </Button>
           <SyncStatusPanel
             accountId={currentAccount?.id}
@@ -288,14 +304,14 @@ const EmailList: React.FC<EmailListProps> = ({
       {searchVisible && (
         <EmailSearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} setCurrentPage={setCurrentPage} clearSearch={clearSearch} filteredEmails={filteredEmails} />
       )}
-      <CardContent className="flex-1 flex flex-col overflow-hidden">
+      <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
         {isLoading ? (
           <div className="flex items-center justify-center p-8">
-            <RefreshCw className="h-8 w-8 animate-spin text-gray-400" />
+            <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
           <>
-            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
             <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />
@@ -304,7 +320,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
         {/* Email Preview Modal — theme tokens (not hardcoded white) so dark mode text stays readable */}
         {selectedEmail && (
-          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} onEmailSelect={onEmailSelect} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
+          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
         )}
       </CardContent>
 

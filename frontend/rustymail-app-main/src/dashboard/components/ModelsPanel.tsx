@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useModelConfigs, useSetModelConfig, useAiProviders, useModelsForProvider } from '../api/hooks';
 import { modelsMatching } from '../utils/modelsMatching';
+import ModelsTabServerPickers from './ModelsTabServerPickers';
 
 interface ModelConfig {
   role: string;
@@ -327,6 +328,8 @@ const ModelsPanel: React.FC = () => {
             </p>
           </div>
         </div>
+
+        <ModelsTabServerPickers />
 
         <div className="grid gap-6 md:grid-cols-2">
           {/* Tool Calling Model Configuration */}
