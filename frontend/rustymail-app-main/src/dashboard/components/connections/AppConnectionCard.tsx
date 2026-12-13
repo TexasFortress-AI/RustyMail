@@ -3,15 +3,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// One app this one can talk to: how the connection stands, and the buttons to
-// connect, try, change and remove it.
+// One app this one can talk to: the switch that turns it on, how the connection
+// stands, and the buttons to connect, try, change and remove it.
 
 import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import ConnectForm from './ConnectForm';
-import { canDisconnect, connectionStanding, type ConnectionTone } from './connectionLogic';
-import { useDisconnect, useTestConnection } from './useConnections';
+import { canDisconnect, canSwitch, connectionStanding, type ConnectionTone } from './connectionLogic';
+import { useDisconnect, useSwitchApp, useTestConnection } from './useConnections';
 import type { AppConnection } from './connectionTypes';
 
 const TONE: Record<ConnectionTone, string> = {
@@ -85,6 +86,32 @@ const Connected: React.FC<{ connection: AppConnection; onChange: () => void }> =
   );
 };
 
+// The switch that turns the app on or off. Off is how every app starts.
+const OnOff: React.FC<{ connection: AppConnection }> = ({ connection }) => {
+  const switchApp = useSwitchApp();
+  const label = `Use ${connection.name}`;
+  return (
+    <div className="mt-3 text-sm">
+      <label className="flex items-center gap-2">
+        <Switch
+          checked={connection.enabled}
+          disabled={!canSwitch(connection) || switchApp.isPending}
+          onCheckedChange={(enabled) => switchApp.mutate({ app: connection.app, enabled })}
+          aria-label={label}
+          data-testid="connection-switch"
+        />
+        <span>{label}</span>
+      </label>
+      {!connection.enabled && (
+        <p className="mt-2 text-muted-foreground">Off. Nothing is sent to {connection.name} until you turn it on.</p>
+      )}
+      {switchApp.error && (
+        <p className="mt-2 text-destructive" role="alert">{switchApp.error.message}</p>
+      )}
+    </div>
+  );
+};
+
 const AppConnectionCard: React.FC<{ connection: AppConnection }> = ({ connection }) => {
   const [isChanging, setIsChanging] = useState(false);
   const standing = connectionStanding(connection);
@@ -97,7 +124,8 @@ const AppConnectionCard: React.FC<{ connection: AppConnection }> = ({ connection
         </span>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{connection.what_it_does}</p>
-      {connection.connected && !isChanging ? (
+      <OnOff connection={connection} />
+      {!connection.enabled ? null : connection.connected && !isChanging ? (
         <Connected connection={connection} onChange={() => setIsChanging(true)} />
       ) : (
         <ConnectForm

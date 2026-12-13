@@ -17,6 +17,7 @@ export interface ConnectionStanding {
 }
 
 export function connectionStanding(connection: AppConnection): ConnectionStanding {
+  if (!connection.enabled) return { label: 'Off', tone: 'off' };
   if (!connection.connected) return { label: 'Not connected', tone: 'off' };
   if (connection.last_error) return { label: 'Connected, but not working', tone: 'problem', detail: connection.last_error };
   return { label: 'Connected', tone: 'working' };
@@ -37,6 +38,12 @@ export function connectProblem(url: string, token: string): string | null {
   const isLocal = address.protocol === 'http:' && LOCAL_HOSTS.includes(address.hostname);
   if (address.protocol !== 'https:' && !isLocal) return 'The address must start with https://';
   return null;
+}
+
+// Whether the app can be turned on and off here. One named in the server's
+// settings is on for as long as it is named there.
+export function canSwitch(connection: AppConnection): boolean {
+  return connection.set_in !== 'settings';
 }
 
 // Whether the connection can be removed here. One from the server's settings is

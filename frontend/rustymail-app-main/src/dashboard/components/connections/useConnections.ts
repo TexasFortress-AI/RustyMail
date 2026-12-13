@@ -56,6 +56,15 @@ export function useConnect() {
   });
 }
 
+/** Turns the app on or off. The server keeps it that way. */
+export function useSwitchApp() {
+  return useMutation<AppConnection, Error, { app: string; enabled: boolean }>({
+    mutationFn: ({ app, enabled }) =>
+      ask(`/${app}/enabled`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ enabled }) }, 'The app could not be switched'),
+    onSuccess: useShowConnection(),
+  });
+}
+
 /** Tries the connection as it is now. */
 export function useTestConnection() {
   return useMutation<AppConnection, Error, string>({

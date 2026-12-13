@@ -79,6 +79,32 @@ impl CacheService {
         Ok(())
     }
 
+    /// Whether `app` is in use. Every app is off until it is turned on.
+    pub async fn app_is_on(&self, app: &str) -> Result<bool, CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        let row = sqlx::query("SELECT is_on FROM app_switches WHERE app = ?")
+            .bind(app)
+            .fetch_optional(pool)
+            .await?;
+        Ok(row.is_some_and(|row| row.get("is_on")))
+    }
+
+    /// Turns `app` on or off and keeps it that way. A connection already made is
+    /// left as it is, so turning the app on again picks it up.
+    pub async fn turn_app(&self, app: &str, on: bool) -> Result<(), CacheError> {
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        sqlx::query(
+            "INSERT INTO app_switches (app, is_on, changed_at) VALUES (?, ?, ?)
+             ON CONFLICT(app) DO UPDATE SET is_on = excluded.is_on, changed_at = excluded.changed_at",
+        )
+        .bind(app)
+        .bind(on)
+        .bind(Utc::now())
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
     /// Forgets the connection and its token. Answers whether there was one.
     pub async fn forget_connection(&self, app: &str) -> Result<bool, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;

@@ -10,6 +10,8 @@ export interface AppConnection {
   app: string;
   name: string;
   what_it_does: string;
+  // Whether the app is in use. Off until turned on here; the server remembers it.
+  enabled: boolean;
   connected: boolean;
   // Where it was connected: on this screen, or where the server is started.
   set_in: 'dashboard' | 'settings' | null;

@@ -136,6 +136,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         .route("/connections", web::get().to(handlers::get_connections))
         .route("/connections/{app}", web::put().to(handlers::connect_app))
         .route(
+            "/connections/{app}/enabled",
+            web::put().to(handlers::switch_app),
+        )
+        .route(
             "/connections/{app}",
             web::delete().to(handlers::disconnect_app),
         )

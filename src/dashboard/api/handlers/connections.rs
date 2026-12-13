@@ -4,7 +4,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The Connect screen: the other apps this one talks to. Today that is Todo
-//! Tooling. A token is taken in, tried and kept encrypted; it is never given back.
+//! Tooling. Each is off until turned on here. A token is taken in, tried and kept
+//! encrypted; it is never given back.
 
 use super::*;
 use crate::dashboard::services::encryption::CredentialEncryption;
@@ -68,6 +69,29 @@ pub async fn connect_app(
     .await?;
     // Bring the lists into step right away, so the owner sees it working.
     mirror_in_background(&state);
+    connection_view(&state).await
+}
+
+#[derive(Deserialize)]
+pub struct SwitchRequest {
+    enabled: bool,
+}
+
+/// PUT /connections/{app}/enabled — turns the app on or off, and keeps it so.
+/// Off, nothing is sent to it; a connection already made is kept for next time.
+pub async fn switch_app(
+    state: Data<DashboardState>,
+    path: web::Path<String>,
+    body: web::Json<SwitchRequest>,
+) -> Result<impl Responder, ApiError> {
+    known_app(&path)?;
+    connection::turn(&state.cache_service, body.enabled)
+        .await
+        .map_err(|e| ApiError::InternalError(e.to_string()))?;
+    if body.enabled {
+        // A connection kept from before is in use again: bring the lists into step.
+        mirror_in_background(&state);
+    }
     connection_view(&state).await
 }
 

@@ -106,6 +106,17 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
     );
     assert!(connection::board(&service, &encryption()).await.is_none());
 
+    // It is off until its owner turns it on, and cannot be connected before that.
+    assert!(!not_yet.enabled);
+    let while_off = connection::connect(&service, &encryption(), &url, TOKEN).await;
+    assert!(
+        matches!(&while_off, Err(ConnectError::Invalid(why)) if why.contains("Turn Todo Tooling on")),
+        "{while_off:?}"
+    );
+    assert!(seen.lock().unwrap().requests.is_empty());
+    connection::turn(&service, true).await.unwrap();
+    assert!(connection::view(&service).await.unwrap().enabled);
+
     // What cannot work is refused before anything is sent or kept.
     let no_token = connection::connect(&service, &encryption(), &url, "  ").await;
     assert!(
@@ -197,6 +208,28 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
         .unwrap()
         .starts_with("Todo Tooling could not be reached"));
 
+    // Turned off: the connection is kept but not used, and nothing more is sent.
+    connection::turn(&service, false).await.unwrap();
+    let off = connection::view(&service).await.unwrap();
+    assert_eq!(
+        (off.enabled, off.connected, off.set_in),
+        (false, false, None)
+    );
+    assert!(connection::board(&service, &encryption()).await.is_none());
+    assert!(service
+        .connection(TODO_TOOLING_APP)
+        .await
+        .unwrap()
+        .is_some());
+    // Turned on again, the same connection is back without the token being asked for.
+    connection::turn(&service, true).await.unwrap();
+    let back = connection::view(&service).await.unwrap();
+    assert_eq!(
+        (back.enabled, back.connected, back.set_in),
+        (true, true, Some(SetIn::Dashboard))
+    );
+    assert!(connection::board(&service, &encryption()).await.is_some());
+
     // Disconnected: the token is gone and the mirror is off.
     service.forget_connection(TODO_TOOLING_APP).await.unwrap();
     assert!(!connection::view(&service).await.unwrap().connected);
@@ -225,9 +258,14 @@ async fn the_servers_settings_connect_it_until_the_screen_does() {
         (true, Some(SetIn::Settings))
     );
     assert_eq!(from_settings.url, url);
+    assert!(
+        from_settings.enabled,
+        "naming it in the settings is turning it on"
+    );
+    assert!(!service.app_is_on(TODO_TOOLING_APP).await.unwrap());
     connection::test(&service, &encryption()).await.unwrap();
 
-    // A connection made on the screen comes first.
+    // A connection made on the screen comes first, and turns the screen's switch on.
     connection::connect(&service, &encryption(), &url, TOKEN)
         .await
         .unwrap();
@@ -235,8 +273,32 @@ async fn the_servers_settings_connect_it_until_the_screen_does() {
         connection::view(&service).await.unwrap().set_in,
         Some(SetIn::Dashboard)
     );
+    assert!(service.app_is_on(TODO_TOOLING_APP).await.unwrap());
 
     settings_unset();
     handle.stop(true).await;
+    cleanup_test_db(test_name);
+}
+
+#[tokio::test]
+#[serial]
+async fn an_app_is_off_until_turned_on_and_stays_as_it_was_left() {
+    let test_name = "app_switches_store";
+    cleanup_test_db(test_name);
+    let service = setup_service_with_account(test_name, OWNER).await;
+    assert!(
+        !service.app_is_on(TODO_TOOLING_APP).await.unwrap(),
+        "off by default"
+    );
+    service.turn_app(TODO_TOOLING_APP, true).await.unwrap();
+    assert!(service.app_is_on(TODO_TOOLING_APP).await.unwrap());
+    service.turn_app(TODO_TOOLING_APP, true).await.unwrap();
+    assert!(service.app_is_on(TODO_TOOLING_APP).await.unwrap());
+    service.turn_app(TODO_TOOLING_APP, false).await.unwrap();
+    assert!(!service.app_is_on(TODO_TOOLING_APP).await.unwrap());
+    assert!(
+        !service.app_is_on("another_app").await.unwrap(),
+        "one app's switch is not another's"
+    );
     cleanup_test_db(test_name);
 }

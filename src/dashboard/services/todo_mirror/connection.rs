@@ -6,9 +6,16 @@
 //! The connection to Todo Tooling: set up on the dashboard's Connect screen and
 //! kept with its token encrypted, or, for a server run without the dashboard, named
 //! by `TODO_TOOLING_MCP_URL` and `TODO_TOOLING_TOKEN`.
+//!
+//! Todo Tooling is off until its owner turns it on, on the Connect screen; the
+//! switch is kept, so it is still on after a restart. While it is off nothing is
+//! sent there, whatever connection was made before. Naming a connection in the
+//! server's settings is the same decision made where the server is started, and
+//! counts as on.
 
 use super::board::BoardError;
 use super::http_board::{is_safe_address, TodoToolingBoard, URL_VAR};
+use crate::dashboard::services::cache::app_connections::StoredConnection;
 use crate::dashboard::services::cache::{CacheError, CacheService};
 use crate::dashboard::services::encryption::CredentialEncryption;
 use chrono::{DateTime, Utc};
@@ -41,6 +48,8 @@ pub struct ConnectionView {
     pub app: &'static str,
     pub name: &'static str,
     pub what_it_does: &'static str,
+    /// Whether the app is in use: turned on here, or named in the server's settings.
+    pub enabled: bool,
     pub connected: bool,
     pub set_in: Option<SetIn>,
     /// Where the app is reached, or would be if it were connected now.
@@ -73,7 +82,7 @@ pub async fn board(
     cache: &CacheService,
     encryption: &CredentialEncryption,
 ) -> Option<TodoToolingBoard> {
-    match cache.connection(TODO_TOOLING_APP).await {
+    match kept_connection(cache).await {
         Ok(Some(kept)) => match encryption.decrypt(&kept.token) {
             Ok(token) => return Some(TodoToolingBoard::new(&kept.url, &token)),
             Err(e) => warn!("The saved Todo Tooling token cannot be read: {}", e),
@@ -84,14 +93,30 @@ pub async fn board(
     TodoToolingBoard::from_env()
 }
 
+/// The connection made on the Connect screen, while Todo Tooling is turned on
+/// there. Turned off, it is as if there were none: it is kept, but not used.
+async fn kept_connection(cache: &CacheService) -> Result<Option<StoredConnection>, CacheError> {
+    if !cache.app_is_on(TODO_TOOLING_APP).await? {
+        return Ok(None);
+    }
+    cache.connection(TODO_TOOLING_APP).await
+}
+
+/// Turns Todo Tooling on or off, and keeps it so.
+pub async fn turn(cache: &CacheService, on: bool) -> Result<(), CacheError> {
+    cache.turn_app(TODO_TOOLING_APP, on).await
+}
+
 /// The connection as the Connect screen shows it.
 pub async fn view(cache: &CacheService) -> Result<ConnectionView, CacheError> {
-    let kept = cache.connection(TODO_TOOLING_APP).await?;
+    let turned_on = cache.app_is_on(TODO_TOOLING_APP).await?;
+    let kept = kept_connection(cache).await?;
     let from_settings = kept.is_none() && TodoToolingBoard::from_env().is_some();
     Ok(ConnectionView {
         app: TODO_TOOLING_APP,
         name: TODO_TOOLING_NAME,
         what_it_does: WHAT_IT_DOES,
+        enabled: turned_on || from_settings,
         connected: kept.is_some() || from_settings,
         set_in: match &kept {
             Some(_) => Some(SetIn::Dashboard),
@@ -116,6 +141,12 @@ pub async fn connect(
     token: &str,
 ) -> Result<(), ConnectError> {
     let (url, token) = (url.trim(), token.trim());
+    let turned_on = cache.app_is_on(TODO_TOOLING_APP).await?;
+    if !turned_on && TodoToolingBoard::from_env().is_none() {
+        return Err(ConnectError::Invalid(
+            "Turn Todo Tooling on before connecting it.".to_string(),
+        ));
+    }
     if token.is_empty() {
         return Err(ConnectError::Invalid(
             "Enter the token Todo Tooling gave you.".to_string(),
@@ -134,6 +165,11 @@ pub async fn connect(
     cache
         .save_connection(TODO_TOOLING_APP, url, &stored)
         .await?;
+    if !turned_on {
+        // It was in use through the server's settings; connecting here takes over
+        // from them, and the switch on this screen now says so.
+        cache.turn_app(TODO_TOOLING_APP, true).await?;
+    }
     Ok(())
 }
 
