@@ -1,7 +1,7 @@
 import SwiftUI
 import RustyMailShell
 
-/// Local Mail, which is RustyMail as one Mac app: this program starts the bundled server, shows its
+/// RustyMail as one Mac app: this program starts the bundled server, shows its
 /// dashboard in a window, and stops everything again when it quits.
 @main
 struct RustyMailApp: App {

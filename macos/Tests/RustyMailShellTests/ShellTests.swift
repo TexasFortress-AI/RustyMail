@@ -48,6 +48,18 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(ShellSettings(defaults: stored).port, 9555)
     }
 
+    func testTheBackendIsStoredAndBringsItsOwnAddress() {
+        let defaults = defaults()
+        XCTAssertEqual(ShellSettings(defaults: defaults).modelBackend, .ollama)
+        defaults.set(ModelBackend.modelServe.rawValue, forKey: ShellSettings.Key.modelBackend)
+        XCTAssertEqual(ShellSettings(defaults: defaults).modelBackend, .modelServe)
+        XCTAssertEqual(ShellSettings(defaults: defaults).modelServerURL, "http://127.0.0.1:5846", "no address stored: the backend's own")
+        defaults.set("http://localhost:7000", forKey: ShellSettings.Key.modelServerURL)
+        XCTAssertEqual(ShellSettings(defaults: defaults).modelServerURL, "http://localhost:7000", "a stored address wins")
+        defaults.set("nonsense", forKey: ShellSettings.Key.modelBackend)
+        XCTAssertEqual(ShellSettings(defaults: defaults).modelBackend, .ollama)
+    }
+
     func testOnlyAModelServerOnThisMacCounts() {
         XCTAssertNotNil(ShellSettings(modelServerURL: "http://localhost:11434").localModelServer)
         XCTAssertNil(ShellSettings(modelServerURL: "https://api.example.com").localModelServer)
@@ -103,6 +115,35 @@ final class ServerEnvironmentTests: XCTestCase {
     func testARemoteModelServerIsLeftOut() {
         let made = environment(ShellSettings(modelServerURL: "https://api.example.com", chatModel: "gemma"))
         XCTAssertNil(made["OLLAMA_BASE_URL"])
+        let served = environment(ShellSettings(modelBackend: .modelServe, modelServerURL: "https://api.example.com", chatModel: "gemma"))
+        XCTAssertNil(served["MODEL_SERVE_BASE_URL"])
+    }
+
+    func testModelServeGetsItsOwnSettingsAndNoneOfOllamas() {
+        let settings = ShellSettings(modelBackend: .modelServe, chatModel: "ms/gemma", triageModel: "ms/judge")
+        let made = environment(settings)
+        XCTAssertEqual(made["MODEL_SERVE_BASE_URL"], "http://127.0.0.1:5846")
+        XCTAssertEqual(made["MODEL_SERVE_MODEL"], "ms/gemma")
+        XCTAssertNil(made["OLLAMA_BASE_URL"])
+        XCTAssertNil(made["OLLAMA_MODEL"])
+        XCTAssertEqual(made["TRIAGE_MODEL_URL"], "http://127.0.0.1:5846/v1")
+        XCTAssertEqual(made["TRIAGE_MODEL_LARGE"], "ms/gemma")
+        XCTAssertEqual(made["TRIAGE_DECISION_URL"], "http://127.0.0.1:5846")
+        XCTAssertEqual(made["TRIAGE_DECISION_MODEL"], "ms/judge")
+        XCTAssertTrue(ServerEnvironment.canClassify(settings))
+    }
+
+    func testOllamaGetsItsOwnSettingsAndNoneOfModelServes() {
+        let made = environment(ShellSettings(modelBackend: .ollama, chatModel: "gemma"))
+        XCTAssertEqual(made["OLLAMA_BASE_URL"], "http://127.0.0.1:11434")
+        XCTAssertNil(made["MODEL_SERVE_BASE_URL"])
+        XCTAssertNil(made["MODEL_SERVE_MODEL"])
+    }
+
+    func testModelServeWithoutAModelSetsNothing() {
+        let made = environment(ShellSettings(modelBackend: .modelServe))
+        XCTAssertNil(made["MODEL_SERVE_BASE_URL"], "a model server without a model stops the server starting")
+        XCTAssertNil(made["TRIAGE_MODEL_URL"])
     }
 }
 
@@ -117,7 +158,7 @@ final class AppInfoTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let bare = try XCTUnwrap(Bundle(url: folder))
-        XCTAssertEqual(AppInfo.name(bundle: bare), "Local Mail")
+        XCTAssertEqual(AppInfo.name(bundle: bare), "RustyMail")
     }
 }
 
@@ -126,13 +167,13 @@ final class ClaudeSetupTests: XCTestCase {
 
     func testTheCommandRegistersTheServerOverHTTPWithTheKey() {
         XCTAssertEqual(ClaudeSetup.command(mcpURL: mcp, apiKey: "KEY"),
-                       "claude mcp add --transport http --scope user local-mail 'http://127.0.0.1:9555/mcp'"
+                       "claude mcp add --transport http --scope user rustymail 'http://127.0.0.1:9555/mcp'"
                         + " --header \"Authorization: Bearer KEY\"")
     }
 
     func testTheAssistantToolsAreASeparateServer() {
         let command = ClaudeSetup.command(mcpURL: mcp, apiKey: "KEY", highLevel: true)
-        XCTAssertTrue(command.contains(" local-mail-assistant 'http://127.0.0.1:9555/mcp?variant=high-level' "))
+        XCTAssertTrue(command.contains(" rustymail-assistant 'http://127.0.0.1:9555/mcp?variant=high-level' "))
     }
 }
 
@@ -168,8 +209,31 @@ final class ParsingTests: XCTestCase {
 
     func testModelNamesComeFromOllamasList() {
         let body = Data(#"{"models":[{"name":"llava:latest","size":1},{"name":"gemma:2b"}]}"#.utf8)
-        XCTAssertEqual(ModelServerProbe.modelNames(in: body), ["gemma:2b", "llava:latest"])
-        XCTAssertEqual(ModelServerProbe.modelNames(in: Data("not json".utf8)), [])
+        XCTAssertEqual(ModelBackend.ollama.modelNames(in: body), ["gemma:2b", "llava:latest"])
+        XCTAssertEqual(ModelBackend.ollama.modelNames(in: Data("not json".utf8)), [])
+        XCTAssertEqual(ModelBackend.ollama.modelListPath, "api/tags")
+    }
+
+    func testModelNamesComeFromModelServesListWithItsAliases() {
+        let body = Data(#"""
+        {"object":"list","data":[
+          {"id":"ms/gemma4","object":"model","meta":{"llamaswap":{"aliases":["gemma","ms/gemma4"," "]}}},
+          {"id":"ms/autotrust-jev-9b","meta":{"model_serve":{"capabilities":["decision"]}}},
+          {"id":"plain"}
+        ]}
+        """#.utf8)
+        XCTAssertEqual(ModelBackend.modelServe.modelNames(in: body), ["gemma", "ms/autotrust-jev-9b", "ms/gemma4", "plain"],
+                       "ids and aliases, each once; the decision model stays, since triage needs to choose it")
+        XCTAssertEqual(ModelBackend.modelServe.modelNames(in: Data("not json".utf8)), [])
+        XCTAssertEqual(ModelBackend.modelServe.modelNames(in: Data(#"{"models":[{"name":"gemma:2b"}]}"#.utf8)), [],
+                       "Ollama's list is not model_serve's")
+        XCTAssertEqual(ModelBackend.modelServe.modelListPath, "v1/models")
+    }
+
+    func testTheSummaryNamesTheKindOfServerThatDidNotAnswer() {
+        let served = ShellSettings(modelBackend: .modelServe)
+        XCTAssertTrue(ModelServerProbe.summary(.notRunning, settings: served).contains("No model_serve server at http://127.0.0.1:5846"))
+        XCTAssertTrue(ModelServerProbe.summary(.notRunning, settings: ShellSettings()).contains("No Ollama server at http://127.0.0.1:11434"))
     }
 
     func testTheModelSummarySaysWhatIsMissing() {
@@ -269,5 +333,62 @@ final class ServerProcessTests: XCTestCase {
         XCTAssertNotEqual(kill(children[0], 0), 0, "the child was stopped too")
         XCTAssertFalse(FileManager.default.fileExists(atPath: testPaths.serverPIDFile.path))
         XCTAssertEqual(try String(contentsOf: testPaths.serverLog, encoding: .utf8), "started\n")
+    }
+}
+
+final class LinkRouterTests: XCTestCase {
+    private let router = LinkRouter(home: URL(string: "http://127.0.0.1:9467")!)
+
+    private func destination(_ link: String, router: LinkRouter? = nil) -> LinkRouter.Destination {
+        (router ?? self.router).destination(for: URL(string: link)!)
+    }
+
+    func testTheDashboardsOwnPagesStayInTheWindow() {
+        XCTAssertEqual(destination("http://127.0.0.1:9467/?tab=accounts"), .dashboard)
+        XCTAssertEqual(destination("HTTP://127.0.0.1:9467/api/dashboard/stats"), .dashboard)
+    }
+
+    func testAnotherSchemeHostOrPortIsNotTheDashboard() {
+        XCTAssertEqual(destination("https://127.0.0.1:9467/"), .browser, "same host and port, another scheme")
+        XCTAssertEqual(destination("http://127.0.0.1:9468/"), .browser)
+        XCTAssertEqual(destination("http://example.com:9467/"), .browser)
+        XCTAssertEqual(destination("ssh://127.0.0.1:9467/"), .blocked, "host and port alone do not make it the dashboard")
+    }
+
+    func testWebAndMailLinksGoToTheBrowserWhateverTheirCase() {
+        for link in ["http://example.com/", "https://example.com/a?b=c", "HTTP://example.com/", "HTTPS://EXAMPLE.COM/",
+                     "mailto:someone@example.com", "MAILTO:someone@example.com"] {
+            XCTAssertEqual(destination(link), .browser, link)
+        }
+    }
+
+    func testSchemesThatWouldStartSomethingElseAreBlocked() {
+        for link in ["file:///etc/passwd", "FILE:///etc/passwd", "ssh://example.com", "smb://example.com/share",
+                     "x-apple.systempreferences:com.apple.preference.security", "someapp://do/something",
+                     "javascript:alert(1)", "tel:5551234"] {
+            XCTAssertEqual(destination(link), .blocked, link)
+        }
+        XCTAssertEqual(router.destination(for: URL(string: "/relative/path")!), .blocked, "no scheme at all")
+    }
+
+    func testThePagesOwnContentStaysInThePage() {
+        for link in ["about:blank", "blob:http://127.0.0.1:9467/1234", "data:text/plain,hello"] {
+            XCTAssertEqual(destination(link), .inPage, link)
+        }
+    }
+
+    func testWithoutAHomeNothingIsTheDashboard() {
+        let homeless = LinkRouter(home: nil)
+        XCTAssertFalse(homeless.isDashboard(URL(string: "http://127.0.0.1:9467/")!))
+        XCTAssertFalse(homeless.isDashboard(URL(string: "mailto:someone@example.com")!), "no host and no port on either side")
+        XCTAssertEqual(destination("http://127.0.0.1:9467/", router: homeless), .browser)
+        XCTAssertEqual(destination("file:///etc/passwd", router: homeless), .blocked)
+        XCTAssertEqual(destination("about:blank", router: homeless), .inPage)
+    }
+
+    func testAPortLeftOutIsTheSchemesOwn() {
+        let onPort80 = LinkRouter(home: URL(string: "http://localhost")!)
+        XCTAssertEqual(destination("http://LOCALHOST:80/inbox", router: onPort80), .dashboard)
+        XCTAssertEqual(destination("http://localhost:8080/", router: onPort80), .browser)
     }
 }

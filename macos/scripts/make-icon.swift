@@ -1,4 +1,4 @@
-// Draws the Local Mail app icon and writes Resources/AppIcon.icns.
+// Draws the RustyMail app icon and writes Resources/AppIcon.icns.
 //
 //   swift scripts/make-icon.swift [--preview <folder>]
 //
@@ -6,11 +6,9 @@
 // source file. Each size is drawn at its own pixel size, and the two smallest use a bolder
 // drawing so the mark still reads at 16 pixels.
 //
-// It is the sibling of the Local Messages icon and is built the same way, in the same
-// colours: the teal-to-blue tile, one white shape, and the same magnifying glass inside it
-// in the tile's own blue. Local Messages is a speech bubble, for messages you can search;
-// Local Mail is an envelope, for mail you can search. The envelope's flap is drawn lightly
-// behind the glass so the glass stays the mark.
+// It is a teal-to-blue tile with one white shape, an envelope, and a magnifying glass
+// inside it in the tile's own blue: mail you can search. The envelope's flap is drawn
+// lightly behind the glass so the glass stays the mark.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -43,7 +41,7 @@ func draw(in context: CGContext, size: CGFloat) {
     context.saveGState()
     context.addPath(tile)
     context.clip()
-    // Teal at the top left, running to blue at the bottom right: the Local Messages colours.
+    // Teal at the top left, running to blue at the bottom right.
     let fill = CGGradient(colorsSpace: colors,
                           colors: [color(44, 214, 196), color(40, 158, 226), color(52, 92, 224)] as CFArray,
                           locations: [0, 0.5, 1])!
@@ -79,7 +77,7 @@ func draw(in context: CGContext, size: CGFloat) {
     context.strokePath()
     context.restoreGState()
 
-    // The magnifying glass on it, in the tile's own blue: the same glass as Local Messages.
+    // The magnifying glass on it, in the tile's own blue.
     let ink = color(41, 98, 214)
     let centre = CGPoint(x: body.midX - (small ? 36 : 30), y: body.midY + (small ? 34 : 26))
     let ring: CGFloat = small ? 112 : 96
@@ -134,7 +132,7 @@ if let flag = arguments.firstIndex(of: "--preview"), let folder = arguments.drop
     exit(0)
 }
 
-let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("LocalMail-\(UUID().uuidString).iconset")
+let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("RustyMail-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: iconset) }
 for points in [16, 32, 128, 256, 512] {

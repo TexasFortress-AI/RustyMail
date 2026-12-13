@@ -56,7 +56,8 @@ private struct ClaudeSettings: View {
             } header: {
                 Text("Use with Claude")
             } footer: {
-                Text("Claude can move, delete and send mail with these tools. What Claude reads is sent to Anthropic.")
+                Text("With the Detailed tools, Claude can move, delete and send mail. With the Assistant tools, the local model it hands jobs to can only read, search and draft; moving, deleting and sending stay with you. What Claude reads is sent to Anthropic.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)
@@ -65,20 +66,36 @@ private struct ClaudeSettings: View {
 
 private struct ModelSettings: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(ShellSettings.Key.modelBackend) private var backendName = ShellSettings.defaultModelBackend.rawValue
     @AppStorage(ShellSettings.Key.modelServerURL) private var serverURL = ShellSettings.defaultModelServerURL
     @AppStorage(ShellSettings.Key.chatModel) private var chatModel = ""
     @AppStorage(ShellSettings.Key.triageModel) private var triageModel = ""
 
     private var stored: ShellSettings { ShellSettings(defaults: .standard) }
+    private var backend: ModelBackend { ModelBackend(rawValue: backendName) ?? ShellSettings.defaultModelBackend }
     private var available: [String] {
         if case .running(let models) = model.modelStatus { return models }
         return []
     }
 
+    /// Each kind of server listens somewhere else, so an address that was only ever a
+    /// default follows the kind; one that was typed is left alone.
+    private func useDefaultAddress(for chosen: ModelBackend) {
+        let defaults = ModelBackend.allCases.map(\.defaultServerURL)
+        if serverURL.isEmpty || defaults.contains(serverURL) { serverURL = chosen.defaultServerURL }
+    }
+
     var body: some View {
         Form {
             Section {
-                TextField("Model server", text: $serverURL, prompt: Text(ShellSettings.defaultModelServerURL))
+                Picker("Server kind", selection: $backendName) {
+                    ForEach(ModelBackend.allCases, id: \.rawValue) { Text($0.displayName).tag($0.rawValue) }
+                }
+                .onChange(of: backendName) {
+                    useDefaultAddress(for: backend)
+                    Task { await model.refreshModelStatus() }
+                }
+                TextField("Model server", text: $serverURL, prompt: Text(backend.defaultServerURL))
                     .onSubmit { Task { await model.refreshModelStatus() } }
                 LabeledContent("Status") {
                     HStack {
@@ -92,7 +109,7 @@ private struct ModelSettings: View {
             } header: {
                 Text("Local models (optional)")
             } footer: {
-                Text("\(AppInfo.name()) only talks to models on this Mac, through Ollama or a compatible server. Without one, mail, search and Claude still work; the dashboard's own assistant and triage's proposals do not. The assistant model also sorts mail unless a decision model is chosen.")
+                Text("\(AppInfo.name()) only talks to models on this Mac, through Ollama or model_serve. Without one, mail, search and Claude still work; the dashboard's own assistant and triage's proposals do not. The assistant model also sorts mail unless a decision model is chosen.")
             }
             Section { RestartRow(changed: stored != model.settings) }
         }

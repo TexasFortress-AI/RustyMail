@@ -1,7 +1,7 @@
-# Local Mail (RustyMail for Mac)
+# RustyMail for Mac
 
-Local Mail is one Mac app around the RustyMail server, the sibling of Local Messages: open it and the dashboard is there, already
-signed in. No terminal, PM2 or `.env` file.
+An optional Mac app around the RustyMail server: open it and the dashboard is there,
+already signed in. No terminal, PM2 or `.env` file. Nothing outside `macos/` depends on it.
 
 ```bash
 bash macos/scripts/build-app.sh
@@ -26,8 +26,9 @@ bash macos/scripts/install-app.sh
   there is read by the server for any setting the app does not set itself.
 - Settings → Claude copies the one command that connects Claude Code to the server.
 - Triage (⇧⌘T) runs the bundled `rustymail-triage`: the report, Propose, and Apply Moves.
-- Settings → Models finds a local Ollama server and lets you choose models. Without one,
-  mail, search and Claude still work.
+- Settings → Models finds a local model server, Ollama or model_serve
+  (`docs/LOCAL_MODELS.md`), and lets you choose models. Without one, mail, search and
+  Claude still work.
 
 ## Layout
 

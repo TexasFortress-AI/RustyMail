@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Local Mail.app, zips it, and (only when told where) publishes it as a GitHub release.
+# Builds RustyMail.app, zips it, and (only when told where) publishes it as a GitHub release.
 #
 #   bash macos/scripts/release.sh (--adhoc | CODE_SIGN_IDENTITY=SHA1 ...) [--publish owner/repo] [--replace]
 #
