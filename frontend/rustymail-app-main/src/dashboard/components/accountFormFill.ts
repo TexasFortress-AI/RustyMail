@@ -71,6 +71,21 @@ export function withDiscovered<T extends ServerFields>(prev: T, found: Discovere
   return next;
 }
 
+/// A discovered account is named after its address unless the user typed a name.
+/// The server's label for how the settings were found ("Auto-discovered") is not a name.
+export function discoveredAccountName(typedName: string, emailAddress: string): string {
+  return blank(typedName) ? emailAddress : typedName;
+}
+
+/// What someone is told when the server has no Microsoft sign-in set up.
+export const MICROSOFT_SETUP_ON_SERVER =
+  'Microsoft sign-in is not set up yet. Set MICROSOFT_CLIENT_ID and OAUTH_REDIRECT_BASE_URL on the server, then restart it.';
+
+/// A packaged build says where its own settings are; otherwise the server's are named.
+export function microsoftSetupMessage(packagedHint: string | undefined): string {
+  return blank(packagedHint) ? MICROSOFT_SETUP_ON_SERVER : (packagedHint as string).trim();
+}
+
 /// The SMTP server most providers pair with an IMAP server ("imap.x" ->
 /// "smtp.x"), or null when there is nothing to suggest.
 export function suggestedSmtpHost(imapHost: string | undefined): string | null {
@@ -120,5 +135,22 @@ export function formFor(account: Account | null | undefined): AccountFormData {
     smtp_use_starttls: account.smtp_use_starttls,
     is_default: account.is_default,
     validate_connection: false,
+  };
+}
+
+/** The `oauth_provider` of an account that signs in with Microsoft. */
+export const MICROSOFT_PROVIDER = 'microsoft';
+
+/**
+ * The form as it is saved for an account that signs in with its provider instead of a
+ * password: no password is stored, and the name falls back to the address.
+ */
+export function asSignInAccount(form: AccountFormData, provider: string): AccountFormData {
+  return {
+    ...form,
+    account_name: form.account_name || form.email_address,
+    imap_pass: '',
+    smtp_pass: '',
+    oauth_provider: provider,
   };
 }

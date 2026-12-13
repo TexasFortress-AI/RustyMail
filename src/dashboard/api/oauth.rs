@@ -11,6 +11,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 
+use crate::dashboard::services::sync_binary::start_account_sync;
 use crate::dashboard::services::DashboardState;
 
 /// Response for the authorize endpoint.
@@ -21,6 +22,14 @@ struct AuthorizeResponse {
 }
 
 /// Query parameters from the Microsoft OAuth callback.
+/// Query of the authorize endpoint.
+#[derive(Debug, Deserialize)]
+pub struct AuthorizeQuery {
+    /// The account being signed in. Optional: without it the callback reads the address
+    /// from the access token, which works for Microsoft 365 but not for Outlook.com.
+    pub email: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct OAuthCallbackQuery {
     pub code: Option<String>,
@@ -41,16 +50,20 @@ struct CallbackResponse {
 /// GET /api/dashboard/oauth/microsoft/authorize
 ///
 /// Returns the Microsoft OAuth2 authorization URL for the frontend to redirect to.
-pub async fn microsoft_authorize(state: web::Data<DashboardState>) -> HttpResponse {
+pub async fn microsoft_authorize(
+    query: web::Query<AuthorizeQuery>,
+    state: web::Data<DashboardState>,
+) -> HttpResponse {
     let oauth_service = &state.oauth_service;
 
     if !oauth_service.is_microsoft_configured() {
         return HttpResponse::ServiceUnavailable().json(serde_json::json!({
-            "error": "Microsoft OAuth is not configured. Set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, and OAUTH_REDIRECT_BASE_URL."
+            "error": "Microsoft OAuth is not configured. Set MICROSOFT_CLIENT_ID and OAUTH_REDIRECT_BASE_URL (and MICROSOFT_CLIENT_SECRET for a web registration)."
         }));
     }
 
-    match oauth_service.generate_microsoft_auth_url().await {
+    let email = query.email.as_deref().filter(|email| !email.is_empty());
+    match oauth_service.generate_microsoft_auth_url_for(email).await {
         Ok((auth_url, oauth_state)) => {
             info!("Generated Microsoft OAuth2 authorization URL");
             HttpResponse::Ok().json(AuthorizeResponse {
@@ -128,6 +141,8 @@ pub async fn microsoft_callback(
     };
 
     // Exchange authorization code for tokens
+    // Read before the exchange, which consumes the pending sign-in.
+    let named_email = oauth_service.pending_email(oauth_state).await;
     let token_response = match oauth_service.exchange_code(oauth_state, code).await {
         Ok(tokens) => tokens,
         Err(e) => {
@@ -149,7 +164,8 @@ pub async fn microsoft_callback(
     );
 
     // Extract email from the JWT access token's preferred_username claim
-    let email = match extract_email_from_jwt(&token_response.access_token) {
+    // The account the dashboard named comes first: an Outlook.com access token is opaque.
+    let email = match named_email.or_else(|| extract_email_from_jwt(&token_response.access_token)) {
         Some(e) => e,
         None => {
             error!("Could not extract email from access token JWT");
@@ -195,7 +211,12 @@ pub async fn microsoft_callback(
     // Validate the connection to update the connection status indicator
     match account_service.get_account(&email).await {
         Ok(account) => match account_service.validate_connection(&account).await {
-            Ok(()) => info!("OAuth re-auth: connection validated for {}", email),
+            Ok(()) => {
+                info!("OAuth re-auth: connection validated for {}", email);
+                // Attempts made before sign-in failed and left the account waiting;
+                // fetch its mail now instead of after that wait.
+                start_account_sync(&email);
+            }
             Err(e) => warn!(
                 "OAuth re-auth: connection validation failed for {}: {}",
                 email, e
