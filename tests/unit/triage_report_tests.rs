@@ -53,3 +53,21 @@ fn spam_folder_proposals_have_their_own_section_after_the_inbox() {
         "rows under their own folder:\n{report}"
     );
 }
+
+#[test]
+fn the_apply_report_says_how_many_were_already_gone() {
+    let summary = rustymail::triage::apply::ApplySummary {
+        account: "me@example.test".into(),
+        folder: "INBOX".into(),
+        moved: 3,
+        gone: 2,
+        ..Default::default()
+    };
+    let report = rustymail::triage::report::format_apply_summary(&summary);
+    assert!(
+        report.contains("already gone from INBOX (proposal dropped): 2"),
+        "{report}"
+    );
+    let none_gone = rustymail::triage::apply::ApplySummary { gone: 0, ..summary };
+    assert!(!rustymail::triage::report::format_apply_summary(&none_gone).contains("already gone"));
+}

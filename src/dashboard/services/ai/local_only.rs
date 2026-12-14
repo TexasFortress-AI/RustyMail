@@ -7,7 +7,13 @@
 //! Prompts sent to a model include email content, so every path that can send
 //! one (chat, drafting, tool calling) checks here first. Cloud providers are
 //! refused, and local providers must point at a loopback address.
+//!
+//! One exception: Morpheus TEE providers, reached only through the owner's Morpheus
+//! node on this machine. The gate checks the node is local; the Morpheus adapter then
+//! sends mail only to `tee`-tagged models, inside a session it opened and confirmed.
+//! Role-based model configs (`ensure_local`) have no Morpheus path and still refuse it.
 
+use super::provider::morpheus;
 use super::provider_manager::ProviderType;
 use url::{Host, Url};
 
@@ -76,13 +82,29 @@ pub fn ensure_local(provider: &str, configured_base_url: Option<&str>) -> Result
     }
 }
 
-/// `ensure_local` for a provider type; cloud types are always refused.
+/// `ensure_local` for a provider type; cloud types are refused, except Morpheus
+/// through a node on this machine.
 pub fn ensure_local_type(provider_type: &ProviderType) -> Result<(), String> {
+    if *provider_type == ProviderType::Morpheus {
+        return ensure_morpheus_node_is_local();
+    }
     match provider_key(provider_type) {
         Some(provider) => ensure_local(provider, None),
         None => Err(format!(
             "AI provider type {:?} is not allowed: email is only processed by local models",
             provider_type
         )),
+    }
+}
+
+/// Morpheus is allowed only when its node is on this machine.
+fn ensure_morpheus_node_is_local() -> Result<(), String> {
+    let var = morpheus::NODE_URL_VAR;
+    match std::env::var(var) {
+        Ok(url) if is_loopback_url(&url) => Ok(()),
+        Ok(url) => Err(format!(
+            "Morpheus node {url} is not on this machine; mail goes to Morpheus only through a local node"
+        )),
+        Err(_) => Err(format!("Morpheus needs {var} set to the Morpheus node on this machine")),
     }
 }

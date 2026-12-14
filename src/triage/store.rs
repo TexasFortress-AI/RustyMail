@@ -298,6 +298,15 @@ impl TriageStore {
         Ok(())
     }
 
+    /// Drop a pending proposal whose message is no longer in its folder.
+    pub async fn drop_pending(&self, id: i64) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM triage_proposals WHERE id = ? AND applied_at IS NULL")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Record why a move failed; the proposal stays pending.
     pub async fn mark_failed(&self, id: i64, error: &str) -> Result<(), sqlx::Error> {
         sqlx::query("UPDATE triage_proposals SET apply_error = ? WHERE id = ?")

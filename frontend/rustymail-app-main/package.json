@@ -10,7 +10,7 @@
     "build:dev": "dotenv -e ../../.env -- vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts"
+    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts src/dashboard/components/accountPresence.test.ts src/dashboard/components/emailList/rowSelection.test.ts src/dashboard/utils/revealHiddenStyle.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.1",

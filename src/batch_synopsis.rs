@@ -108,7 +108,12 @@ impl BatchSynopsisProcessor {
         for &uid in uids {
             match found_map.get(&uid) {
                 Some(row) => {
-                    let synopsis = generate_synopsis(row.body_text.as_deref(), char_limit);
+                    // Summarise what the owner sees: the visible HTML text if any.
+                    let visible = crate::ai_text::model_body(
+                        row.body_text.as_deref(),
+                        row.body_html.as_deref(),
+                    );
+                    let synopsis = generate_synopsis(Some(&visible), char_limit);
                     synopses.push(EmailSynopsis {
                         uid,
                         subject: row.subject.clone(),
@@ -182,7 +187,7 @@ impl BatchSynopsisProcessor {
 
         let sql = format!(
             "SELECT e.uid, e.subject, e.from_address, e.to_addresses, \
-             e.date, e.has_attachments, e.body_text \
+             e.date, e.has_attachments, e.body_text, e.body_html \
              FROM emails e \
              WHERE e.folder_id = ? AND e.uid IN ({})",
             placeholders
@@ -211,6 +216,7 @@ struct RawEmailRow {
     date: Option<DateTime<Utc>>,
     has_attachments: bool,
     body_text: Option<String>,
+    body_html: Option<String>,
 }
 
 /// Generate a compact synopsis from body text, truncated to `max_chars`.
@@ -223,7 +229,7 @@ pub fn generate_synopsis(body_text: Option<&str>, max_chars: usize) -> String {
     };
 
     // Take first ~500 chars of source to work with
-    let source = if text.len() > 500 { &text[..500] } else { text };
+    let source = &text[..text.floor_char_boundary(500)];
 
     // Clean up: collapse whitespace, strip blank lines
     let cleaned: String = source
@@ -263,6 +269,13 @@ fn truncate_at_word_boundary(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_body_cut_inside_a_multibyte_character_does_not_panic() {
+        // Byte 500 falls inside "’" (3 bytes): slicing there used to panic.
+        let body = format!("{}’ and more", "a".repeat(499));
+        assert!(generate_synopsis(Some(&body), 600).starts_with("aaa"));
+    }
 
     #[test]
     fn test_synopsis_short_text() {
