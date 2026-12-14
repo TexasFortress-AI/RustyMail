@@ -65,11 +65,14 @@ where
     }
     if tool_policy::model_may_run(tool) {
         return match run(tool.to_string(), parameters).await {
-            Ok(result) => ChatToolOutcome::Ran(format!(
-                "TOOL_RESULT {}: {}",
-                tool,
-                serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
-            )),
+            Ok(mut result) => {
+                crate::ai_text::for_model(&mut result);
+                ChatToolOutcome::Ran(format!(
+                    "TOOL_RESULT {}: {}",
+                    tool,
+                    serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
+                ))
+            }
             Err(e) => ChatToolOutcome::Ran(format!("TOOL_ERROR {tool}: {e}")),
         };
     }

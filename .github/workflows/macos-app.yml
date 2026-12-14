@@ -1,0 +1,39 @@
+name: macOS app
+
+# The Mac app in macos/ is optional: nothing else in the repository depends on it, and
+# the main CI does not build it. This job runs its tests only when the app changes, or
+# when one of the server and triage files it wraps does, so a change to what the app
+# relies on (settings names, routes, the session, triage's arguments) is noticed here.
+on:
+  push:
+    branches: [ main, master, develop ]
+    paths:
+      - 'macos/**'
+      - 'src/config.rs'
+      - 'src/main.rs'
+      - 'src/bin/triage.rs'
+      - 'src/dashboard/api/routes.rs'
+      - 'src/dashboard/api/session.rs'
+      - '.github/workflows/macos-app.yml'
+  pull_request:
+    branches: [ main, master, develop ]
+    paths:
+      - 'macos/**'
+      - 'src/config.rs'
+      - 'src/main.rs'
+      - 'src/bin/triage.rs'
+      - 'src/dashboard/api/routes.rs'
+      - 'src/dashboard/api/session.rs'
+      - '.github/workflows/macos-app.yml'
+  workflow_dispatch:
+
+jobs:
+  swift-test:
+    name: Swift tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the app's tests
+        working-directory: macos
+        run: swift test
