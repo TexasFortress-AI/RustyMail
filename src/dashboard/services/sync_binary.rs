@@ -10,6 +10,11 @@
 //! under the working directory, then `PATH`.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use log::{error, info};
+
+use super::child_reaper::reap_in_background;
 
 /// Names the sync program explicitly.
 pub const SYNC_BINARY_ENV: &str = "RUSTYMAIL_SYNC_BINARY";
@@ -52,4 +57,37 @@ pub fn resolve_sync_binary(
         .find(|candidate| exists(Path::new(candidate)))
         .map(|candidate| candidate.to_string())
         .unwrap_or_else(|| SYNC_BINARY_NAME.to_string())
+}
+
+/// The command that syncs one account now. Naming the account makes the sync program
+/// skip the wait it keeps after failed attempts, and a sync that works clears that wait.
+pub fn account_sync_command(sync_binary: &str, account: &str) -> Command {
+    let mut command = Command::new(sync_binary);
+    command.arg("--account").arg(account);
+    command
+}
+
+/// Starts a sync of one account in its own process, without waiting for it.
+pub fn start_account_sync(account: &str) {
+    let sync_binary = sync_binary();
+    match account_sync_command(&sync_binary, account).spawn() {
+        Ok(child) => {
+            info!("Spawned sync process (pid: {}) for {}", child.id(), account);
+            reap_in_background(child, "Sync");
+        }
+        Err(e) => error!("Failed to spawn sync process '{}': {}", sync_binary, e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_sync_command_names_the_account() {
+        let command = account_sync_command("/opt/rustymail-sync", "someone@hotmail.com");
+        assert_eq!(command.get_program(), "/opt/rustymail-sync");
+        let arguments: Vec<_> = command.get_args().collect();
+        assert_eq!(arguments, ["--account", "someone@hotmail.com"]);
+    }
 }

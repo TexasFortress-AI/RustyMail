@@ -41,9 +41,13 @@ export interface CachedFoldersResponse {
   folder_details: CachedFolderDetail[];
 }
 
+// The `index` of a mail that was not opened from a page of the mail list.
+export const NOT_IN_A_LIST = -1;
+
 export interface EmailContext {
   uid: number;
   message_id: string | null;
+  // The mail's place in its folder's list, or NOT_IN_A_LIST.
   index: number;
 }
 

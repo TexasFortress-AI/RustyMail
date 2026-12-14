@@ -23,13 +23,13 @@ use std::sync::Arc;
 
 const API_KEY: &str = "test-rustymail-key-2024";
 
-struct EnvGuard {
+pub(super) struct EnvGuard {
     key: &'static str,
     prev: Option<String>,
 }
 
 impl EnvGuard {
-    fn set(key: &'static str, val: &str) -> Self {
+    pub(super) fn set(key: &'static str, val: &str) -> Self {
         let prev = std::env::var(key).ok();
         std::env::set_var(key, val);
         Self { key, prev }
@@ -45,7 +45,7 @@ impl Drop for EnvGuard {
     }
 }
 
-fn state_with_oauth(
+pub(super) fn state_with_oauth(
     base: &DashboardState,
     oauth_service: Arc<OAuthService>,
 ) -> web::Data<DashboardState> {
@@ -198,8 +198,8 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
     let (imap_port, _) = spawn_fake_imap(vec![]).await;
     register_fake_imap_account(&base, account_email, imap_port).await;
 
-    let access_jwt = fake_jwt(account_email);
-    let token_jwt = access_jwt.clone();
+    let access_jwt = fake_jwt("someone-else@example.test");
+    let token_jwt = fake_jwt(account_email);
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let token_port = listener.local_addr().unwrap().port();
     let token_server = HttpServer::new(move || {
@@ -208,7 +208,8 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
             let jwt = jwt.clone();
             async move {
                 HttpResponse::Ok().json(json!({
-                    "access_token": jwt,
+                    "access_token": fake_jwt("someone-else@example.test"),
+                    "id_token": jwt,
                     "refresh_token": "stub-refresh-token",
                     "expires_in": 3600,
                     "token_type": "Bearer"
@@ -229,7 +230,7 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
     let oauth_svc = Arc::new(OAuthService::new(OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "client-id-123".to_string(),
-            client_secret: "secret-456".to_string(),
+            client_secret: Some("secret-456".to_string()),
             redirect_base_url: "http://localhost:9439".to_string(),
         }),
     }));

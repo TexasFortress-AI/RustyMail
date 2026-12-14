@@ -6,8 +6,24 @@
 //! EmailService: listing, creating, deleting and renaming folders.
 
 use super::*;
+use crate::imap::session::AsyncImapOps;
+use crate::imap::types::Folder;
 
 impl EmailService {
+    /// LIST with special-use attributes, which the cache of folder names lacks.
+    pub async fn folder_tree_for_account(
+        &self,
+        account_id: &str,
+    ) -> Result<Vec<Folder>, EmailServiceError> {
+        let account = self.get_account(account_id).await?;
+        let client = self
+            .create_session_with_status(&account, account_id, "folder listing")
+            .await?;
+        let tree = client.session().list_folders_hierarchical().await;
+        Self::logout_session(&client).await;
+        Ok(tree?)
+    }
+
     /// List all folders for a specific account
     pub async fn list_folders_for_account(
         &self,

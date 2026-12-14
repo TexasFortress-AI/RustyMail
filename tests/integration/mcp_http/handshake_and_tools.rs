@@ -442,7 +442,7 @@ async fn test_mcp_tools_call_search_emails() {
                 "arguments": {
                     "account_id": account_id,
                     "folder": "INBOX",
-                    "query": "Apollo"
+                    "query": "fri apol"
                 }
             }
         }))

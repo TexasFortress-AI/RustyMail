@@ -64,7 +64,7 @@ fn worker_for(
     let oauth = OAuthService::new(OAuthConfig {
         microsoft: Some(OAuthProviderConfig {
             client_id: "client".to_string(),
-            client_secret: "secret".to_string(),
+            client_secret: Some("secret".to_string()),
             redirect_base_url: "http://127.0.0.1".to_string(),
         }),
     });

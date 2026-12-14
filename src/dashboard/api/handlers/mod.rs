@@ -23,21 +23,33 @@ use uuid;
 
 mod ai_models;
 mod chat_stream;
+mod connections;
 mod emails;
 mod folders;
 mod jobs;
+mod mail_answer;
+mod mail_search;
+mod mail_storage;
+mod process;
 mod sampler;
 mod subscriptions;
 mod sync;
+mod todo_mirror;
 
 pub use ai_models::*;
 pub use chat_stream::*;
+pub use connections::*;
 pub use emails::*;
 pub use folders::*;
 pub use jobs::*;
+pub use mail_answer::*;
+pub use mail_search::*;
+pub use mail_storage::*;
+pub use process::*;
 pub use sampler::*;
 pub use subscriptions::*;
 pub use sync::*;
+pub use todo_mirror::*;
 
 mod tool_schemas;
 mod tools;

@@ -100,6 +100,7 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/sync/flags", web::post().to(handlers::sync_flags))
         .route("/sync/status", web::get().to(handlers::get_sync_status))
+        .route("/sync/storage", web::get().to(handlers::get_mail_storage))
         // Email cache endpoints
         .route("/folders", web::get().to(handlers::list_folders))
         .route(
@@ -107,12 +108,57 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::get().to(handlers::list_cached_folders),
         )
         .route("/emails", web::get().to(handlers::get_cached_emails))
+        // Search over every folder and account
+        .route("/search", web::get().to(handlers::search_mail))
+        .route(
+            "/search/person",
+            web::get().to(handlers::get_person_summary),
+        )
+        .route("/search/answer", web::get().to(handlers::answer_from_mail))
         // SMTP email sending endpoint
         .route("/emails/send", web::post().to(handlers::send_email))
         // Save a draft for the owner to review (sends nothing)
         .route("/emails/draft", web::post().to(handlers::save_draft))
         // Email deletion endpoint
         .route("/emails/delete", web::post().to(handlers::delete_email))
+        .route("/emails/move", web::post().to(handlers::move_email))
+        // Working through the inbox, and the lists the decisions fill
+        .route("/process/queue", web::get().to(handlers::get_process_queue))
+        .route("/process/decide", web::post().to(handlers::decide_mail))
+        .route("/process/undo", web::post().to(handlers::undo_decision))
+        .route(
+            "/process/decisions",
+            web::get().to(handlers::get_recent_decisions),
+        )
+        .route(
+            "/process/remembered-folder",
+            web::delete().to(handlers::forget_remembered_folder),
+        )
+        // The other apps this one talks to
+        .route("/connections", web::get().to(handlers::get_connections))
+        .route("/connections/{app}", web::put().to(handlers::connect_app))
+        .route(
+            "/connections/{app}/enabled",
+            web::put().to(handlers::switch_app),
+        )
+        .route(
+            "/connections/{app}",
+            web::delete().to(handlers::disconnect_app),
+        )
+        .route(
+            "/connections/{app}/test",
+            web::post().to(handlers::test_connection),
+        )
+        .route("/follow-ups", web::get().to(handlers::get_follow_ups))
+        .route(
+            "/follow-ups/sync",
+            web::post().to(handlers::sync_follow_ups),
+        )
+        .route("/follow-ups/{id}", web::get().to(handlers::get_follow_up))
+        .route(
+            "/follow-ups/{id}/done",
+            web::post().to(handlers::set_follow_up_done),
+        )
         .route("/events", web::get().to(sse::sse_handler))
         // Account management endpoints
         .route(

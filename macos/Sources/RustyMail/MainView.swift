@@ -13,6 +13,7 @@ struct MainView: View {
         }
         .frame(minWidth: 900, minHeight: 600)
         .task { await model.startOnce() }
+        .onOpenURL { link in model.open(link) }
     }
 
     @ViewBuilder private var content: some View {
@@ -23,7 +24,8 @@ struct MainView: View {
                 Text("Starting \(AppInfo.name())…").foregroundStyle(.secondary)
             }
         case .running:
-            DashboardWebView(url: model.dashboardURL, cookies: model.sessionCookies, load: model.dashboardLoad)
+            DashboardWebView(url: model.dashboardURL, cookies: model.sessionCookies, load: model.dashboardLoad,
+                             onSigningIn: { active in Task { @MainActor in model.signInChanged(active) } })
         case .failed(let reason):
             FailureView(reason: reason)
         }
@@ -73,6 +75,10 @@ private struct StatusBar: View {
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             Spacer()
+            if model.signingIn {
+                Button("Back to Mail") { model.reloadDashboard() }
+                    .help("Leave Microsoft's sign-in page without finishing")
+            }
             Button("Triage") { openWindow(id: WindowID.triage) }
             SettingsLink { Text("Use with Claude…") }
         }
@@ -95,6 +101,8 @@ private struct StatusBar: View {
         switch model.phase {
         case .starting: return "Starting…"
         case .failed: return "Server stopped"
+        case .running where model.signingIn:
+            return "Signing in with Microsoft. This page is Microsoft's, shown inside \(AppInfo.name())."
         case .running:
             let count = model.accounts.count
             let accounts = count == 0 ? "no accounts yet, add one in the Accounts tab"

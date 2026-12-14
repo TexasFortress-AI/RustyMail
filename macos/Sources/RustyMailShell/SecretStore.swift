@@ -1,12 +1,15 @@
 import Foundation
 import Security
 
-/// The two secrets the app makes on first launch and never shows.
+/// What the app keeps in the keychain and never shows: two keys it makes on first
+/// launch, and the Microsoft client secret, which the user pastes in once.
 public enum Secret: String, CaseIterable, Sendable {
     /// What the dashboard, Claude and triage present to the server.
     case apiKey = "api-key"
     /// Encrypts mail account passwords at rest. Losing it means signing in to each account again.
     case encryptionKey = "encryption-master-key"
+    /// The secret of the user's own Microsoft app registration, for Microsoft sign-in.
+    case microsoftClientSecret = "microsoft-client-secret"
 }
 
 public protocol SecretStore {

@@ -149,8 +149,11 @@ export const accountsApi = {
   },
 
   // Get Microsoft OAuth authorization URL
-  async getMicrosoftAuthUrl(): Promise<{ authorization_url: string; state: string }> {
-    const response = await authFetch(`${API_BASE}/oauth/microsoft/authorize`, {
+  // Naming the account lets the server store the tokens under it: an Outlook.com
+  // token does not say whose it is.
+  async getMicrosoftAuthUrl(email?: string): Promise<{ authorization_url: string; state: string }> {
+    const query = email ? `?email=${encodeURIComponent(email)}` : '';
+    const response = await authFetch(`${API_BASE}/oauth/microsoft/authorize${query}`, {
       method: 'GET',
       headers,
     });
