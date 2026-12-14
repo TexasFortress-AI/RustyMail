@@ -149,4 +149,3 @@ final class NewWindowNavigationTests: XCTestCase {
                        .openInBrowser, "the dashboard's host and port under another scheme is not the dashboard")
     }
 }
-
