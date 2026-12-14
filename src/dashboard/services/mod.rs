@@ -41,12 +41,15 @@ pub mod events;
 pub mod health;
 pub mod jobs;
 pub mod mail_provider;
+pub mod mail_search;
+pub mod mail_store_usage;
 pub mod message_id;
 pub mod metrics;
 pub mod oauth_config;
 pub mod oauth_service;
 pub mod outbox_queue;
 pub mod outbox_worker;
+pub mod process;
 pub mod smtp;
 pub mod smtp_auth;
 pub mod sync;
@@ -200,6 +203,19 @@ pub async fn init(
         );
     }
     let cache_service = Arc::new(cache_service);
+
+    // Mail cached before the search index existed, or by the sync program while the
+    // server was down, is indexed in the background so the first search finds it.
+    if cache_service.db_pool.is_some() {
+        let search_index_cache = cache_service.clone();
+        tokio::spawn(async move {
+            match search_index_cache.index_all_pending_emails().await {
+                Ok(0) => {}
+                Ok(indexed) => info!("Search index: added {} emails", indexed),
+                Err(e) => warn!("Search index could not be filled: {}", e),
+            }
+        });
+    }
 
     // Initialize Account Service with file-based storage
     let accounts_config_path = std::env::var("ACCOUNTS_CONFIG_PATH")

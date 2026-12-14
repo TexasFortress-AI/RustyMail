@@ -6,6 +6,18 @@
 //! EmailService: verified moves of one message or a batch.
 
 use super::*;
+use crate::imap::session::AsyncImapOps;
+
+/// How many of a folder's newest mails are looked through for a moved message.
+const NEWEST_MAILS_SEARCHED: usize = 500;
+
+/// A Message-ID without the angle brackets and spaces around it.
+fn bare_message_id(message_id: &str) -> &str {
+    message_id
+        .trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+}
 
 impl EmailService {
     /// Move one message and confirm it left the source and arrived in the destination.
@@ -23,6 +35,57 @@ impl EmailService {
             .atomic_move(uid, from_folder, to_folder)
             .await?;
         verifier.confirm(&pending, from_folder, to_folder).await
+    }
+
+    /// Finds the message with `message_id` among the newest mails of `in_folder` and
+    /// moves it to `to_folder`: how a move is taken back once the message has a new
+    /// UID. Answers the UID it had in `in_folder`.
+    pub async fn move_by_message_id_for_account(
+        &self,
+        message_id: &str,
+        in_folder: &str,
+        to_folder: &str,
+        account_id: &str,
+    ) -> Result<u32, EmailServiceError> {
+        let account = self.get_account(account_id).await?;
+        let client = self
+            .create_session_with_status(&account, account_id, "move back")
+            .await?;
+        let result = Self::find_and_move(&client, message_id, in_folder, to_folder).await;
+        Self::logout_session(&client).await;
+        let uid = result?;
+        self.forget_cached(&account.email_address, in_folder, &[uid])
+            .await;
+        info!(
+            "Moved email {} back from {} to {} for account {}",
+            uid, in_folder, to_folder, account_id
+        );
+        Ok(uid)
+    }
+
+    /// Message-IDs are compared here, not searched for on the server (see verified_move).
+    async fn find_and_move(
+        client: &AccountImapClient,
+        message_id: &str,
+        in_folder: &str,
+        to_folder: &str,
+    ) -> Result<u32, ImapError> {
+        let session = client.session_arc();
+        session.select_folder(in_folder).await?;
+        let mut uids: Vec<u32> = session.search_emails("ALL").await?;
+        uids.sort_unstable_by(|a, b| b.cmp(a));
+        let wanted = bare_message_id(message_id);
+        for uid in uids.into_iter().take(NEWEST_MAILS_SEARCHED) {
+            let found = session.fetch_message_id(uid).await?;
+            if found.as_deref().map(bare_message_id) == Some(wanted) {
+                Self::verified_move(client, uid, in_folder, to_folder).await?;
+                return Ok(uid);
+            }
+        }
+        Err(ImapError::MissingData(format!(
+            "The mail is not among the newest {} of {}",
+            NEWEST_MAILS_SEARCHED, in_folder
+        )))
     }
 
     /// Atomically move a single email between folders of the given account.
