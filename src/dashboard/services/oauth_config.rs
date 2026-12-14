@@ -59,6 +59,8 @@ pub const MICROSOFT_SCOPES: &[&str] = &[
     "https://outlook.office.com/IMAP.AccessAsUser.All",
     "https://outlook.office.com/SMTP.Send",
     "offline_access",
+    "openid",
+    "email",
 ];
 
 /// OAuth2 provider configuration loaded from environment variables.
@@ -270,7 +272,8 @@ mod tests {
     fn test_microsoft_endpoints() {
         assert!(microsoft_auth_url().contains("login.microsoftonline.com"));
         assert!(microsoft_token_url().contains("login.microsoftonline.com"));
-        assert_eq!(MICROSOFT_SCOPES.len(), 3);
+        assert!(MICROSOFT_SCOPES.contains(&"openid"));
+        assert!(MICROSOFT_SCOPES.contains(&"email"));
         assert!(MICROSOFT_SCOPES.contains(&"offline_access"));
     }
 }

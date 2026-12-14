@@ -31,6 +31,8 @@ pub enum OAuthError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OAuthTokenResponse {
     pub access_token: String,
+    /// Returned at sign-in. Refresh responses need not include it.
+    pub id_token: Option<String>,
     pub token_type: String,
     pub expires_in: u64,
     pub refresh_token: Option<String>,

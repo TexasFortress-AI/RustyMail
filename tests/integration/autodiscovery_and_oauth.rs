@@ -198,8 +198,8 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
     let (imap_port, _) = spawn_fake_imap(vec![]).await;
     register_fake_imap_account(&base, account_email, imap_port).await;
 
-    let access_jwt = fake_jwt(account_email);
-    let token_jwt = access_jwt.clone();
+    let access_jwt = fake_jwt("someone-else@example.test");
+    let token_jwt = fake_jwt(account_email);
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let token_port = listener.local_addr().unwrap().port();
     let token_server = HttpServer::new(move || {
@@ -208,7 +208,8 @@ async fn oauth_status_authorize_and_callback_handle_unconfigured_errors_and_succ
             let jwt = jwt.clone();
             async move {
                 HttpResponse::Ok().json(json!({
-                    "access_token": jwt,
+                    "access_token": fake_jwt("someone-else@example.test"),
+                    "id_token": jwt,
                     "refresh_token": "stub-refresh-token",
                     "expires_in": 3600,
                     "token_type": "Bearer"
