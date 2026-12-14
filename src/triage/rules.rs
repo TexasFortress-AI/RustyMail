@@ -16,6 +16,7 @@
 
 use super::codes::expiring_code;
 use super::message::TriageMessage;
+use super::sender_auth::{topmost_checks, AuthCheck};
 use super::spam_tag::untagged_subject;
 use super::{Bucket, Proposal};
 use chrono::Duration;
@@ -28,9 +29,8 @@ use std::sync::LazyLock;
 /// A DMARC result whose From domain publishes policy `none`: the owner asks
 /// receivers not to act on failures, and its own mail sent through third
 /// parties often fails alignment. Written `policy.dmarc=none` or `(p=NONE ...)`.
-static DMARC_POLICY_NONE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:policy\.dmarc|p)=none\b").expect("valid DMARC policy pattern")
-});
+static DMARC_POLICY_NONE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bp=none\b").expect("valid DMARC policy pattern"));
 
 /// Known senders mapped to buckets, loaded from a JSON file:
 /// `{"addresses": {"orders@shop.example": "Accounting"}, "domains": {"github.com": "Alerts"},
@@ -238,22 +238,27 @@ pub fn bulk_mail_default(message: &TriageMessage, model: Proposal) -> Proposal {
 /// Uses only the topmost Authentication-Results header: the one added by our
 /// own receiving server. Lower ones can be forged by the sender.
 fn authentication_failure(message: &TriageMessage) -> Option<Proposal> {
-    let results = message
-        .header("authentication-results")?
-        .to_ascii_lowercase();
-    let reason = if results.contains("dmarc=fail") && !DMARC_POLICY_NONE.is_match(&results) {
+    let checks = topmost_checks(message)?;
+    let has = |result: &str| checks.iter().any(|check| check.result() == result);
+    let enforced_dmarc_fail = checks
+        .iter()
+        .any(|check| check.result() == "dmarc=fail" && !dmarc_policy_is_none(check));
+    let reason = if enforced_dmarc_fail {
         "DMARC fail in Authentication-Results"
-    } else if results.contains("spf=fail") && !results.contains("dkim=pass") {
+    } else if has("spf=fail") && !has("dkim=pass") {
         "SPF fail without a DKIM pass in Authentication-Results"
-    } else if results.contains("dkim=fail")
-        && !results.contains("dkim=pass")
-        && !results.contains("spf=pass")
-    {
+    } else if has("dkim=fail") && !has("dkim=pass") && !has("spf=pass") {
         "DKIM fail without an SPF or DKIM pass in Authentication-Results"
     } else {
         return None;
     };
     Some(Proposal::from_rule(Bucket::Spam, reason))
+}
+
+/// The DMARC check's own policy is none: `policy.dmarc=none`, or Gmail's
+/// `(p=NONE ...)` comment. Text elsewhere in the header does not count.
+fn dmarc_policy_is_none(check: &AuthCheck) -> bool {
+    check.has_property("policy.dmarc=none") || DMARC_POLICY_NONE.is_match(&check.comments)
 }
 
 fn bulk_mail(message: &TriageMessage) -> Option<Proposal> {

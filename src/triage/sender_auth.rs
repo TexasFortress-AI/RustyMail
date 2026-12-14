@@ -37,7 +37,11 @@ pub fn sender_auth(message: &TriageMessage) -> SenderAuth {
         .unwrap_or_default();
     // The first part is the server's own name, which never reads as a check.
     let checks = split_checks(&results.to_ascii_lowercase());
-    if !from_org.is_empty() && checks.iter().any(|check| passes_for(check, &from_org)) {
+    if !from_org.is_empty()
+        && checks
+            .iter()
+            .any(|check| passes_for(&check.text, &from_org))
+    {
         SenderAuth::Aligned
     } else {
         SenderAuth::NotAligned
@@ -70,11 +74,41 @@ fn passes_for(check: &str, from_org: &str) -> bool {
     }
 }
 
-/// The header split into its `;`-separated checks, per RFC 8601: comments are
-/// dropped, and so is a quoted string (e.g. an envelope local part the sender
-/// chose), so neither can add a check or a property.
-fn split_checks(results: &str) -> Vec<String> {
-    let mut checks = vec![String::new()];
+/// One `;`-separated part of an Authentication-Results header, lowercased.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct AuthCheck {
+    /// The check without comments or quoted strings, e.g. `dkim=pass header.d=a.test`.
+    pub text: String,
+    /// The text of its (comments), which the receiving server wrote.
+    pub comments: String,
+}
+
+impl AuthCheck {
+    /// The check's `method=result`, e.g. `spf=fail`: its first word only, so a
+    /// property value the sender chose cannot pose as one.
+    pub fn result(&self) -> &str {
+        self.text.split_whitespace().next().unwrap_or("")
+    }
+
+    /// Whether one of its properties is exactly `property`, e.g. `policy.dmarc=none`.
+    pub fn has_property(&self, property: &str) -> bool {
+        self.text.split_whitespace().skip(1).any(|p| p == property)
+    }
+}
+
+/// The checks in the topmost Authentication-Results header, the one the owner's
+/// own server added (lower ones can be forged). The server's name, when written,
+/// comes first and never reads as a check.
+pub fn topmost_checks(message: &TriageMessage) -> Option<Vec<AuthCheck>> {
+    let results = message.header(AUTH_RESULTS)?;
+    Some(split_checks(&results.to_ascii_lowercase()))
+}
+
+/// The header split into its `;`-separated checks, per RFC 8601. Comments are kept apart from the check, and a quoted string
+/// (e.g. an envelope local part the sender chose) is dropped, so neither can add
+/// a check or a property.
+fn split_checks(results: &str) -> Vec<AuthCheck> {
+    let mut checks = vec![AuthCheck::default()];
     let (mut comment_depth, mut quoted, mut escaped) = (0usize, false, false);
     for c in results.chars() {
         let current = checks.last_mut().expect("never empty");
@@ -88,14 +122,17 @@ fn split_checks(results: &str) -> Vec<String> {
                 ')' => comment_depth -= 1,
                 _ => {}
             }
+            current
+                .comments
+                .push(if comment_depth > 0 { c } else { ' ' });
         } else if quoted {
             quoted = c != '"';
         } else {
             match c {
                 '"' => quoted = true,
                 '(' => comment_depth = 1,
-                ';' => checks.push(String::new()),
-                _ => current.push(c),
+                ';' => checks.push(AuthCheck::default()),
+                _ => current.text.push(c),
             }
         }
     }
