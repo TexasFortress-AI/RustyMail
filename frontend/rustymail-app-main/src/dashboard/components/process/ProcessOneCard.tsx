@@ -11,7 +11,7 @@ import { Folder, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/useNow';
 import { hitDate, senderLabel } from '../search/searchQuery';
-import { OUTCOME_LABELS, keyForAction, type ProcessAction } from './processLogic';
+import { OUTCOME_LABELS, keyForAction, type ProcessAction, type removalChoice } from './processLogic';
 import type { QueueItem } from './processTypes';
 
 const ACTIONS: { action: ProcessAction; label: string }[] = [
@@ -20,12 +20,14 @@ const ACTIONS: { action: ProcessAction; label: string }[] = [
   { action: 'defer', label: 'Defer' },
   { action: 'file', label: 'File' },
   { action: 'forward', label: 'Forward' },
-  { action: 'trash', label: 'Trash' },
+  { action: 'trash', label: 'Delete' },
   { action: 'skip', label: 'Skip' },
 ];
 
 interface ProcessOneCardProps {
   item: QueueItem;
+  removal: ReturnType<typeof removalChoice>;
+  onArchive: () => void;
   // "3 of 12"
   position: string;
   isBusy: boolean;
@@ -36,9 +38,10 @@ const Key: React.FC<{ action: ProcessAction }> = ({ action }) => (
   <kbd className="ml-1.5 rounded border border-current/30 px-1 text-[10px] opacity-70">{keyForAction(action)}</kbd>
 );
 
-const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy, onAction }) => {
+const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy, onAction, removal, onArchive }) => {
   const now = useNow();
   const folder = item.folders[0];
+  const suggestion = item.outcome === 'trash' ? removal?.label ?? 'Choose an archive folder' : OUTCOME_LABELS[item.outcome];
   return (
     <div className="space-y-3" data-testid="process-card">
       <div>
@@ -55,7 +58,7 @@ const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy,
       <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
         <div>
           <span className="text-muted-foreground">Suggested: </span>
-          <span className="font-medium">{OUTCOME_LABELS[item.outcome]}</span>
+          <span className="font-medium">{suggestion}</span>
           <span className="text-muted-foreground"> · {item.reason}</span>
         </div>
         {folder ? (
@@ -69,13 +72,16 @@ const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy,
         ) : (
           <div className="mt-1.5 text-muted-foreground">No folder suggested: nothing points to one yet.</div>
         )}
-        <Button className="mt-3" size="sm" disabled={isBusy} onClick={() => onAction('accept')}>
-          Accept: {OUTCOME_LABELS[item.outcome]}
+        <Button className="mt-3" size="sm" disabled={isBusy || (item.outcome === 'trash' && !removal)} onClick={() => onAction('accept')}>
+          Accept: {suggestion}
           {item.outcome === 'file' && folder ? ` in ${folder.folder}` : ''}
           <Key action="accept" />
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
+        {removal?.folder && (
+          <Button size="sm" variant="outline" disabled={isBusy} onClick={onArchive}>Archive</Button>
+        )}
         {ACTIONS.map(({ action, label }) => (
           <Button key={action} size="sm" variant="outline" disabled={isBusy} onClick={() => onAction(action)}>
             {label}
