@@ -38,6 +38,8 @@ interface SendMailDialogProps {
     uid: number;
     folder: string;
   };
+  // Who a forward goes to, when that is already known.
+  forwardTo?: string;
 }
 
 export function SendMailDialog({
@@ -48,6 +50,7 @@ export function SendMailDialog({
   mode = 'compose',
   originalEmail,
   emailContext,
+  forwardTo,
 }: SendMailDialogProps) {
   const { toast } = useToast();
   const [sending, setSending] = useState(false);
@@ -98,8 +101,8 @@ export function SendMailDialog({
             body: `\n\n-------- Original Message --------\nFrom: ${originalEmail.from_name || originalEmail.from_address || 'Unknown'}\nSubject: ${originalEmail.subject || '(No subject)'}\n\n${originalEmail.body_text || ''}`
           }));
         } else if (mode === 'forward') {
-          // Forward: Clear TO, prefix subject with Fwd:
-          setToInput('');
+          // Forward: TO is empty unless the recipient is already known; prefix subject with Fwd:
+          setToInput(forwardTo ?? '');
           const subject = originalEmail.subject || '';
           const newSubject = subject.toLowerCase().startsWith('fwd:') || subject.toLowerCase().startsWith('fw:')
             ? subject
