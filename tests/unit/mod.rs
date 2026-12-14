@@ -26,6 +26,7 @@ pub mod account_connect_tests;
 pub mod account_service_tests;
 pub mod ai_local_only_tests;
 pub mod ai_service_tests;
+pub mod ai_text_tests;
 pub mod attachment_content_reply_tests;
 pub mod attachment_presence_tests;
 pub mod attachment_tests;
@@ -36,6 +37,7 @@ pub mod cache_service_tests;
 pub mod chat_closing_tests;
 pub mod chat_tool_gate_tests;
 pub mod child_reaper_tests;
+pub mod compose_message_tests;
 pub mod dashboard_client_count_tests;
 pub mod folder_paths_tests;
 pub mod hardcoded_detection;
@@ -66,9 +68,10 @@ pub mod triage_plan_tests;
 pub mod triage_report_tests;
 pub mod triage_rules_tests;
 pub mod triage_second_pass_tests;
+pub mod triage_sender_auth_tests;
 pub mod triage_spam_apply_tests;
 pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
-pub mod wire_flag_tests; // Ready only while the cache database answers
+pub mod wire_flag_tests; // Ready only while the cache database answers // One composer for sends and drafts: From name, Message-ID, reply headers

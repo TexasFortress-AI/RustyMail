@@ -44,11 +44,11 @@ const ClientListPanel: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
       case 'active':
-        return <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-200">Active</Badge>;
+        return <Badge variant="outline" className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">Active</Badge>;
       case 'idle':
-        return <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-200">Idle</Badge>;
+        return <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800">Idle</Badge>;
       case 'disconnecting':
-        return <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-200">Disconnecting</Badge>;
+        return <Badge variant="outline" className="bg-red-500/10 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800">Disconnecting</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
@@ -58,11 +58,11 @@ const ClientListPanel: React.FC = () => {
   const getTypeBadge = (type: string) => {
     switch (type.toLowerCase()) {
       case 'sse':
-        return <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 border-blue-200">SSE</Badge>;
+        return <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800">SSE</Badge>;
       case 'api':
-        return <Badge variant="secondary" className="bg-purple-500/10 text-purple-600 border-purple-200">API</Badge>;
+        return <Badge variant="secondary" className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-800">API</Badge>;
       case 'console':
-        return <Badge variant="secondary" className="bg-slate-500/10 text-slate-600 border-slate-200">Console</Badge>;
+        return <Badge variant="secondary" className="bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800">Console</Badge>;
       default:
         return <Badge variant="secondary">{type}</Badge>;
     }

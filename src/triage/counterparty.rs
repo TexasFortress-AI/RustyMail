@@ -9,6 +9,8 @@
 //! counterparty.
 
 use super::message::TriageMessage;
+use super::people::KnownPeople;
+use super::sender_auth::{sender_auth, SenderAuth};
 
 /// Mailbox providers whose users are unrelated people: their history is kept
 /// per address, never per domain.
@@ -85,4 +87,17 @@ pub fn counterparty<'a>(message: &'a TriageMessage, platforms: &[String]) -> Opt
     } else {
         Some(message.from_address.as_str()).filter(|a| !a.is_empty())
     }
+}
+
+/// Whether a message comes from someone the owner has not dealt with: an unknown
+/// counterparty, or a known address that its own domain does not vouch for (a
+/// forged From). With no Authentication-Results header there is nothing to go on,
+/// and the address alone decides, as before.
+pub fn is_new_counterparty(
+    message: &TriageMessage,
+    known: &KnownPeople,
+    platforms: &[String],
+) -> bool {
+    let unknown = counterparty(message, platforms).is_none_or(|party| !known.deals_with(party));
+    unknown || sender_auth(message) == SenderAuth::NotAligned
 }

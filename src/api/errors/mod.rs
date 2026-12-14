@@ -11,7 +11,13 @@
 //! - Detailed error context and tracing
 //! - Client-friendly error messages
 
-use actix_web::{error::ResponseError, http::StatusCode, HttpResponse};
+mod http_response;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+use actix_web::{error::ResponseError, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -244,109 +250,6 @@ impl ApiError {
     }
 }
 
-impl ResponseError for ApiError {
-    fn status_code(&self) -> StatusCode {
-        match self {
-            // 400 Bad Request
-            ApiError::BadRequest { .. }
-            | ApiError::ValidationFailed { .. }
-            | ApiError::InvalidQueryParam { .. }
-            | ApiError::InvalidPathParam { .. }
-            | ApiError::MissingField { .. }
-            | ApiError::InvalidFieldValue { .. } => StatusCode::BAD_REQUEST,
-
-            // 401 Unauthorized
-            ApiError::Unauthorized | ApiError::InvalidApiKey { .. } | ApiError::ApiKeyExpired => {
-                StatusCode::UNAUTHORIZED
-            }
-
-            // 403 Forbidden
-            ApiError::Forbidden { .. } => StatusCode::FORBIDDEN,
-
-            // 404 Not Found
-            ApiError::NotFound { .. }
-            | ApiError::FolderNotFound { .. }
-            | ApiError::EmailNotFound { .. } => StatusCode::NOT_FOUND,
-
-            // 405 Method Not Allowed
-            ApiError::MethodNotAllowed { .. } => StatusCode::METHOD_NOT_ALLOWED,
-
-            // 409 Conflict
-            ApiError::Conflict { .. } => StatusCode::CONFLICT,
-
-            // 410 Gone
-            ApiError::Gone { .. } => StatusCode::GONE,
-
-            // 413 Payload Too Large
-            ApiError::PayloadTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-
-            // 415 Unsupported Media Type
-            ApiError::UnsupportedMediaType { .. } => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-
-            // 422 Unprocessable Entity
-            ApiError::UnprocessableEntity { .. } => StatusCode::UNPROCESSABLE_ENTITY,
-
-            // 429 Too Many Requests
-            ApiError::RateLimitExceeded { .. } => StatusCode::TOO_MANY_REQUESTS,
-
-            // 500 Internal Server Error
-            ApiError::InternalError { .. }
-            | ApiError::ImapConnection { .. }
-            | ApiError::ImapOperation { .. }
-            | ApiError::DatabaseError { .. } => StatusCode::INTERNAL_SERVER_ERROR,
-
-            // 501 Not Implemented
-            ApiError::NotImplemented { .. } => StatusCode::NOT_IMPLEMENTED,
-
-            // 502 Bad Gateway
-            ApiError::GatewayTimeout { .. } => StatusCode::BAD_GATEWAY,
-
-            // 503 Service Unavailable
-            ApiError::ServiceUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
-        }
-    }
-
-    fn error_response(&self) -> HttpResponse {
-        let status = self.status_code();
-
-        // Log errors appropriately
-        match status.as_u16() {
-            400..=499 => log::warn!("Client error: {} ({})", self, status),
-            500..=599 => log::error!("Server error: {} ({})", self, status),
-            _ => log::info!("API response: {} ({})", self, status),
-        }
-
-        // Build error details
-        let mut details = ErrorDetails {
-            validation_errors: None,
-            suggestions: self.suggestions(),
-            help_links: self.help_links(),
-        };
-
-        // Add validation errors if present
-        if let ApiError::ValidationFailed { errors, .. } = self {
-            details.validation_errors = Some(errors.to_vec());
-        }
-
-        let error_response = ErrorResponse {
-            code: self.code(),
-            message: self.to_string(),
-            details: if details.validation_errors.is_some()
-                || details.suggestions.is_some()
-                || details.help_links.is_some()
-            {
-                Some(details)
-            } else {
-                None
-            },
-            request_id: None, // TODO: Add request ID from middleware
-            timestamp: chrono::Utc::now(),
-        };
-
-        HttpResponse::build(status).json(error_response)
-    }
-}
-
 // === Type Conversions ===
 
 impl From<ImapError> for ApiError {
@@ -376,83 +279,5 @@ impl From<DashboardApiError> for ApiError {
         ApiError::InternalError {
             message: format!("Dashboard error: {}", err),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_error_codes() {
-        assert_eq!(ApiError::Unauthorized.code(), "AUTH_REQUIRED");
-        assert_eq!(
-            ApiError::ValidationFailed {
-                message: "test".to_string(),
-                errors: vec![]
-            }
-            .code(),
-            "VALIDATION_FAILED"
-        );
-        assert_eq!(
-            ApiError::FolderNotFound {
-                folder: "test".to_string()
-            }
-            .code(),
-            "FOLDER_NOT_FOUND"
-        );
-    }
-
-    #[test]
-    fn test_status_codes() {
-        assert_eq!(
-            ApiError::Unauthorized.status_code(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(
-            ApiError::BadRequest {
-                message: "test".to_string()
-            }
-            .status_code(),
-            StatusCode::BAD_REQUEST
-        );
-        assert_eq!(
-            ApiError::NotFound {
-                resource: "test".to_string()
-            }
-            .status_code(),
-            StatusCode::NOT_FOUND
-        );
-        assert_eq!(
-            ApiError::InternalError {
-                message: "test".to_string()
-            }
-            .status_code(),
-            StatusCode::INTERNAL_SERVER_ERROR
-        );
-        assert_eq!(
-            ApiError::RateLimitExceeded {
-                message: "test".to_string()
-            }
-            .status_code(),
-            StatusCode::TOO_MANY_REQUESTS
-        );
-    }
-
-    #[test]
-    fn test_suggestions() {
-        let auth_error = ApiError::Unauthorized;
-        assert!(auth_error.suggestions().is_some());
-        assert!(!auth_error.suggestions().unwrap().is_empty());
-
-        let rate_error = ApiError::RateLimitExceeded {
-            message: "test".to_string(),
-        };
-        assert!(rate_error.suggestions().is_some());
-
-        let internal_error = ApiError::InternalError {
-            message: "test".to_string(),
-        };
-        assert!(internal_error.suggestions().is_none());
     }
 }

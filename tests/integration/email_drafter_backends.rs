@@ -19,13 +19,13 @@ use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 
 #[derive(Clone, Default)]
-struct Captured {
-    requests: Arc<Mutex<Vec<(String, Option<String>, Value)>>>,
-    next_status: Arc<Mutex<u16>>,
-    next_body: Arc<Mutex<Value>>,
+pub(super) struct Captured {
+    pub(super) requests: Arc<Mutex<Vec<(String, Option<String>, Value)>>>,
+    pub(super) next_status: Arc<Mutex<u16>>,
+    pub(super) next_body: Arc<Mutex<Value>>,
 }
 
-async fn spawn_stub_llm() -> (String, Captured) {
+pub(super) async fn spawn_stub_llm() -> (String, Captured) {
     let captured = Captured {
         requests: Arc::new(Mutex::new(Vec::new())),
         next_status: Arc::new(Mutex::new(200)),

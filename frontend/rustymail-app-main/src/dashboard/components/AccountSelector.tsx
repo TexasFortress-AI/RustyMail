@@ -14,16 +14,31 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { ChevronDown, Mail, Check } from 'lucide-react';
+import { ChevronDown, Mail, Check, Plus } from 'lucide-react';
+import { accountBoxState } from './accountPresence';
 
-export function AccountSelector() {
+interface AccountSelectorProps {
+  onAddAccount?: () => void;
+}
+
+export function AccountSelector({ onAddAccount }: AccountSelectorProps) {
   const { currentAccount, accounts, switchAccount, loading } = useAccount();
+  const boxState = accountBoxState(loading, currentAccount !== null);
 
-  if (loading || !currentAccount) {
+  if (boxState === 'loading') {
     return (
-      <Button variant="outline" disabled>
+      <Button variant="outline" className="h-8" disabled>
         <Mail className="mr-2 h-4 w-4" />
         Loading...
+      </Button>
+    );
+  }
+
+  if (boxState === 'none' || !currentAccount) {
+    return (
+      <Button variant="outline" className="h-8" onClick={onAddAccount} disabled={!onAddAccount} data-testid="no-account-button">
+        <Plus className="mr-2 h-4 w-4" />
+        No account yet
       </Button>
     );
   }
@@ -33,12 +48,12 @@ export function AccountSelector() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="min-w-[200px] justify-between">
-          <div className="flex items-center">
-            <Mail className="mr-2 h-4 w-4" />
+        <Button variant="outline" className="h-8 min-w-[160px] max-w-[300px] shrink justify-between" title={currentAccount.account_name}>
+          <div className="flex items-center min-w-0">
+            <Mail className="mr-2 h-4 w-4 shrink-0" />
             <span className="truncate">{currentAccount.account_name}</span>
           </div>
-          <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+          <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[250px]">

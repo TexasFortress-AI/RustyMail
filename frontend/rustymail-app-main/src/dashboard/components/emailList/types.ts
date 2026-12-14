@@ -51,6 +51,8 @@ export interface EmailListProps {
   currentFolder: string;
   setCurrentFolder: (folder: string) => void;
   onEmailSelect?: (context: EmailContext | undefined) => void;
+  /** UID of the mail open in the reading pane, so its row can be highlighted */
+  selectedUid?: number;
   onRefetchReady?: (refetch: () => void) => void;
   /** Deep-link: UID to select once the matching folder/account list has loaded */
   pendingSelectUid?: number | null;

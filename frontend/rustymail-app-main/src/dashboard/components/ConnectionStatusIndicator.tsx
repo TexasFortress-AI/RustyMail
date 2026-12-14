@@ -113,7 +113,7 @@ export function ConnectionStatusIndicator({
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger asChild>
           <button
-            className="inline-flex items-center justify-center rounded-full hover:bg-gray-100 p-1 transition-colors"
+            className="inline-flex items-center justify-center rounded-full hover:bg-muted p-1 transition-colors"
             aria-label={`${label} status: ${getStatusText(attempt.status)}`}
           >
             {getStatusIcon(attempt.status)}
@@ -174,7 +174,7 @@ export function ConnectionStatusIndicator({
         <Button
           variant="ghost"
           size="sm"
-          className="h-auto py-1 px-2 hover:bg-gray-100"
+          className="h-auto py-1 px-2 hover:bg-muted"
         >
           <div className="flex items-center gap-1.5">
             {getStatusIcon(attempt.status)}

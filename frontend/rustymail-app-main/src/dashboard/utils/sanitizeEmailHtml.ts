@@ -5,6 +5,7 @@
 
 import DOMPurify from 'dompurify';
 import { API_BASE_URL } from '../../config/api';
+import { revealHiddenStyle } from './revealHiddenStyle';
 
 export interface SanitizeEmailOptions {
   showImages: boolean;
@@ -110,6 +111,18 @@ function neutralizeContrastAttrs(node: Element): void {
   }
 }
 
+/** Show text the email hides with inline styles (see revealHiddenStyle). */
+function revealHiddenText(node: Element): void {
+  const style = node.getAttribute('style');
+  if (!style) return;
+  const revealed = revealHiddenStyle(style);
+  if (revealed) {
+    node.setAttribute('style', revealed);
+  } else {
+    node.removeAttribute('style');
+  }
+}
+
 /** Holds an inline image URL that must be fetched with the API key. */
 export const AUTH_SRC_ATTRIBUTE = 'data-auth-src';
 
@@ -162,6 +175,7 @@ export function sanitizeEmailHtml(html: string, options: SanitizeEmailOptions): 
       node.setAttribute('rel', 'noopener noreferrer');
     }
     if (node instanceof Element) {
+      revealHiddenText(node);
       neutralizeContrastAttrs(node);
     }
   });
