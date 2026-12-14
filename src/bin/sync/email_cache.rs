@@ -28,7 +28,13 @@ pub(super) async fn uids_to_repair(
     folder_name: &str,
     account_id: &str,
 ) -> HashSet<u32> {
-    let lookup = uids_missing_attachment_details(pool, account_id, folder_name).await;
+    // A repair downloads the whole body, sometimes once per label on the same account.
+    const DEFAULT_REPAIR_LIMIT: u32 = 5;
+    let limit = std::env::var("RUSTYMAIL_ATTACHMENT_REPAIR_LIMIT")
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(DEFAULT_REPAIR_LIMIT);
+    let lookup = uids_missing_attachment_details(pool, account_id, folder_name, limit).await;
     lookup.unwrap_or_else(|e| {
         warn!(
             "Failed to look for mail missing attachment details in {}: {}",

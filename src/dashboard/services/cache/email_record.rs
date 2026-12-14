@@ -54,6 +54,7 @@ const MISSING_ATTACHMENT_DETAILS_SQL: &str = r#"
     JOIN folders f ON e.folder_id = f.id
     WHERE f.account_id = ? AND f.name = ?
       AND e.has_attachments = 1 AND e.attachment_parts IS NULL
+    ORDER BY e.uid ASC LIMIT ?
 "#;
 
 /// The fields of a fetched message that are worked out before it is stored.
@@ -241,10 +242,12 @@ pub async fn uids_missing_attachment_details(
     pool: &SqlitePool,
     account_id: &str,
     folder_name: &str,
+    limit: u32,
 ) -> Result<HashSet<u32>, sqlx::Error> {
     let uids: Vec<i64> = sqlx::query_scalar(MISSING_ATTACHMENT_DETAILS_SQL)
         .bind(account_id)
         .bind(folder_name)
+        .bind(limit)
         .fetch_all(pool)
         .await?;
     Ok(uids.into_iter().map(|uid| uid as u32).collect())

@@ -45,7 +45,7 @@ fn message_with_pdf() -> String {
 
 /// Run the real sync program on the test database, from a scratch directory so
 /// that its lock file and any `.env` stay out of the repository.
-async fn run_sync_program(test_name: &str) {
+async fn run_sync_program(test_name: &str, limit: u32) {
     let database = std::env::current_dir()
         .unwrap()
         .join(format!("test_data/mcp_{test_name}_test.db"));
@@ -54,6 +54,7 @@ async fn run_sync_program(test_name: &str) {
 
     // Async, so the fake IMAP server keeps answering while the program runs.
     let status = tokio::process::Command::new(env!("CARGO_BIN_EXE_rustymail-sync"))
+        .env("RUSTYMAIL_ATTACHMENT_REPAIR_LIMIT", limit.to_string())
         .arg("--database-url")
         .arg(format!("sqlite:{}", database.display()))
         .args(["--account", ACCOUNT, "--folder", "INBOX"])
@@ -75,7 +76,7 @@ async fn synced_mailbox(test_name: &str) -> web::Data<DashboardState> {
         .raw_bodies
         .insert(MESSAGE_ID.to_string(), message_with_pdf());
     register_fake_imap_account(&state, ACCOUNT, port).await;
-    run_sync_program(test_name).await;
+    run_sync_program(test_name, 5).await;
     state
 }
 
@@ -131,8 +132,61 @@ async fn mail_saved_without_attachment_details_is_repaired_by_the_next_sync() {
         sqlx::query(statement).execute(pool).await.unwrap();
     }
 
-    run_sync_program(name).await;
+    run_sync_program(name, 5).await;
 
     assert_pdf_found_by_type(&state).await;
+    cleanup_test_db(name);
+}
+
+#[tokio::test]
+#[serial]
+async fn repairs_drain_in_uid_order_without_limiting_new_mail() {
+    let name = "sync_repair_limit";
+    setup_test_env();
+    let state = create_test_dashboard_state(name).await;
+    let pool = state.cache_service.db_pool.as_ref().unwrap();
+    let messages = vec![(10, "<a@test>"), (20, "<b@test>"), (30, "<c@test>")];
+    let (port, mailbox) = spawn_fake_imap(messages.clone()).await;
+    for (_, id) in messages {
+        mailbox
+            .lock()
+            .unwrap()
+            .raw_bodies
+            .insert(id.into(), message_with_pdf().replace(MESSAGE_ID, id));
+    }
+    register_fake_imap_account(&state, ACCOUNT, port).await;
+    run_sync_program(name, 0).await;
+    let rows = sqlx::query("UPDATE emails SET attachment_parts = NULL")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert_eq!(rows.rows_affected(), 3);
+    {
+        let mut server = mailbox.lock().unwrap();
+        let id = "<new@test>";
+        server
+            .folders
+            .get_mut("INBOX")
+            .unwrap()
+            .push(super::fake_imap_server::FakeMessage {
+                uid: 40,
+                message_id: id.into(),
+            });
+        server
+            .raw_bodies
+            .insert(id.into(), message_with_pdf().replace(MESSAGE_ID, id));
+    }
+
+    // The first run fetches both old UIDs within budget and the newly arrived message.
+    for expected in [vec![10, 20, 40], vec![10, 20, 30, 40]] {
+        run_sync_program(name, 2).await;
+        let detailed: Vec<i64> = sqlx::query_scalar(
+            "SELECT uid FROM emails WHERE attachment_parts IS NOT NULL ORDER BY uid",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(detailed, expected);
+    }
     cleanup_test_db(name);
 }
