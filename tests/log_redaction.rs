@@ -127,6 +127,7 @@ async fn triage_never_logs_senders_subjects_or_model_reasons() {
         fuller_excerpt_chars: 500,
         owner_accounts: Vec::new(),
         platform_domains: Vec::new(),
+        auth_servers: Default::default(),
         junk_review: None,
     };
     let summary = runner

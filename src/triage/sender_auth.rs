@@ -26,8 +26,10 @@ pub enum SenderAuth {
 
 const AUTH_RESULTS: &str = "authentication-results";
 
+/// Whether the From address's domain vouched for the message, by the results
+/// the account's own server wrote (`trusted_auth`); Unknown without them.
 pub fn sender_auth(message: &TriageMessage) -> SenderAuth {
-    let Some(results) = message.header(AUTH_RESULTS) else {
+    let Some(checks) = &message.trusted_auth else {
         return SenderAuth::Unknown;
     };
     let from_org = message
@@ -35,8 +37,6 @@ pub fn sender_auth(message: &TriageMessage) -> SenderAuth {
         .rsplit_once('@')
         .map(|(_, domain)| registrable_domain(domain))
         .unwrap_or_default();
-    // The first part is the server's own name, which never reads as a check.
-    let checks = split_checks(&results.to_ascii_lowercase());
     if !from_org.is_empty()
         && checks
             .iter()
@@ -96,12 +96,43 @@ impl AuthCheck {
     }
 }
 
-/// The checks in the topmost Authentication-Results header, the one the owner's
-/// own server added (lower ones can be forged). The server's name, when written,
-/// comes first and never reads as a check.
-pub fn topmost_checks(message: &TriageMessage) -> Option<Vec<AuthCheck>> {
-    let results = message.header(AUTH_RESULTS)?;
-    Some(split_checks(&results.to_ascii_lowercase()))
+/// Believe the topmost Authentication-Results header only if one of `trusted`
+/// (the account's own receiving servers) wrote it, as RFC 8601 section 7.1
+/// asks: anyone can add the header, and only our server's is on top. Lower
+/// headers are never read, even when they name our server.
+///
+/// Sets `message.trusted_auth`. Returns the name of the server that wrote the
+/// header when it is not trusted, for the log.
+pub fn trust_results_from(message: &mut TriageMessage, trusted: &[String]) -> Option<String> {
+    message.trusted_auth = None;
+    let mut checks = split_checks(&message.header(AUTH_RESULTS)?.to_ascii_lowercase());
+    let writer = authserv_id(&checks[0]);
+    if trusted
+        .iter()
+        .any(|server| server.eq_ignore_ascii_case(&writer))
+    {
+        checks.remove(0);
+        message.trusted_auth = Some(checks);
+        None
+    } else {
+        Some(writer)
+    }
+}
+
+/// The server name (authserv-id) a header opens with, before its first `;`:
+/// one word, optionally followed by a version number. A first part holding a
+/// check (`dkim=pass ...`) names no server: Microsoft 365 writes it that way.
+fn authserv_id(first: &AuthCheck) -> String {
+    let mut words = first.text.split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (Some(name), None, None) if !name.contains('=') => name.to_string(),
+        (Some(name), Some(version), None)
+            if !name.contains('=') && version.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            name.to_string()
+        }
+        _ => String::from("(no server name)"),
+    }
 }
 
 /// The header split into its `;`-separated checks, per RFC 8601. Comments are kept apart from the check, and a quoted string

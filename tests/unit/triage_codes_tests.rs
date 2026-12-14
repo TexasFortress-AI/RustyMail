@@ -10,6 +10,7 @@ use rustymail::triage::codes::{expiring_code, is_due, stated_window};
 use rustymail::triage::message::TriageMessage;
 use rustymail::triage::model::parse_verdict;
 use rustymail::triage::rules::{apply_rules, SenderRules};
+use rustymail::triage::sender_auth::trust_results_from;
 use rustymail::triage::Bucket;
 
 const DEFAULT_WINDOW_HOURS: i64 = 24;
@@ -24,7 +25,10 @@ fn message(extra_headers: &str, from: &str, subject: &str, body: &str) -> Triage
          Date: Fri, 13 Nov 2026 10:00:00 +0000\r\nMessage-ID: <c@example.test>\r\n\
          Content-Type: text/plain; charset=utf-8\r\n\r\n{body}"
     );
-    TriageMessage::from_raw(1, raw.as_bytes(), 500).unwrap()
+    let mut message = TriageMessage::from_raw(1, raw.as_bytes(), 500).unwrap();
+    // As the runner does, trusting the test's receiving server.
+    trust_results_from(&mut message, &["mx.example.test".to_string()]);
+    message
 }
 
 fn arrival() -> chrono::DateTime<Utc> {

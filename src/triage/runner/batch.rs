@@ -51,6 +51,10 @@ impl<C: Classifier> TriageRunner<C> {
             if email.internal_date.is_some() {
                 message.received_at = email.internal_date;
             }
+            let trusted = self.auth_servers.for_account(account_id);
+            if let Some(writer) = trust_results_from(&mut message, trusted) {
+                summary.untrusted_auth_servers.insert(writer);
+            }
             message.from_correspondent = known.contains(&message.from_address);
             message.new_counterparty = is_new_counterparty(&message, known, &self.platform_domains);
             message.answered = flagged_answered.contains(&message.uid) || known.answered(&message);

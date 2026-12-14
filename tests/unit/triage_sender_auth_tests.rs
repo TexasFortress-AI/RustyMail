@@ -8,7 +8,7 @@
 use rustymail::triage::counterparty::is_new_counterparty;
 use rustymail::triage::message::TriageMessage;
 use rustymail::triage::people::KnownPeople;
-use rustymail::triage::sender_auth::{sender_auth, SenderAuth};
+use rustymail::triage::sender_auth::{sender_auth, trust_results_from, SenderAuth};
 
 const KNOWN_VENDOR: &str = "billing@vendor.example";
 
@@ -21,7 +21,10 @@ fn msg(from: &str, auth_results: &[&str]) -> TriageMessage {
         "{headers}From: {from}\r\nTo: owner@example.test\r\nSubject: Invoice 1042\r\n\
          Message-ID: <a@example.test>\r\n\r\nPlease pay invoice 1042.\r\n"
     );
-    TriageMessage::from_raw(1, raw.as_bytes(), 200).unwrap()
+    let mut message = TriageMessage::from_raw(1, raw.as_bytes(), 200).unwrap();
+    // As the runner does, trusting the test's receiving server.
+    trust_results_from(&mut message, &["mx.example.test".to_string()]);
+    message
 }
 
 fn known() -> KnownPeople {
@@ -162,9 +165,15 @@ fn a_semicolon_in_the_senders_envelope_address_cannot_add_a_check() {
 }
 
 #[test]
-fn a_header_without_a_server_name_is_still_read() {
-    let m = msg(KNOWN_VENDOR, &["dkim=pass header.d=vendor.example"]);
-    assert_eq!(sender_auth(&m), SenderAuth::Aligned);
+fn a_header_without_a_server_name_is_not_read() {
+    // Nothing says which server wrote it, so it cannot be the owner's server.
+    // Microsoft 365 writes its header in this shape.
+    for header in [
+        "dkim=pass header.d=vendor.example",
+        "dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=vendor.example;",
+    ] {
+        assert_eq!(sender_auth(&msg(KNOWN_VENDOR, &[header])), SenderAuth::Unknown, "{header}");
+    }
 }
 
 #[test]
@@ -176,9 +185,15 @@ fn a_stamped_header_without_an_aligned_pass_does_not_vouch_for_the_sender() {
         "mx.example.test; spf=hardfail",
         "mx.example.test; spf=pass; dkim=pass",
         "mx.example.test; dmarc=none header.from=vendor.example",
-        "dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=vendor.example;",
     ] {
-        assert_eq!(sender_auth(&msg(KNOWN_VENDOR, &[header])), SenderAuth::NotAligned, "{header}");
-        assert!(is_new_counterparty(&msg(KNOWN_VENDOR, &[header]), &known(), &[]), "{header}");
+        assert_eq!(
+            sender_auth(&msg(KNOWN_VENDOR, &[header])),
+            SenderAuth::NotAligned,
+            "{header}"
+        );
+        assert!(
+            is_new_counterparty(&msg(KNOWN_VENDOR, &[header]), &known(), &[]),
+            "{header}"
+        );
     }
 }

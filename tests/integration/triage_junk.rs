@@ -56,6 +56,7 @@ fn runner(
         fuller_excerpt_chars: 500,
         owner_accounts: Vec::new(),
         platform_domains: Vec::new(),
+        auth_servers: Default::default(),
         junk_review: None,
     }
 }

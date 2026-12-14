@@ -12,6 +12,7 @@
 //! and later runs only see UIDs above it.
 
 use super::answered::answered_uids;
+use super::auth_servers::TrustedAuthServers;
 use super::classifier::Classifier;
 use super::counterparty::{counterparty, is_new_counterparty};
 use super::destinations::FolderResolver;
@@ -23,6 +24,7 @@ use super::people::{owner_accounts, KnownPeople};
 use super::pinned::{stays_filed, stays_rescued};
 use super::rules::{apply_rules, bulk_mail_default, SenderRules};
 use super::scan::{advance, plan_scan, scan_window, select_uids};
+use super::sender_auth::trust_results_from;
 use super::store::{bare_message_id, MessageRef, TriageStore, Watermark};
 use super::{Bucket, Proposal, ProposalSource};
 use crate::imap::account_connect::ImapAccount;
@@ -61,6 +63,9 @@ pub struct AccountSummary {
     /// Spam-folder review: messages triage itself filed as Spam (they stay
     /// unless the owner corrects them).
     pub filed_by_triage: usize,
+    /// Servers that wrote a message's topmost Authentication-Results without
+    /// being trusted for this account (their results were ignored).
+    pub untrusted_auth_servers: std::collections::BTreeSet<String>,
 }
 
 /// Which folder a pass reads, and what a verdict there means.
@@ -101,6 +106,8 @@ pub struct TriageRunner<C: Classifier> {
     /// Domains of platforms that deliver mail on someone's behalf; for their
     /// mail the counterparty is the person in Reply-To.
     pub platform_domains: Vec<String>,
+    /// The receiving servers whose Authentication-Results each account believes.
+    pub auth_servers: TrustedAuthServers,
     /// Review each account's spam folder too (TRIAGE_REVIEW_JUNK), finding
     /// the folder through this map; None turns the review off.
     pub junk_review: Option<FolderMap>,
@@ -268,6 +275,27 @@ impl<C: Classifier> TriageRunner<C> {
             }
         }
         summary.watermark = watermark;
+        self.report_untrusted_auth_servers(&summary);
         Ok(summary)
+    }
+
+    /// Say once per pass when no trusted server is configured for an account,
+    /// naming the servers that wrote its mail's results (which were ignored).
+    fn report_untrusted_auth_servers(&self, summary: &AccountSummary) {
+        let seen = &summary.untrusted_auth_servers;
+        if self.auth_servers.for_account(&summary.account).is_empty() && !seen.is_empty() {
+            warn!(
+                "{}: TRIAGE_AUTHSERV_IDS trusts no server for this account, so no \
+                 Authentication-Results were believed; they were written by: {}",
+                summary.account,
+                seen.iter().cloned().collect::<Vec<_>>().join(", ")
+            );
+        } else if !seen.is_empty() {
+            info!(
+                "{}: ignored Authentication-Results from untrusted writers: {}",
+                summary.account,
+                seen.iter().cloned().collect::<Vec<_>>().join(", ")
+            );
+        }
     }
 }
