@@ -133,10 +133,7 @@ impl AtomicImapOperations {
         // Step 2: Verify message exists before proceeding
         let search_results = self.session.search_emails(&format!("UID {}", uid)).await?;
         if !search_results.contains(&uid) {
-            return Err(ImapError::MissingData(format!(
-                "Message UID {} not found in {}",
-                uid, from_folder
-            )));
+            return Err(ImapError::EmailNotFound(vec![uid]));
         }
 
         // Step 3: Copy to destination (log this operation)

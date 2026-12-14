@@ -49,10 +49,7 @@ impl MoveVerifier {
     ) -> Result<PendingMove, ImapError> {
         self.session.select_folder(from_folder).await?;
         if !self.selected_folder_contains(uid).await? {
-            return Err(ImapError::MissingData(format!(
-                "Message UID {} not found in {}",
-                uid, from_folder
-            )));
+            return Err(ImapError::EmailNotFound(vec![uid]));
         }
         let message_id = self.message_id_or_none(uid).await;
         let destination = self.session.select_folder(to_folder).await?;

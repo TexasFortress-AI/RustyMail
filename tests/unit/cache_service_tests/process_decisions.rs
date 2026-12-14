@@ -379,7 +379,6 @@ async fn a_decision_that_cannot_be_carried_out_is_refused_before_anything_change
             "a folder that does not exist",
             to("Jobs/Nowhere", Outcome::File),
         ),
-        ("no trash folder", request(Outcome::Trash, &[7])),
         (
             "a follow-up without a title",
             DecideRequest {
@@ -401,6 +400,11 @@ async fn a_decision_that_cannot_be_carried_out_is_refused_before_anything_change
             "{case}: {result:?}"
         );
     }
+    // Trash requires the server's LIST, so an offline account cannot resolve it.
+    assert!(matches!(
+        processor.decide(&request(Outcome::Trash, &[7])).await,
+        Err(ProcessError::Mail(_))
+    ));
     let unreachable = processor.decide(&to(CLIENT_FOLDER, Outcome::File)).await;
     assert!(
         matches!(unreachable, Err(ProcessError::Mail(_))),

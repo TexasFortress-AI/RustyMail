@@ -98,10 +98,6 @@ pub async fn send_email(
     body: web::Json<crate::dashboard::services::SendEmailRequest>,
 ) -> Result<impl Responder, ApiError> {
     use chrono::Utc;
-    use lettre::{
-        message::{header, header::ContentType, Mailbox, MultiPart, SinglePart},
-        Message,
-    };
 
     // REQUIRE account_email parameter - do NOT fall back to default account
     // This prevents accidentally sending from the wrong account
@@ -125,78 +121,14 @@ pub async fn send_email(
         .map_err(|e| ApiError::NotFound(format!("Account not found: {}", e)))?;
     drop(account_service);
 
-    // Build from address with properly quoted display name
-    let from_mailbox: Mailbox = if account.display_name.is_empty() {
-        account
-            .email_address
-            .parse()
-            .map_err(|e| ApiError::InternalError(format!("Invalid from address: {}", e)))?
-    } else {
-        let quoted_name = if account
-            .display_name
-            .contains(|c: char| "()<>[]:;@\\,\"".contains(c))
-        {
-            format!("\"{}\"", account.display_name.replace('\"', "\\\""))
-        } else {
-            account.display_name.clone()
-        };
-        format!("{} <{}>", quoted_name, account.email_address)
-            .parse()
-            .map_err(|e| ApiError::InternalError(format!("Invalid from address: {}", e)))?
-    };
-
-    // Build email message
-    let mut email_builder = Message::builder()
-        .from(from_mailbox)
-        .message_id(Some(
-            crate::dashboard::services::message_id::new_message_id(&account.email_address),
-        ))
-        .subject(&request.subject);
-
-    // Add recipients
-    for to_addr in &request.to {
-        email_builder = email_builder.to(to_addr
-            .parse()
-            .map_err(|e| ApiError::BadRequest(format!("Invalid to address {}: {}", to_addr, e)))?);
-    }
-    if let Some(cc_addrs) = &request.cc {
-        for cc_addr in cc_addrs {
-            email_builder = email_builder.cc(cc_addr.parse().map_err(|e| {
-                ApiError::BadRequest(format!("Invalid cc address {}: {}", cc_addr, e))
-            })?);
-        }
-    }
-    if let Some(bcc_addrs) = &request.bcc {
-        for bcc_addr in bcc_addrs {
-            email_builder = email_builder.bcc(bcc_addr.parse().map_err(|e| {
-                ApiError::BadRequest(format!("Invalid bcc address {}: {}", bcc_addr, e))
-            })?);
-        }
-    }
-
-    // Build multipart body
-    let email = if let Some(html_body) = &request.body_html {
-        email_builder
-            .multipart(
-                MultiPart::alternative()
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_PLAIN)
-                            .body(request.body.clone()),
-                    )
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_HTML)
-                            .body(html_body.clone()),
-                    ),
-            )
-            .map_err(|e| ApiError::InternalError(format!("Failed to build email: {}", e)))?
-    } else {
-        email_builder
-            .header(ContentType::TEXT_PLAIN)
-            .body(request.body.clone())
-            .map_err(|e| ApiError::InternalError(format!("Failed to build email: {}", e)))?
-    };
+    let email = crate::dashboard::services::smtp::compose_message(&account, &request).map_err(
+        |e| match e {
+            crate::dashboard::services::SmtpError::InvalidAddress(message) => {
+                ApiError::BadRequest(format!("Invalid {}", message))
+            }
+            other => ApiError::InternalError(format!("Failed to build email: {}", other)),
+        },
+    )?;
 
     // Get message ID and raw bytes
     let message_id = email.headers().get_raw("Message-ID").map(|v| v.to_string());
@@ -250,6 +182,42 @@ pub async fn send_email(
                 e
             )))
         }
+    }
+}
+
+/// Save a message to the account's Drafts folder for the owner to review and
+/// send; nothing is sent. Takes the same body as `send_email`, including
+/// `in_reply_to` and `references` for a reply.
+pub async fn save_draft(
+    state: Data<DashboardState>,
+    query: web::Query<SendEmailQueryParams>,
+    body: web::Json<crate::dashboard::services::SendEmailRequest>,
+) -> Result<impl Responder, ApiError> {
+    use crate::dashboard::services::SmtpError;
+    let account_email = query.account_email.as_ref().ok_or_else(|| {
+        ApiError::BadRequest("account_email query parameter is required".to_string())
+    })?;
+    info!("Saving a draft for account: {}", account_email);
+    match state
+        .smtp_service
+        .save_draft(account_email, &body.into_inner())
+        .await
+    {
+        Ok(message_id) => Ok(HttpResponse::Ok().json(serde_json::json!({
+            "success": true,
+            "data": { "message_id": message_id, "saved_to": "Drafts" },
+        }))),
+        Err(SmtpError::AccountNotFound(account)) => Err(ApiError::NotFound(format!(
+            "Account not found: {}",
+            account
+        ))),
+        Err(SmtpError::InvalidAddress(message)) => {
+            Err(ApiError::BadRequest(format!("Invalid {}", message)))
+        }
+        Err(e) => Err(ApiError::InternalError(format!(
+            "Failed to save draft: {}",
+            e
+        ))),
     }
 }
 

@@ -8,13 +8,17 @@
 use super::*;
 
 impl SmtpService {
-    /// Send email via SMTP only (no IMAP operations) - used by outbox worker
-    /// This method ONLY sends the email via SMTP and does not save to any IMAP folders
-    pub async fn send_email_smtp_only(
+    /// Deliver a stored message exactly as it is, over SMTP only (no IMAP
+    /// operations) - used by the outbox worker. The copy saved to Sent and the
+    /// Message-ID reported to the sender are then the ones recipients get.
+    /// `recipients` is every To, Cc and Bcc address: the stored message has no
+    /// Bcc header, so Bcc recipients are reached through the envelope alone.
+    pub async fn send_stored_email(
         &self,
         account_email: &str,
-        request: SendEmailRequest,
-    ) -> Result<String, SmtpError> {
+        recipients: &[String],
+        raw_message: &[u8],
+    ) -> Result<(), SmtpError> {
         // Get account details
         // Read the account, then release the lock: the Outbox, Sent and IMAP
         // helpers called below take it themselves, and a Tokio mutex is not
@@ -44,84 +48,7 @@ impl SmtpService {
         let smtp_port = account.smtp_port.unwrap_or(587) as u16;
         let use_starttls = account.smtp_use_starttls.unwrap_or(true);
 
-        // Build from address with properly quoted display name
-        let from_mailbox: Mailbox = if account.display_name.is_empty() {
-            account
-                .email_address
-                .parse()
-                .map_err(|e| SmtpError::ConfigError(format!("Invalid from address: {}", e)))?
-        } else {
-            let quoted_name = if account
-                .display_name
-                .contains(|c: char| "()<>[]:;@\\,\"".contains(c))
-            {
-                format!("\"{}\"", account.display_name.replace('\"', "\\\""))
-            } else {
-                account.display_name.clone()
-            };
-            format!("{} <{}>", quoted_name, account.email_address)
-                .parse()
-                .map_err(|e| SmtpError::ConfigError(format!("Invalid from address: {}", e)))?
-        };
-
-        // Build email message
-        let mut email_builder = Message::builder()
-            .from(from_mailbox)
-            .message_id(Some(new_message_id(&account.email_address)))
-            .subject(&request.subject);
-
-        // Add To recipients
-        for to_addr in &request.to {
-            email_builder = email_builder.to(to_addr.parse().map_err(|e| {
-                SmtpError::ConfigError(format!("Invalid to address {}: {}", to_addr, e))
-            })?);
-        }
-
-        // Add CC recipients
-        if let Some(cc_addrs) = &request.cc {
-            for cc_addr in cc_addrs {
-                email_builder = email_builder.cc(cc_addr.parse().map_err(|e| {
-                    SmtpError::ConfigError(format!("Invalid cc address {}: {}", cc_addr, e))
-                })?);
-            }
-        }
-
-        // Add BCC recipients
-        if let Some(bcc_addrs) = &request.bcc {
-            for bcc_addr in bcc_addrs {
-                email_builder = email_builder.bcc(bcc_addr.parse().map_err(|e| {
-                    SmtpError::ConfigError(format!("Invalid bcc address {}: {}", bcc_addr, e))
-                })?);
-            }
-        }
-
-        // Build multipart body (plain text + optional HTML)
-        let email = if let Some(html_body) = &request.body_html {
-            email_builder.multipart(
-                MultiPart::alternative()
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_PLAIN)
-                            .body(request.body.clone()),
-                    )
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_HTML)
-                            .body(html_body.clone()),
-                    ),
-            )?
-        } else {
-            email_builder
-                .header(ContentType::TEXT_PLAIN)
-                .body(request.body.clone())?
-        };
-
-        // Get message ID before sending
-        let message_id = email
-            .headers()
-            .get_raw("Message-ID")
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "unknown".to_string());
+        let envelope = stored_message_envelope(&account.email_address, recipients)?;
 
         // Build SMTP transport
         let creds = Credentials::new(smtp_user.clone(), smtp_pass.clone());
@@ -132,12 +59,11 @@ impl SmtpService {
                 .credentials(creds)
                 .build();
 
-        // Send via SMTP (no IMAP operations)
-        log::info!("Sending email via SMTP only (no IMAP operations)...");
-        mailer.send(email).await?;
+        log::info!("Sending stored email via SMTP only (no IMAP operations)...");
+        mailer.send_raw(&envelope, raw_message).await?;
         log::info!("Email sent successfully via SMTP");
 
-        Ok(message_id)
+        Ok(())
     }
 
     pub async fn test_smtp_connection(&self, account_email: &str) -> Result<(), SmtpError> {
@@ -179,4 +105,23 @@ impl SmtpService {
 
         Ok(())
     }
+}
+
+/// The SMTP envelope for a stored message: the account as sender, and every
+/// recipient, Bcc included.
+fn stored_message_envelope(
+    account_email: &str,
+    recipients: &[String],
+) -> Result<lettre::address::Envelope, SmtpError> {
+    let parse = |address: &str| {
+        address
+            .parse::<lettre::Address>()
+            .map_err(|e| SmtpError::ConfigError(format!("Invalid address {}: {}", address, e)))
+    };
+    let to = recipients
+        .iter()
+        .map(|r| parse(r))
+        .collect::<Result<Vec<_>, _>>()?;
+    lettre::address::Envelope::new(Some(parse(account_email)?), to)
+        .map_err(|e| SmtpError::ConfigError(format!("Invalid envelope: {}", e)))
 }

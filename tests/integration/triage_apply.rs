@@ -199,6 +199,39 @@ async fn a_model_proposal_exactly_at_the_confidence_threshold_moves() {
 
 #[tokio::test]
 #[serial]
+async fn mail_the_owner_already_moved_is_dropped_not_failed() {
+    // The owner filed the scam themselves before the apply ran.
+    let (client, mailbox, store) = proposed_inbox().await;
+    mailbox
+        .lock()
+        .unwrap()
+        .folders
+        .get_mut("INBOX")
+        .unwrap()
+        .retain(|m| m.uid != 4);
+    let summary = apply_account(
+        &store,
+        &client,
+        ACCOUNT,
+        "INBOX",
+        &FolderMap::default(),
+        &default_options(),
+    )
+    .await
+    .unwrap();
+    assert!(summary.failures.is_empty(), "{:?}", summary.failures);
+    assert_eq!(summary.gone, 1, "the report says one was already gone");
+    assert_eq!(summary.moved, 2, "the other moves still happen");
+    let pending = store.proposals_to_apply(ACCOUNT, "INBOX").await.unwrap();
+    assert!(
+        pending.iter().all(|p| p.uid != 4),
+        "its proposal is dropped, so later applies don't retry it"
+    );
+    assert!(!ids_in(&mailbox, "Spam").contains(&"<scam@x.test>".to_string()));
+}
+
+#[tokio::test]
+#[serial]
 async fn a_move_the_server_only_claims_is_reported_and_stays_pending() {
     let (client, mailbox, store) = proposed_inbox().await;
     mailbox.lock().unwrap().move_behavior = MoveBehavior::IgnoreMove;
