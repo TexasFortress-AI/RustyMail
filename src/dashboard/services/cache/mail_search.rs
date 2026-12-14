@@ -59,6 +59,46 @@ impl CacheService {
         }))
     }
 
+    /// MCP returns individual messages in one account, optionally in one exact
+    /// folder. Use the dashboard's index, query rules and column weights without
+    /// grouping conversations or broadening the caller's folder to descendants.
+    pub async fn search_indexed_emails_for_account(
+        &self,
+        folder_name: &str,
+        query: &str,
+        limit: usize,
+        account_id: &str,
+    ) -> Result<Vec<CachedEmail>, CacheError> {
+        let Some(expression) = fts_match_expression(&parse_query(query)) else {
+            return Ok(Vec::new());
+        };
+        let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
+        let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+            "SELECT e.* FROM email_search JOIN emails e ON e.id = email_search.rowid \
+             JOIN folders f ON f.id = e.folder_id WHERE email_search MATCH ",
+        );
+        qb.push_bind(expression)
+            .push(" AND f.account_id = ")
+            .push_bind(account_id);
+        if !folder_name.is_empty() {
+            let Some(folder) = self
+                .get_folder_from_cache_for_account(folder_name, account_id)
+                .await
+            else {
+                return Ok(Vec::new());
+            };
+            qb.push(" AND e.folder_id = ").push_bind(folder.id);
+        }
+        qb.push(" ORDER BY ")
+            .push(relevance_sql())
+            .push(", e.id DESC LIMIT ");
+        qb.push_bind(i64::try_from(limit).unwrap_or(i64::MAX));
+
+        self.index_pending_emails().await?;
+        let rows = qb.build().fetch_all(pool).await?;
+        Ok(Self::cached_search_results(rows))
+    }
+
     /// Finds mail by the typed text and the filters, best match first, one entry per
     /// conversation. Without text, the filters alone select mail, newest first.
     pub async fn search_mail(
@@ -121,11 +161,16 @@ struct ScoredHit {
     score: f64,
 }
 
-fn matched_columns() -> String {
+fn relevance_sql() -> String {
     let weights = COLUMN_WEIGHTS.map(|w| w.to_string()).join(", ");
+    format!("bm25(email_search, {weights})")
+}
+
+fn matched_columns() -> String {
+    let relevance = relevance_sql();
     let (start, end) = (HIT_START as u32, HIT_END as u32);
     format!(
-        ", bm25(email_search, {weights}) AS relevance, \
+        ", {relevance} AS relevance, \
          highlight(email_search, {SUBJECT_COLUMN}, char({start}), char({end})) AS subject_marked, \
          snippet(email_search, {BODY_COLUMN}, char({start}), char({end}), '{SNIPPET_ELLIPSIS}', {SNIPPET_WORDS}) AS body_marked"
     )
