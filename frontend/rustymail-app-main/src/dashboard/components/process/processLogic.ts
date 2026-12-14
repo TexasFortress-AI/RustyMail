@@ -48,8 +48,19 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
   defer: 'Defer to a task',
   delegate: 'Delegate',
   forward: 'Forward',
-  trash: 'Trash',
+  trash: 'Delete',
 };
+
+// The empty choice keeps Delete. An archive destination is always chosen by
+// the owner, never inferred from a provider or folder name.
+export const archiveKey = (accountId: string) => `rustymail_process_archive:${accountId}`;
+
+export function removalChoice(archive: string, folders: string[]) {
+  if (!archive) return { outcome: 'trash' as const, folder: null, label: 'Delete' };
+  // A stale selection must never silently turn Archive into Delete.
+  if (!folders.includes(archive)) return null;
+  return { outcome: 'file' as const, folder: { folder: archive, isNew: false }, label: 'Archive' };
+}
 
 // Skipped mails go to the end of the queue, in the order they were skipped.
 export function queueOrder(items: QueueItem[], skippedUids: number[]): QueueItem[] {

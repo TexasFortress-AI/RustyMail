@@ -21,7 +21,7 @@ import DecisionPanel, { type DecisionDetails, type PanelMode } from './DecisionP
 import type { PickedFolder } from './FolderPicker';
 import ProcessBatches from './ProcessBatches';
 import ProcessOneCard from './ProcessOneCard';
-import { actionForKey, queueOrder, type ProcessAction } from './processLogic';
+import { actionForKey, archiveKey, removalChoice, queueOrder, type ProcessAction } from './processLogic';
 import { useProcessDecisions, type DecisionChoices } from './useProcessDecisions';
 import { PROCESS_FOLDER, fetchMailText, useForgetFolder, useProcessQueue, type MailText } from './useProcessQueue';
 import type { Outcome, QueueItem } from './processTypes';
@@ -51,12 +51,25 @@ interface ProcessScreenProps {
   onAddAccount: () => void;
 }
 
-const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }) => {
+const ProcessScreen: React.FC<ProcessScreenProps> = (props) => {
+  const { currentAccount } = useAccount();
+  return <AccountProcess key={currentAccount?.id} {...props} />;
+};
+
+const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }) => {
   const { currentAccount } = useAccount();
   const accountId = currentAccount?.id;
   const { data: queue, isLoading, isError } = useProcessQueue(accountId);
   const { data: foldersData } = useCachedFolders(accountId);
   const allFolders = foldersData?.folders ?? [];
+  const [archive, setArchive] = useState(() => accountId ? localStorage.getItem(archiveKey(accountId)) ?? '' : '');
+  const destinations = allFolders.filter((name) => name.toUpperCase() !== PROCESS_FOLDER);
+  const removal = removalChoice(archive, destinations);
+  const chooseArchive = (folder: string) => {
+    if (!accountId) return;
+    localStorage.setItem(archiveKey(accountId), folder);
+    setArchive(folder);
+  };
   const { decide, undo, last, isBusy } = useProcessDecisions(accountId);
   const forgetFolder = useForgetFolder(accountId);
   const [lane, setLane] = useState<LaneTab>('one');
@@ -85,6 +98,10 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
     const folder = suggestedFolder(item);
     switch (action) {
       case 'accept':
+        if (item.outcome === 'trash') {
+          if (removal) void decide([item], removal.outcome, { folder: removal.folder });
+          return;
+        }
         if (item.outcome === 'file' && folder) return void decide([item], 'file', { folder });
         return act(item.outcome);
       case 'file':
@@ -162,6 +179,23 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
             </Button>
           )}
         </div>
+        {accountId && (
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            Trash suggestions
+            <select
+              className="min-w-0 flex-1 rounded-md border bg-background p-1.5 text-foreground"
+              value={archive}
+              disabled={isBusy}
+              onChange={(event) => chooseArchive(event.target.value)}
+            >
+              <option value="">Delete (move to Trash)</option>
+              {!removal && <option disabled value={archive}>Choose another archive folder</option>}
+              <optgroup label="Archive in">
+                {destinations.map((name) => <option key={name} value={name}>Archive in {name}</option>)}
+              </optgroup>
+            </select>
+          </label>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card p-4">
           {!accountId && (
             <div className="space-y-3 text-sm text-muted-foreground">
@@ -177,7 +211,14 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
             <p className="text-sm text-muted-foreground">Nothing left to decide one at a time.</p>
           )}
           {lane === 'one' && item && !panel && (
-            <ProcessOneCard item={item} position={`1 of ${ordered.length}`} isBusy={isBusy} onAction={act} />
+            <ProcessOneCard
+              removal={removal}
+              item={item}
+              position={`1 of ${ordered.length}`}
+              isBusy={isBusy}
+              onAction={act}
+              onArchive={() => removal?.folder && void decide([item], 'file', { folder: removal.folder })}
+            />
           )}
           {lane === 'one' && item && panel && (
             <DecisionPanel
@@ -197,6 +238,7 @@ const ProcessScreen: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount })
           {lane === 'batches' && (
             <ProcessBatches
               batches={batches}
+              removal={removal}
               allFolders={allFolders}
               isBusy={isBusy}
               firstApproveRef={firstBatchApprove}

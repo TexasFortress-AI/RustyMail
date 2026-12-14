@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/useNow';
 import { hitDate } from '../search/searchQuery';
 import FolderPicker, { type PickedFolder } from './FolderPicker';
+import type { removalChoice } from './processLogic';
 import type { Batch, Outcome } from './processTypes';
 
 export interface BatchApproval {
@@ -23,6 +24,7 @@ export interface BatchApproval {
 }
 
 interface BatchGroupProps {
+  removal: ReturnType<typeof removalChoice>;
   batch: Batch;
   allFolders: string[];
   isBusy: boolean;
@@ -33,7 +35,7 @@ interface BatchGroupProps {
   onForgetFolder: (batch: Batch) => void;
 }
 
-const BatchGroup: React.FC<BatchGroupProps> = ({ batch, allFolders, isBusy, isFirst, approveRef, onApprove, onForgetFolder }) => {
+const BatchGroup: React.FC<BatchGroupProps> = ({ batch, removal, allFolders, isBusy, isFirst, approveRef, onApprove, onForgetFolder }) => {
   const now = useNow();
   const suggested = batch.folders[0]?.folder;
   const [pulledOut, setPulledOut] = useState<number[]>([]);
@@ -42,7 +44,11 @@ const BatchGroup: React.FC<BatchGroupProps> = ({ batch, allFolders, isBusy, isFi
   const [isChoosing, setIsChoosing] = useState(false);
   const uids = batch.items.map((item) => item.uid).filter((uid) => !pulledOut.includes(uid));
   const isTrash = batch.outcome === 'trash';
-  const canApprove = uids.length > 0 && (isTrash || folder !== null) && !isBusy;
+  const choice = isTrash ? removal : { outcome: batch.outcome, folder };
+  const canApprove = uids.length > 0 && (isTrash ? !!choice : folder !== null) && !isBusy;
+  const approval = isTrash
+    ? removal ? `${removal.label} all ${uids.length}` : 'Choose an archive folder'
+    : folder ? `File all ${uids.length} in ${folder.folder}` : 'Choose a folder first';
   const togglePulledOut = (uid: number) =>
     setPulledOut((current) => (current.includes(uid) ? current.filter((other) => other !== uid) : [...current, uid]));
 
@@ -59,13 +65,23 @@ const BatchGroup: React.FC<BatchGroupProps> = ({ batch, allFolders, isBusy, isFi
               {isChoosing ? 'Done choosing' : 'Choose folder…'}
             </Button>
           )}
+          {isTrash && removal?.outcome !== 'trash' && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!uids.length || isBusy}
+              onClick={() => onApprove({ batch, uids, outcome: 'trash', folder: null, remember: false })}
+            >
+              Delete all {uids.length}
+            </Button>
+          )}
           <Button
             size="sm"
             disabled={!canApprove}
             ref={approveRef}
-            onClick={() => onApprove({ batch, uids, outcome: batch.outcome, folder: isTrash ? null : folder, remember })}
+            onClick={() => choice && onApprove({ batch, uids, outcome: choice.outcome, folder: choice.folder, remember: !isTrash && remember })}
           >
-            {isTrash ? `Trash all ${uids.length}` : folder ? `File all ${uids.length} in ${folder.folder}` : 'Choose a folder first'}
+            {approval}
             {isFirst && <kbd className="ml-2 text-xs opacity-70">A</kbd>}
           </Button>
         </div>
@@ -113,6 +129,7 @@ const BatchGroup: React.FC<BatchGroupProps> = ({ batch, allFolders, isBusy, isFi
 };
 
 interface ProcessBatchesProps {
+  removal: ReturnType<typeof removalChoice>;
   batches: Batch[];
   allFolders: string[];
   isBusy: boolean;
@@ -121,12 +138,13 @@ interface ProcessBatchesProps {
   onForgetFolder: (batch: Batch) => void;
 }
 
-const ProcessBatches: React.FC<ProcessBatchesProps> = ({ batches, allFolders, isBusy, firstApproveRef, onApprove, onForgetFolder }) => (
+const ProcessBatches: React.FC<ProcessBatchesProps> = ({ batches, removal, allFolders, isBusy, firstApproveRef, onApprove, onForgetFolder }) => (
   <div className="space-y-3 overflow-y-auto" data-testid="process-batches">
     {batches.map((batch, index) => (
       <BatchGroup
         key={batch.key}
         batch={batch}
+        removal={removal}
         allFolders={allFolders}
         isBusy={isBusy}
         isFirst={index === 0}
