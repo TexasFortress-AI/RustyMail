@@ -213,13 +213,12 @@ impl OAuthService {
             .as_ref()
             .ok_or(OAuthError::NotConfigured)?;
 
-        let scopes = MICROSOFT_SCOPES.join(" ");
-
+        // Omit the optional scope on refresh to reuse the original grant.
+        // Older grants used office365.com and did not request identity scopes.
         let mut params = ms_config.client_fields();
         params.extend([
             ("refresh_token", refresh_token),
             ("grant_type", "refresh_token"),
-            ("scope", scopes.as_str()),
         ]);
 
         debug!("Refreshing Microsoft OAuth2 access token");

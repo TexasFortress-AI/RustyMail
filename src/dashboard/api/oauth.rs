@@ -7,7 +7,7 @@
 
 use actix_web::http::header;
 use actix_web::{web, HttpResponse};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 
@@ -21,12 +21,10 @@ struct AuthorizeResponse {
     state: String,
 }
 
-/// Query parameters from the Microsoft OAuth callback.
 /// Query of the authorize endpoint.
 #[derive(Debug, Deserialize)]
 pub struct AuthorizeQuery {
-    /// The account being signed in. Optional: without it the callback reads the address
-    /// from the access token, which works for Microsoft 365 but not for Outlook.com.
+    /// If supplied, this must match the address Microsoft returns in the ID token.
     pub email: Option<String>,
 }
 
@@ -163,23 +161,33 @@ pub async fn microsoft_callback(
         token_response.expires_in
     );
 
-    // Extract email from the JWT access token's preferred_username claim
-    // The account the dashboard named comes first: an Outlook.com access token is opaque.
-    let email = match named_email.or_else(|| extract_email_from_jwt(&token_response.access_token)) {
-        Some(e) => e,
-        None => {
-            error!("Could not extract email from access token JWT");
-            return HttpResponse::Found()
-                .insert_header((
-                    header::LOCATION,
-                    format!(
-                        "{}/?oauth=error&message=Could+not+identify+account+email",
-                        base_url
-                    ),
-                ))
-                .finish();
-        }
+    // A login hint does not control which account the browser signs in.
+    // Check the token endpoint's identity before touching either account.
+    let signed_in = token_response
+        .id_token
+        .as_deref()
+        .and_then(extract_email_from_jwt);
+    let Some(signed_in) = signed_in else {
+        return HttpResponse::Found()
+            .insert_header((
+                header::LOCATION,
+                format!("{base_url}/?oauth=error&message=Could+not+identify+Microsoft+account"),
+            ))
+            .finish();
     };
+    let email = named_email.unwrap_or_else(|| signed_in.clone());
+    if !signed_in.eq_ignore_ascii_case(&email) {
+        let message = format!("Microsoft signed in as {signed_in}. Please sign in as {email}.");
+        return HttpResponse::Found()
+            .insert_header((
+                header::LOCATION,
+                format!(
+                    "{base_url}/?oauth=error&message={}",
+                    urlencoding::encode(&message)
+                ),
+            ))
+            .finish();
+    }
 
     // Compute expiry as Unix timestamp
     let expires_at = chrono::Utc::now().timestamp() + token_response.expires_in as i64;
@@ -234,37 +242,29 @@ pub async fn microsoft_callback(
         .finish()
 }
 
-/// Extract the `preferred_username` (email) from a Microsoft JWT access token.
-///
-/// Microsoft access tokens are JWTs with 3 base64url-encoded segments.
-/// We decode the payload (segment 1) and extract the `preferred_username` field.
-/// No signature verification needed — we just received this from Microsoft's token endpoint.
+/// Read only the ID token returned directly by the configured token endpoint
+/// during the code exchange. The mail access token may be opaque.
 fn extract_email_from_jwt(token: &str) -> Option<String> {
-    let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 {
+    let mut parts = token.split('.');
+    let (header, payload, signature) = (parts.next()?, parts.next()?, parts.next()?);
+    if header.is_empty() || signature.is_empty() || parts.next().is_some() {
         return None;
     }
-
-    // JWT uses base64url encoding (no padding). The base64 crate's STANDARD
-    // engine expects standard base64 with padding, so convert URL-safe chars.
-    let payload_b64 = parts[1].replace('-', "+").replace('_', "/");
-
-    // Add padding if needed
-    let padded = match payload_b64.len() % 4 {
-        2 => format!("{}==", payload_b64),
-        3 => format!("{}=", payload_b64),
-        _ => payload_b64,
-    };
-
-    let decoded = BASE64.decode(&padded).ok()?;
-    let payload: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
-
-    // Microsoft tokens use "preferred_username" for the user's email, or fall back to "upn"
-    payload
-        .get("preferred_username")
-        .or_else(|| payload.get("upn"))
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
+    let decoded = URL_SAFE_NO_PAD.decode(payload).ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
+    let address = claims
+        .get("email")
+        .or_else(|| claims.get("preferred_username"))?
+        .as_str()?;
+    let (local, domain) = address.split_once('@')?;
+    if local.is_empty()
+        || domain.is_empty()
+        || domain.contains('@')
+        || address.contains(char::is_whitespace)
+    {
+        return None;
+    }
+    Some(address.to_owned())
 }
 
 /// GET /api/dashboard/oauth/status
@@ -303,8 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_email_upn_fallback() {
-        let jwt = fake_jwt(r#"{"upn":"admin@contoso.com","sub":"abc"}"#);
+    fn test_email_takes_priority_over_preferred_username() {
+        let jwt =
+            fake_jwt(r#"{"email":"admin@contoso.com","preferred_username":"other@contoso.com"}"#);
         assert_eq!(
             extract_email_from_jwt(&jwt),
             Some("admin@contoso.com".to_string())
@@ -321,5 +322,9 @@ mod tests {
     fn test_extract_email_invalid_jwt() {
         assert_eq!(extract_email_from_jwt("not-a-jwt"), None);
         assert_eq!(extract_email_from_jwt(""), None);
+        assert_eq!(
+            extract_email_from_jwt(&fake_jwt(r#"{"preferred_username":"not-an-address"}"#)),
+            None
+        );
     }
 }

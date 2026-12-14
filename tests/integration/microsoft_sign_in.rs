@@ -11,6 +11,7 @@ use super::autodiscovery_and_oauth::{state_with_oauth, EnvGuard};
 use super::fake_imap_server::spawn_fake_imap;
 use super::mcp_http::{cleanup_test_db, create_test_dashboard_state, setup_test_env};
 use actix_web::{test, web, App, HttpResponse, HttpServer};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rustymail::dashboard::api::routes;
 use rustymail::dashboard::services::oauth_config::{
     OAuthConfig, OAuthProviderConfig, MICROSOFT_PROVIDER,
@@ -30,14 +31,28 @@ async fn spawn_token_server() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = HttpServer::new(|| {
-        App::new().default_service(web::to(|| async {
-            HttpResponse::Ok().json(json!({
-                "access_token": OPAQUE_TOKEN,
-                "refresh_token": "stub-refresh-token",
-                "expires_in": 3600,
-                "token_type": "Bearer"
-            }))
-        }))
+        App::new().default_service(web::to(
+            |form: web::Form<std::collections::HashMap<String, String>>| async move {
+                let email = match form.get("code").map(String::as_str) {
+                    Some("wrong") => "different@hotmail.test",
+                    Some("missing") => {
+                        return HttpResponse::Ok().json(json!({
+                            "access_token": "opaque", "token_type": "Bearer", "expires_in": 3600
+                        }))
+                    }
+                    _ => "NEW-USER@hotmail.test",
+                };
+                let claims = json!({"email": email, "preferred_username": EMAIL});
+                let payload = URL_SAFE_NO_PAD.encode(claims.to_string());
+                HttpResponse::Ok().json(json!({
+                    "id_token": format!("header.{payload}.signature"),
+                    "access_token": OPAQUE_TOKEN,
+                    "refresh_token": "stub-refresh-token",
+                    "expires_in": 3600,
+                    "token_type": "Bearer"
+                }))
+            },
+        ))
     })
     .listen(listener)
     .unwrap()
@@ -53,7 +68,11 @@ async fn spawn_desktop_registration_token_server() -> u16 {
     let port = listener.local_addr().unwrap().port();
     let server = HttpServer::new(|| {
         App::new().default_service(web::to(|form: web::Bytes| async move {
-            if String::from_utf8_lossy(&form).contains("client_secret") {
+            let fields = String::from_utf8_lossy(&form);
+            if fields.contains("grant_type=refresh_token") && fields.contains("scope=") {
+                return HttpResponse::BadRequest().json(json!({"error": "invalid_scope"}));
+            }
+            if fields.contains("client_secret") {
                 return HttpResponse::Unauthorized().json(json!({"error": "invalid_client"}));
             }
             HttpResponse::Ok().json(json!({
@@ -192,7 +211,8 @@ async fn a_new_microsoft_account_is_saved_without_a_password_then_signed_in() {
     assert!(url.contains("login_hint=new-user%40hotmail.test"), "{url}");
     let oauth_state = body["state"].as_str().unwrap();
 
-    // The token says nothing readable about whose it is; the named account receives it.
+    assert!(url.contains("openid") && url.contains("email"));
+    // Only the ID token names the mailbox. Casing may differ from the saved address.
     let callback = test::call_service(
         &app,
         test::TestRequest::get()
@@ -221,5 +241,73 @@ async fn a_new_microsoft_account_is_saved_without_a_password_then_signed_in() {
         Some("stub-refresh-token")
     );
 
+    cleanup_test_db(name);
+}
+
+#[tokio::test]
+#[serial]
+async fn wrong_or_missing_microsoft_identity_preserves_the_existing_account() {
+    setup_test_env();
+    let name = "microsoft_mismatch";
+    let base = create_test_dashboard_state(name).await;
+    let token_port = spawn_token_server().await;
+    let _token_url = EnvGuard::set(
+        "MICROSOFT_TOKEN_URL",
+        &format!("http://127.0.0.1:{token_port}/token"),
+    );
+    let state = state_with_oauth(base.as_ref(), Arc::new(oauth_service(None)));
+    let (port, mailbox) = spawn_fake_imap(vec![]).await;
+    super::mcp_http::register_fake_imap_account(&state, EMAIL, port).await;
+    let previous = {
+        let service = state.account_service.lock().await;
+        service
+            .update_oauth_tokens(EMAIL, "working", Some("previous-refresh"), 2000000000)
+            .await
+            .unwrap();
+        service.get_account(EMAIL).await.unwrap()
+    };
+    let app = test::init_service(
+        App::new()
+            .app_data(state.clone())
+            .configure(routes::configure),
+    )
+    .await;
+    for (code, error) in [
+        ("wrong", "different%40hotmail.test"),
+        ("missing", "identify"),
+    ] {
+        let (_, pending) = state
+            .oauth_service
+            .generate_microsoft_auth_url_for(Some(EMAIL))
+            .await
+            .unwrap();
+        let response = test::call_service(
+            &app,
+            test::TestRequest::get()
+                .uri(&format!(
+                    "/api/dashboard/oauth/callback/microsoft?code={code}&state={pending}"
+                ))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), 302);
+        let location = response
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(
+            location.contains("oauth=error") && location.contains(error),
+            "{location}"
+        );
+        let service = state.account_service.lock().await;
+        let kept = service.get_account(EMAIL).await.unwrap();
+        assert_eq!(kept.oauth_access_token, previous.oauth_access_token);
+        assert_eq!(kept.oauth_refresh_token, previous.oauth_refresh_token);
+        assert_eq!(kept.oauth_token_expiry, previous.oauth_token_expiry);
+        assert!(service.get_account("different@hotmail.test").await.is_err());
+        assert_eq!(mailbox.lock().unwrap().connections, 0);
+    }
     cleanup_test_db(name);
 }
