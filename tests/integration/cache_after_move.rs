@@ -94,3 +94,48 @@ async fn moved_and_deleted_messages_leave_the_source_folder_cache() {
     let kept = cache.get_cached_email("INBOX", 4, ACCOUNT_B).await.unwrap();
     assert!(kept.is_some(), "an untouched message stays cached");
 }
+
+#[tokio::test]
+#[serial]
+async fn process_uses_the_servers_trash_and_can_undo_the_move() {
+    use rustymail::dashboard::services::process::processor::{
+        DecideRequest, MailProcessor, ProcessError,
+    };
+    use rustymail::dashboard::services::process::Outcome;
+
+    let h = harness(vec![(1, "<m1@example.test>")]).await;
+    let cache = cache_with(h._config_dir.path(), &[1]).await;
+    let service = h.service.with_cache(cache.clone());
+    let processor = MailProcessor::new(&cache, &service);
+    let request = DecideRequest {
+        account_id: ACCOUNT_B.into(),
+        folder: "INBOX".into(),
+        uids: vec![1],
+        outcome: Outcome::Trash,
+        to_folder: None,
+        create_folder: false,
+        remember: false,
+        follow_up: None,
+    };
+    assert!(matches!(
+        processor.decide(&request).await,
+        Err(ProcessError::Invalid(_))
+    ));
+    {
+        let mut server = h.box_b.lock().unwrap();
+        for folder in ["Trash", "INBOX.Trash", "Deleted Items", "Papierkorb"] {
+            server.folders.insert(folder.into(), vec![]);
+        }
+        server
+            .special_use
+            .insert("Papierkorb".into(), r"\Trash".into());
+    }
+    let done = processor.decide(&request).await.unwrap();
+    assert_eq!(done.to_folder.as_deref(), Some("Papierkorb"));
+    assert_eq!(h.box_b.lock().unwrap().folders["Papierkorb"].len(), 1);
+    let decision = cache.decision(done.decision_ids[0]).await.unwrap().unwrap();
+    processor.undo(&decision).await.unwrap();
+    let server = h.box_b.lock().unwrap();
+    assert!(server.folders["Papierkorb"].is_empty());
+    assert_eq!(server.folders["INBOX"][0].message_id, "<m1@example.test>");
+}

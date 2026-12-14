@@ -164,12 +164,22 @@ impl<'a> MailProcessor<'a> {
 
     /// The folder the mails go to, made first if asked. None: they stay.
     async fn destination(&self, request: &DecideRequest) -> Result<Option<String>, ProcessError> {
-        let folders = self.cache.folder_names(&request.account_id).await?;
         if request.outcome == Outcome::Trash {
-            return trash_folder(&folders).map(Some).ok_or_else(|| {
+            let tree = self
+                .email
+                .folder_tree_for_account(&request.account_id)
+                .await?;
+            let trash = trash_folder(&tree).ok_or_else(|| {
                 ProcessError::Invalid("This account has no trash folder.".to_string())
-            });
+            })?;
+            if trash == request.folder {
+                return Err(ProcessError::Invalid(
+                    "The mail is already in Trash.".to_string(),
+                ));
+            }
+            return Ok(Some(trash));
         }
+        let folders = self.cache.folder_names(&request.account_id).await?;
         let wanted = request.to_folder.as_deref().map(str::trim).unwrap_or("");
         if wanted.is_empty() {
             return match request.outcome {
