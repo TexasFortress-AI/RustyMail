@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountPresence.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountBoxState, showsMailControls } from './accountPresence.ts';
+import { accountBoxState, serverPickersPlace, showsMailControls } from './accountPresence.ts';
 
 test('the account box says loading only while the list is being fetched', () => {
   assert.equal(accountBoxState(true, false), 'loading');
@@ -25,4 +25,24 @@ test('mail controls are hidden only once the list is known to be empty', () => {
   assert.equal(showsMailControls(false, 0), false);
   assert.equal(showsMailControls(true, 0), true);
   assert.equal(showsMailControls(false, 1), true);
+});
+
+test('the pickers stay in the top bar unless the build setting is exactly "true"', () => {
+  assert.equal(serverPickersPlace(undefined), 'top-bar');
+  assert.equal(serverPickersPlace(''), 'top-bar');
+  assert.equal(serverPickersPlace('false'), 'top-bar');
+  assert.equal(serverPickersPlace('1'), 'top-bar');
+  assert.equal(serverPickersPlace('true'), 'models-tab');
+});
+
+test('with the pickers in the top bar, mail controls follow the account list as before', () => {
+  assert.equal(showsMailControls(false, 0, 'top-bar'), false);
+  assert.equal(showsMailControls(true, 0, 'top-bar'), true);
+  assert.equal(showsMailControls(false, 1, 'top-bar'), true);
+});
+
+test('with the pickers in the Models tab, the top bar never shows mail controls', () => {
+  assert.equal(showsMailControls(false, 0, 'models-tab'), false);
+  assert.equal(showsMailControls(true, 0, 'models-tab'), false);
+  assert.equal(showsMailControls(false, 3, 'models-tab'), false);
 });

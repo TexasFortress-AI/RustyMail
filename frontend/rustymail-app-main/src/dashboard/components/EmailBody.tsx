@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
 import { EmailContext } from './EmailList';
+import { NOT_IN_A_LIST } from './emailList/types';
 import './EmailBody.css';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
@@ -38,10 +39,13 @@ interface EmailBodyProps {
   currentFolder: string;
   selectedEmailContext: EmailContext | undefined;
   onAttachmentsLoaded?: () => void;
+  /** The account the mail is in, when it is not the one chosen in the top bar. */
+  accountId?: string;
 }
 
-const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded }) => {
-  const { currentAccount } = useAccount();
+const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId }) => {
+  const { currentAccount: chosenAccount, accounts } = useAccount();
+  const currentAccount = accounts.find((account) => account.id === accountId) ?? chosenAccount;
   const { toast } = useToast();
   const [email, setEmail] = useState<Email | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,6 +106,8 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
           const fetched = result?.data ?? result;
           if (fetched && typeof fetched.uid === 'number') {
             setEmail(fetched as Email);
+          } else if (selectedEmailContext.index === NOT_IN_A_LIST) {
+            setEmail(null);
           } else {
             // Fallback: legacy index-based list fetch
             const listResp = await authFetch(

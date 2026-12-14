@@ -100,6 +100,7 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/sync/flags", web::post().to(handlers::sync_flags))
         .route("/sync/status", web::get().to(handlers::get_sync_status))
+        .route("/sync/storage", web::get().to(handlers::get_mail_storage))
         // Email cache endpoints
         .route("/folders", web::get().to(handlers::list_folders))
         .route(
@@ -107,6 +108,13 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::get().to(handlers::list_cached_folders),
         )
         .route("/emails", web::get().to(handlers::get_cached_emails))
+        // Search over every folder and account
+        .route("/search", web::get().to(handlers::search_mail))
+        .route(
+            "/search/person",
+            web::get().to(handlers::get_person_summary),
+        )
+        .route("/search/answer", web::get().to(handlers::answer_from_mail))
         // SMTP email sending endpoint
         .route("/emails/send", web::post().to(handlers::send_email))
         // Save a draft for the owner to review (sends nothing)

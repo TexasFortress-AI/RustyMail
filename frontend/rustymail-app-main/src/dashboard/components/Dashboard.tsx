@@ -12,10 +12,7 @@ import { GripHorizontal, GripVertical } from 'lucide-react';
 import TopBar from './TopBar';
 import StatsPanel from './StatsPanel';
 import ClientListPanel from './ClientListPanel';
-import ChatbotPanel from './ChatbotPanel';
-import McpTools from './McpTools';
-import EmailBody from './EmailBody';
-import EmailList, { EmailContext } from './EmailList';
+import type { EmailContext } from './EmailList';
 import { AccountListPanel } from './AccountListPanel';
 import { AccountFormDialog } from './AccountFormDialog';
 import ModelsPanel from './ModelsPanel';
@@ -26,6 +23,34 @@ import { Account } from '@/types';
 import { useAccount } from '@/contexts/AccountContext';
 import { useDashboardResizers } from './dashboard/useDashboardResizers';
 import { useDeepLinkParams } from './dashboard/useDeepLinkParams';
+import MailPanes from './dashboard/MailPanes';
+import AssistantPanes from './dashboard/AssistantPanes';
+import DashboardTabList from './dashboard/DashboardTabList';
+import Rail from './dashboard/Rail';
+import FolderTreePane from './folderTree/FolderTreePane';
+import SearchScreen from './search/SearchScreen';
+import TopSearchBox from './search/TopSearchBox';
+import {
+  ASSISTANT_TAB,
+  DEVELOPER_TABS,
+  EMAIL_TAB,
+  SEARCH_TAB,
+  dashboardLayout,
+  dashboardTabs,
+  emailTabHoldsAssistant,
+  initialEmailListWidth,
+  isDeveloperTab,
+  keepsMailTabsMounted,
+  usesRail,
+} from './dashboard/dashboardLayout';
+
+// Chosen when the dashboard is built; unset keeps the four-pane Email tab.
+const layout = dashboardLayout(import.meta.env.VITE_DASHBOARD_LAYOUT);
+const assistantOnEmailTab = emailTabHoldsAssistant(layout);
+const railShown = usesRail(layout);
+// Radix unmounts a hidden tab unless told otherwise; it takes true or nothing.
+const keepMounted = keepsMailTabsMounted(layout) || undefined;
+const FULL_HEIGHT_PERCENT = 100;
 
 const Dashboard: React.FC = () => {
   // Initialize SSE event listener
@@ -42,7 +67,7 @@ const Dashboard: React.FC = () => {
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : 'email'
+    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : EMAIL_TAB
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
@@ -125,6 +150,10 @@ const Dashboard: React.FC = () => {
     setActiveTab,
   });
 
+  // What is typed in the top bar's search box, and the results it searches into.
+  const [searchText, setSearchText] = useState('');
+  const searchResultsRef = useRef<HTMLUListElement>(null);
+
   // Selected email context (for MCP tools)
   const [selectedEmailContext, setSelectedEmailContext] = useState<EmailContext | undefined>(undefined);
 
@@ -145,7 +174,21 @@ const Dashboard: React.FC = () => {
     handleEmailTopResizeStart,
     handleSystemResizeStart,
     handleEmailBottomResizeStart,
-  } = useDashboardResizers();
+  } = useDashboardResizers(initialEmailListWidth(layout));
+
+  // The assistant and the MCP tools, wherever the layout puts them.
+  const assistantPanes = (heightPercent: number) => (
+    <AssistantPanes
+      heightPercent={heightPercent}
+      chatbotWidthPercent={emailBottomChatbotWidth}
+      isResizing={isResizingEmailBottom}
+      onResizeStart={handleEmailBottomResizeStart}
+      currentFolder={currentFolder}
+      selectedEmailContext={selectedEmailContext}
+      accountsLoading={accountsLoading}
+      currentAccount={currentAccount}
+    />
+  );
 
   return (
     <div
@@ -157,130 +200,79 @@ const Dashboard: React.FC = () => {
           setSelectedAccount(null);
           setAccountFormOpen(true);
         }}
+        searchBox={
+          railShown && (
+            <TopSearchBox
+              text={searchText}
+              onTextChange={setSearchText}
+              onSearchWanted={() => setActiveTab(SEARCH_TAB)}
+              resultsRef={searchResultsRef}
+            />
+          )
+        }
       />
 
+      <div className="flex flex-1 min-h-0">
+      {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
         className="container mx-auto px-4 py-6 flex-1 flex flex-col h-full min-h-0"
         data-testid="dashboard-container"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
-          <TabsList className="grid w-full max-w-3xl grid-cols-5 mb-4">
-            <TabsTrigger value="email">Email</TabsTrigger>
-            <TabsTrigger value="accounts">Accounts</TabsTrigger>
-            <TabsTrigger value="jobs">Jobs</TabsTrigger>
-            <TabsTrigger value="models">Models</TabsTrigger>
-            <TabsTrigger value="system">System</TabsTrigger>
-          </TabsList>
+          {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
+          {railShown && isDeveloperTab(activeTab) && <DashboardTabList tabs={DEVELOPER_TABS} />}
+
+          {/* Search screen, in the layouts with a search box in the top bar */}
+          {railShown && (
+            <TabsContent value={SEARCH_TAB} forceMount className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="search-tab-container">
+              <SearchScreen text={searchText} resultsRef={searchResultsRef} />
+            </TabsContent>
+          )}
 
           {/* Email Tab */}
-          <TabsContent value="email" className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
-            {/* Top section - EmailList and EmailBody */}
-            <div
-              className="flex gap-6 overflow-hidden min-h-0"
-              style={{ height: `${emailTopHeight}%` }}
-            >
-              {/* EmailList */}
-              <div
-                className="overflow-hidden min-h-0"
-                style={{ width: `${emailListWidth}%` }}
-              >
-                <EmailList
-                  currentFolder={currentFolder}
-                  setCurrentFolder={setCurrentFolder}
-                  onEmailSelect={setSelectedEmailContext}
-                  selectedUid={selectedEmailContext?.uid}
-                  pendingSelectUid={pendingDeepLink?.uid ?? null}
-                  pendingSelectFolder={pendingDeepLink?.folder}
-                  pendingSelectAccountId={pendingDeepLink?.accountId}
-                  onPendingSelectConsumed={() => setPendingDeepLink(null)}
-                />
-              </div>
+          <TabsContent value={EMAIL_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
+            <MailPanes
+              heightPercent={assistantOnEmailTab ? emailTopHeight : FULL_HEIGHT_PERCENT}
+              listWidthPercent={emailListWidth}
+              isResizing={isResizingEmailTop}
+              onResizeStart={handleEmailTopResizeStart}
+              currentFolder={currentFolder}
+              setCurrentFolder={setCurrentFolder}
+              selectedEmailContext={selectedEmailContext}
+              onEmailSelect={setSelectedEmailContext}
+              pendingDeepLink={pendingDeepLink}
+              onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
+              folderTree={
+                railShown && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} />
+              }
+            />
 
-              {/* Horizontal Splitter between EmailList and EmailBody */}
-              <div
-                className={`
-                  relative w-4 px-1 bg-muted/30 cursor-ew-resize flex items-center justify-center
-                  hover:bg-muted/50 transition-colors duration-150 select-none flex-shrink-0 h-full
-                  ${isResizingEmailTop ? 'bg-primary/20' : ''}
-                `}
-                onMouseDown={handleEmailTopResizeStart}
-                title="Drag to resize panels"
-              >
-                <GripVertical className="h-4 w-4 text-muted-foreground pointer-events-none" />
-              </div>
+            {assistantOnEmailTab && (
+              <>
+                {/* Horizontal Splitter between top and bottom */}
+                <div
+                  className={`
+                    relative h-4 py-1 bg-muted/30 cursor-ns-resize flex items-center justify-center
+                    hover:bg-muted/50 transition-colors duration-150 select-none flex-shrink-0
+                    ${isResizingEmail ? 'bg-primary/20' : ''}
+                  `}
+                  onMouseDown={handleEmailResizeStart}
+                  title="Drag to resize panels"
+                >
+                  <GripHorizontal className="h-3 w-3 text-muted-foreground pointer-events-none w-full justify-center" />
+                </div>
 
-              {/* EmailBody */}
-              <div
-                className="overflow-hidden min-h-0"
-                style={{ width: `${100 - emailListWidth}%` }}
-              >
-                <EmailBody
-                  currentFolder={currentFolder}
-                  selectedEmailContext={selectedEmailContext}
-                />
-              </div>
-            </div>
-
-            {/* Horizontal Splitter between top and bottom */}
-            <div
-              className={`
-                relative h-4 py-1 bg-muted/30 cursor-ns-resize flex items-center justify-center
-                hover:bg-muted/50 transition-colors duration-150 select-none flex-shrink-0
-                ${isResizingEmail ? 'bg-primary/20' : ''}
-              `}
-              onMouseDown={handleEmailResizeStart}
-              title="Drag to resize panels"
-            >
-              <GripHorizontal className="h-3 w-3 text-muted-foreground pointer-events-none w-full justify-center" />
-            </div>
-
-            {/* Bottom section - Chatbot and McpTools */}
-            <div
-              className="flex gap-6 overflow-hidden min-h-0"
-              style={{ height: `${100 - emailTopHeight}%` }}
-            >
-              {/* Chatbot */}
-              <div
-                className="overflow-hidden min-h-0"
-                style={{ width: `${emailBottomChatbotWidth}%` }}
-              >
-                {accountsLoading || !currentAccount ? (
-                  <div className="flex items-center justify-center h-full bg-card rounded-lg border">
-                    <p className="text-muted-foreground">Loading account...</p>
-                  </div>
-                ) : (
-                  <ChatbotPanel
-                    currentFolder={currentFolder}
-                    accountId={currentAccount.id}
-                  />
-                )}
-              </div>
-
-              {/* Vertical Splitter between Chatbot and McpTools */}
-              <div
-                className={`
-                  relative w-4 px-1 bg-muted/30 cursor-ew-resize flex items-center justify-center
-                  hover:bg-muted/50 transition-colors duration-150 select-none flex-shrink-0
-                  ${isResizingEmailBottom ? 'bg-primary/20' : ''}
-                `}
-                onMouseDown={handleEmailBottomResizeStart}
-                title="Drag to resize panels"
-              >
-                <GripVertical className="h-4 w-4 text-muted-foreground pointer-events-none" />
-              </div>
-
-              {/* McpTools */}
-              <div
-                className="overflow-hidden min-h-0 flex flex-col"
-                style={{ width: `${100 - emailBottomChatbotWidth}%` }}
-              >
-                <McpTools
-                  currentFolder={currentFolder}
-                  selectedEmailContext={selectedEmailContext}
-                />
-              </div>
-            </div>
+                {assistantPanes(FULL_HEIGHT_PERCENT - emailTopHeight)}
+              </>
+            )}
           </TabsContent>
+
+          {/* Assistant Tab, when the layout gives the assistant a tab of its own */}
+          {!assistantOnEmailTab && (
+            <TabsContent value={ASSISTANT_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="assistant-tab-container">
+              {assistantPanes(FULL_HEIGHT_PERCENT)}
+            </TabsContent>
+          )}
 
           {/* Accounts Tab */}
           <TabsContent value="accounts" className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden">
@@ -345,6 +337,7 @@ const Dashboard: React.FC = () => {
             </div>
           </TabsContent>
         </Tabs>
+      </div>
       </div>
 
       {/* Account Form Dialog */}

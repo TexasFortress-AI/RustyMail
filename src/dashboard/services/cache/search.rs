@@ -60,8 +60,11 @@ impl CacheService {
         qb.push_bind(limit as i64);
 
         let rows = qb.build().fetch_all(pool).await?;
+        Ok(Self::cached_search_results(rows))
+    }
 
-        let mut cached_emails = Vec::new();
+    pub(super) fn cached_search_results(rows: Vec<sqlx::sqlite::SqliteRow>) -> Vec<CachedEmail> {
+        let mut cached_emails = Vec::with_capacity(rows.len());
         for row in rows {
             let to_addresses_str: String = row.get("to_addresses");
             let cc_addresses_str: String = row.get("cc_addresses");
@@ -92,7 +95,7 @@ impl CacheService {
             cached_emails.push(cached_email);
         }
 
-        Ok(cached_emails)
+        cached_emails
     }
 
     /// Get all emails in the same thread as the given message_id

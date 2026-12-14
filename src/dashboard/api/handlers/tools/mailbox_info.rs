@@ -218,7 +218,7 @@ pub(crate) async fn search_cached_emails(
             if let Some(query) = query {
                 match state
                     .cache_service
-                    .search_cached_emails_for_account(folder, query, limit, &account_email)
+                    .search_indexed_emails_for_account(folder, query, limit, &account_email)
                     .await
                 {
                     Ok(emails) => {
