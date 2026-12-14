@@ -377,3 +377,66 @@ async fn filters_narrow_the_search_and_work_without_any_text() {
 
     cleanup_test_db(test_name);
 }
+
+#[tokio::test]
+#[serial]
+async fn indexed_message_search_shares_dashboard_terms_and_respects_account_and_folder() {
+    let test_name = "indexed_message_scope";
+    cleanup_test_db(test_name);
+    let other = "bids@account.com";
+    let service = setup_service_with_account(test_name, OWNER).await;
+    create_test_account(&service, other).await.unwrap();
+    for (uid, account, folder) in [
+        (1, OWNER, "INBOX"),
+        (2, OWNER, "INBOX/Child"),
+        (3, other, "INBOX"),
+    ] {
+        let email = mail(
+            uid,
+            "Apollo update",
+            "alice@mail.example",
+            "Launch Friday",
+            1,
+        );
+        service.cache_email(folder, &email, account).await.unwrap();
+    }
+
+    // Split prefixes across the body and subject. The tool must index new mail itself.
+    let query = "fri apol";
+    let inbox = service
+        .search_indexed_emails_for_account("INBOX", query, 20, OWNER)
+        .await
+        .unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].uid, 1);
+    assert_eq!(inbox[0].body_text.as_deref(), Some("Launch Friday"));
+
+    let mut request = search(query);
+    request.account_id = Some(OWNER.to_string());
+    let dashboard = service.search_mail(&request).await.unwrap();
+    let all = service
+        .search_indexed_emails_for_account("", query, 20, OWNER)
+        .await
+        .unwrap();
+    assert_eq!(dashboard.total_mails, 2);
+    assert_eq!(all.len(), dashboard.total_mails);
+    let mut uids: Vec<_> = all.iter().map(|m| m.uid).collect();
+    uids.sort_unstable();
+    assert_eq!(uids, [1, 2]);
+    assert_eq!(
+        service
+            .search_indexed_emails_for_account("", query, 1, OWNER)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    for (folder, text) in [("Missing", query), ("INBOX", "%_*"), ("", " ")] {
+        assert!(service
+            .search_indexed_emails_for_account(folder, text, 20, OWNER)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+    cleanup_test_db(test_name);
+}

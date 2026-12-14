@@ -42,7 +42,7 @@ const TopSearchBox: React.FC<TopSearchBoxProps> = ({ text, onTextChange, onSearc
   };
 
   return (
-    <div className="relative min-w-0 flex-1 max-w-xl" data-testid="top-search-box">
+    <div className="relative min-w-[160px] flex-1 max-w-xl" data-testid="top-search-box">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={inputRef}
