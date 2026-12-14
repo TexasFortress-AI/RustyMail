@@ -4,6 +4,7 @@
 
 //! Triage settings from environment variables (see .env.example, TRIAGE_*).
 
+use super::auth_servers::TrustedAuthServers;
 use super::Bucket;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -67,6 +68,9 @@ pub struct TriageConfig {
     /// Domains whose `List-Id`s mark code-repository notifications.
     pub repo_list_domains: Vec<String>,
     pub platform_domains: Vec<String>,
+    /// Receiving servers whose Authentication-Results each account believes
+    /// (TRIAGE_AUTHSERV_IDS); an account with none believes no such header.
+    pub auth_servers: TrustedAuthServers,
     /// Per-account bucket-to-folder overrides.
     pub folder_map_file: Option<PathBuf>,
     /// Also review each account's spam folder and propose rescuing mail
@@ -159,6 +163,9 @@ impl TriageConfig {
                 .map(|domain| domain.trim().to_ascii_lowercase())
                 .filter(|domain| !domain.is_empty())
                 .collect(),
+            auth_servers: TrustedAuthServers::parse(
+                &value("TRIAGE_AUTHSERV_IDS").unwrap_or_default(),
+            )?,
             repo_list_domains: value("TRIAGE_REPO_LIST_DOMAINS")
                 .unwrap_or_else(|| DEFAULT_REPO_LIST_DOMAINS.to_string())
                 .split(',')

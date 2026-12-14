@@ -50,6 +50,7 @@ pub mod targeted_expunge; // Moves and deletes never purge other \Deleted messag
 pub mod tool_dispatch; // High-level tools reach the dispatcher that has them
 pub mod triage; // Triage propose against the fake IMAP server
 pub mod triage_apply; // Triage apply: verified moves against the fake IMAP server
+pub mod triage_auth_servers; // Only the account's own server's Authentication-Results count
 pub mod triage_junk; // The spam-folder review against the fake IMAP server
 pub mod triage_junk_apply; // Applying it: rescues, junk marks, no loop back
 pub mod triage_runner; // TriageRunner::run_account, review_junk, dry_run, and backfill

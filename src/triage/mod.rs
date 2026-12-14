@@ -11,6 +11,7 @@
 
 pub mod answered;
 pub mod apply;
+pub mod auth_servers;
 pub mod classifier;
 pub mod codes;
 pub mod config;

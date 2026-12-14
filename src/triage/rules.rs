@@ -16,7 +16,7 @@
 
 use super::codes::expiring_code;
 use super::message::TriageMessage;
-use super::sender_auth::{topmost_checks, AuthCheck};
+use super::sender_auth::AuthCheck;
 use super::spam_tag::untagged_subject;
 use super::{Bucket, Proposal};
 use chrono::Duration;
@@ -238,7 +238,7 @@ pub fn bulk_mail_default(message: &TriageMessage, model: Proposal) -> Proposal {
 /// Uses only the topmost Authentication-Results header: the one added by our
 /// own receiving server. Lower ones can be forged by the sender.
 fn authentication_failure(message: &TriageMessage) -> Option<Proposal> {
-    let checks = topmost_checks(message)?;
+    let checks = message.trusted_auth.as_ref()?;
     let has = |result: &str| checks.iter().any(|check| check.result() == result);
     let enforced_dmarc_fail = checks
         .iter()

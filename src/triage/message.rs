@@ -4,6 +4,7 @@
 
 //! The parts of a message that triage looks at, parsed from its raw bytes.
 
+use super::sender_auth::AuthCheck;
 use crate::ai_text::model_body;
 use chrono::{DateTime, Utc};
 use mail_parser::{Address, MessageParser};
@@ -40,6 +41,11 @@ pub struct TriageMessage {
     /// The owner has already replied (`\Answered`, or sent mail names it).
     /// Set by the runner; false until then.
     pub answered: bool,
+    /// The checks of the topmost Authentication-Results header, when the
+    /// account's own receiving server wrote it (see
+    /// `sender_auth::trust_results_from`). Set by the runner; None until then,
+    /// so no header is believed by default.
+    pub trusted_auth: Option<Vec<AuthCheck>>,
 }
 
 impl TriageMessage {
@@ -88,6 +94,7 @@ impl TriageMessage {
                 .and_then(|date| DateTime::from_timestamp(date.to_timestamp(), 0)),
             from_correspondent: false,
             answered: false,
+            trusted_auth: None,
         })
     }
 

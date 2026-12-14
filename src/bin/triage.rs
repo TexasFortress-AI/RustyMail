@@ -180,6 +180,7 @@ async fn propose_all(
         fuller_excerpt_chars: config.second_pass_excerpt_chars,
         owner_accounts: config.accounts.clone(),
         platform_domains: config.platform_domains.clone(),
+        auth_servers: config.auth_servers.clone(),
         junk_review: match (&config.review_junk, &config.folder_map_file) {
             (false, _) => None,
             (true, Some(path)) => Some(FolderMap::load(path)?),

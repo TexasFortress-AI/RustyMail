@@ -6,6 +6,7 @@
 
 use rustymail::triage::message::TriageMessage;
 use rustymail::triage::rules::{apply_rules, bulk_mail_default, SenderRules};
+use rustymail::triage::sender_auth::trust_results_from;
 use rustymail::triage::{Bucket, Proposal, ProposalSource};
 
 /// How long a code or reset stays useful when it states no expiry.
@@ -21,8 +22,12 @@ fn raw(extra_headers: &str, from: &str, body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
+/// Parsed as the runner does, trusting the test's receiving server `mx.example.test`.
 fn parse(extra_headers: &str, from: &str) -> TriageMessage {
-    TriageMessage::from_raw(42, &raw(extra_headers, from, "Body text"), 100).unwrap()
+    let mut message =
+        TriageMessage::from_raw(42, &raw(extra_headers, from, "Body text"), 100).unwrap();
+    trust_results_from(&mut message, &["mx.example.test".to_string()]);
+    message
 }
 
 fn bucket(message: &TriageMessage) -> Option<Bucket> {

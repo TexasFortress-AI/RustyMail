@@ -276,6 +276,7 @@ async fn bulk_headers_do_not_clobber_guard_holds_or_correspondents() {
         fuller_excerpt_chars: 500,
         owner_accounts: Vec::new(),
         platform_domains: Vec::new(),
+        auth_servers: Default::default(),
         junk_review: None,
     };
 
