@@ -11,6 +11,7 @@
 //! Library core for RustyMail.
 
 // --- Modules ---
+pub mod ai_text;
 pub mod api;
 pub mod backoff;
 pub mod batch_synopsis;

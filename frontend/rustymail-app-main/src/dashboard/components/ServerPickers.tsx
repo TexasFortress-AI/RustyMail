@@ -16,8 +16,7 @@ import { Loader2, Bot } from 'lucide-react';
 import AiModelPicker from './AiModelPicker';
 import type { ServerPickersPlace } from './accountPresence';
 
-// In the top bar the labels drop out on a narrow window so the bar stays on one
-// line. In the Models tab there is room, so the labels always show.
+// Hide top-bar labels on narrow windows. The Models tab always shows them.
 const PLACE_STYLE: Record<ServerPickersPlace, { label: string; modelTrigger: string }> = {
   'top-bar': {
     label: 'hidden xl:inline whitespace-nowrap text-sm text-muted-foreground',

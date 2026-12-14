@@ -129,6 +129,9 @@ pub struct ApplySummary {
     /// Gone from the source, but the destination copy could not be identified
     /// (the message has no Message-ID). Counted separately so it is visible.
     pub moved_unconfirmed: usize,
+    /// No longer in the source folder (the owner already moved or deleted
+    /// them); their proposals were dropped.
+    pub gone: usize,
     pub failures: Vec<ApplyFailure>,
     pub skipped: HashMap<Skip, usize>,
     pub created_folders: Vec<String>,
@@ -243,6 +246,16 @@ pub async fn apply_folder(
                 .await
                 {
                     Ok(confirmed) => Ok((target, confirmed)),
+                    // The owner moved or deleted it already: nothing to retry.
+                    Err(ImapError::EmailNotFound(_)) => {
+                        info!(
+                            "{} uid {}: no longer in {}; proposal dropped",
+                            account_id, proposal.uid, folder
+                        );
+                        store.drop_pending(proposal.id).await?;
+                        summary.gone += 1;
+                        continue;
+                    }
                     Err(e) => {
                         lost_connection = matches!(e, ImapError::Connection(_));
                         Err(e.to_string())

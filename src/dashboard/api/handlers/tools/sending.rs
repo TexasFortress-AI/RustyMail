@@ -119,6 +119,8 @@ pub(crate) async fn send_email(
         subject,
         body,
         body_html,
+        in_reply_to: None,
+        references: None,
     };
 
     // Get account email - use account_id from params or default

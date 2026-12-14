@@ -89,6 +89,8 @@ async fn sending_fails_fast_instead_of_deadlocking() {
         subject: "lock check".to_string(),
         body: "body".to_string(),
         body_html: None,
+        in_reply_to: None,
+        references: None,
     };
     let result = tokio::time::timeout(Duration::from_secs(15), smtp.send_email(ACCOUNT, request))
         .await

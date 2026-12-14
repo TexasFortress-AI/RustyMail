@@ -16,10 +16,9 @@ use rustymail::dashboard::services::ai::provider_manager::{
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
 
-const CLOUD_TYPES: [ProviderType; 10] = [
+const CLOUD_TYPES: [ProviderType; 9] = [
     ProviderType::OpenAI,
     ProviderType::OpenRouter,
-    ProviderType::Morpheus,
     ProviderType::Anthropic,
     ProviderType::DeepSeek,
     ProviderType::XAI,
@@ -68,6 +67,27 @@ fn loopback_urls_only() {
         "not a url",
     ] {
         assert!(!is_loopback_url(url), "{}", url);
+    }
+}
+
+/// Morpheus passes the gate only through the owner's node on this machine; the
+/// adapter then requires a `tee`-tagged model and its own confirmed session.
+#[test]
+#[serial_test::serial(morpheus_node_url)]
+fn morpheus_is_allowed_only_through_a_node_on_this_machine() {
+    let var = rustymail::dashboard::services::ai::provider::morpheus::NODE_URL_VAR;
+    let saved = std::env::var(var).ok();
+    std::env::remove_var(var);
+    assert!(ensure_local_type(&ProviderType::Morpheus).is_err(), "unset");
+    for url in ["https://api.mor.org/api/v1", "http://192.168.1.5:8082"] {
+        std::env::set_var(var, url);
+        assert!(ensure_local_type(&ProviderType::Morpheus).is_err(), "{url}");
+    }
+    std::env::set_var(var, "http://127.0.0.1:8082");
+    assert!(ensure_local_type(&ProviderType::Morpheus).is_ok());
+    match saved {
+        Some(value) => std::env::set_var(var, value),
+        None => std::env::remove_var(var),
     }
 }
 
