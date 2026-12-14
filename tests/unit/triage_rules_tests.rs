@@ -172,6 +172,39 @@ fn dmarc_fail_counts_only_under_an_enforced_policy() {
 }
 
 #[test]
+fn text_the_sender_chose_cannot_pose_as_a_check_result() {
+    // The envelope address and comments are free text; only each check's own
+    // method=result counts.
+    for header in [
+        r#"spf=fail smtp.mailfrom="dkim=pass"@attacker.example; dkim=none"#,
+        "spf=fail smtp.mailfrom=dkim=pass@attacker.example; dkim=none",
+        "spf=none; dkim=fail (dkim=pass expected) header.d=attacker.example",
+        "spf=none; dkim=fail header.d=attacker.example header.b=spf=pass",
+    ] {
+        let headers = format!("Authentication-Results: mx.example.test; {header}\r\n");
+        assert_eq!(
+            bucket(&parse(&headers, "a@example.test")),
+            Some(Bucket::Spam),
+            "{header}"
+        );
+    }
+}
+
+#[test]
+fn only_the_dmarc_checks_own_policy_counts() {
+    for header in [
+        r#"spf=pass smtp.mailfrom="p=none"@attacker.example; dmarc=fail (p=REJECT) header.from=a.test"#,
+        "spf=pass smtp.mailfrom=policy.dmarc=none@attacker.example; dmarc=fail policy.dmarc=reject header.from=a.test",
+        // A server that writes the whole From address: its local part is the sender's.
+        "spf=pass; dmarc=fail (p=REJECT) header.from=p=none@a.test",
+        "spf=pass; dmarc=fail policy.dmarc=reject header.from=policy.dmarc=none@a.test",
+    ] {
+        let headers = format!("Authentication-Results: mx.example.test; {header}\r\n");
+        assert_eq!(bucket(&parse(&headers, "a@a.test")), Some(Bucket::Spam), "{header}");
+    }
+}
+
+#[test]
 fn only_the_topmost_authentication_results_counts() {
     // A sender can add a fake lower header; our server's header is on top.
     let headers = "Authentication-Results: mx.example.test; spf=pass; dkim=pass; dmarc=pass\r\n\
