@@ -38,18 +38,22 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
       className="w-full bg-white/70 dark:bg-black/30 backdrop-blur-lg border-b border-border sticky top-0 z-10 shadow-sm"
       data-testid="top-bar"
     >
-      <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
-        <div className="flex items-center">
-          <div className="font-semibold text-xl text-foreground whitespace-nowrap">
+      <div className="container mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:flex-nowrap">
+        <div className="min-w-0">
+          <div className="truncate font-semibold text-xl text-foreground">
             {dashboardConfig.dashboard.title}
           </div>
         </div>
         
-        {/* One line at any width: labels drop out on a narrow window, nothing wraps. */}
-        <div className="flex items-center space-x-3 min-w-0">
+        {/* Keep account and Sign out together. The pickers get their own row on narrow windows. */}
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 max-lg:w-full">
           <AccountSelector onAddAccount={onAddAccount} />
 
-          {mailControlsShown && <ServerPickers place="top-bar" />}
+          {mailControlsShown && (
+            <div className="order-last flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 lg:contents">
+              <ServerPickers place="top-bar" />
+            </div>
+          )}
 
           <Button
             variant="ghost"
