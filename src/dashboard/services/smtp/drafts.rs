@@ -8,32 +8,29 @@
 use super::*;
 
 impl SmtpService {
-    /// Save a draft email to the Drafts folder with the \Draft flag
+    /// Compose `request` and save it to the account's Drafts folder with the
+    /// \Draft flag, for the owner to review and send. Sends nothing. Returns
+    /// the draft's Message-ID.
     pub async fn save_draft(
         &self,
         account_email: &str,
-        to: &str,
-        subject: &str,
-        body: &str,
-    ) -> Result<(), SmtpError> {
-        // Get account to get the from address
-        let account_service = self.account_service.lock().await;
-        let account = account_service
-            .get_account(account_email)
-            .await
-            .map_err(|_| SmtpError::AccountNotFound(account_email.to_string()))?;
-        drop(account_service);
-
-        // Construct RFC822 message
-        let from_address = account_email;
-        let date = chrono::Utc::now().to_rfc2822();
-
-        let rfc822_message = format!(
-            "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}",
-            from_address, to, subject, date, body
-        );
-
-        let email_bytes = rfc822_message.as_bytes();
+        request: &SendEmailRequest,
+    ) -> Result<String, SmtpError> {
+        let account = {
+            let account_service = self.account_service.lock().await;
+            account_service
+                .get_account(account_email)
+                .await
+                .map_err(|_| SmtpError::AccountNotFound(account_email.to_string()))?
+        };
+        let message = compose_message(&account, request)?;
+        let message_id = message
+            .headers()
+            .get_raw("Message-ID")
+            .map(str::to_string)
+            .unwrap_or_default();
+        let formatted = message.formatted();
+        let email_bytes = formatted.as_slice();
 
         // Append to Drafts folder with \Draft flag
         let operation_timeout = Duration::from_secs(40);
@@ -109,7 +106,7 @@ impl SmtpService {
         .await;
 
         match result {
-            Ok(Ok(())) => Ok(()),
+            Ok(Ok(())) => Ok(message_id),
             Ok(Err(e)) => Err(e),
             Err(_) => Err(SmtpError::ConfigError(format!(
                 "Save draft operation timed out after {}s",

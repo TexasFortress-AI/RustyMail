@@ -8,10 +8,12 @@
 //! Periodically checks all OAuth-configured accounts and refreshes their
 //! access tokens before they expire, preventing silent IMAP auth failures.
 
+use crate::backoff::{BackoffPolicy, FailureBackoff};
 use crate::dashboard::services::{AccountService, OAuthService, OAuthTokens};
 use log::{debug, error, info, warn};
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex as TokioMutex;
 use tokio::time::sleep;
 
@@ -28,6 +30,8 @@ pub struct TokenRefreshWorker {
     oauth_service: Arc<OAuthService>,
     poll_interval: Duration,
     refresh_margin_seconds: i64,
+    /// Per-account backoff after a refused refresh.
+    refresh_backoff: Mutex<HashMap<String, FailureBackoff>>,
 }
 
 impl TokenRefreshWorker {
@@ -49,6 +53,7 @@ impl TokenRefreshWorker {
             oauth_service,
             poll_interval: Duration::from_secs(poll_interval),
             refresh_margin_seconds: DEFAULT_REFRESH_MARGIN_SECONDS,
+            refresh_backoff: Mutex::new(HashMap::new()),
         }
     }
 
@@ -67,7 +72,7 @@ impl TokenRefreshWorker {
     }
 
     /// Check all OAuth accounts and refresh tokens that are expiring soon.
-    async fn check_and_refresh_all(&self) {
+    pub async fn check_and_refresh_all(&self) {
         // Lock account_service briefly to get the account list, then release
         let accounts = {
             let service = self.account_service.lock().await;
@@ -123,9 +128,19 @@ impl TokenRefreshWorker {
                 continue;
             }
 
+            if !self.refresh_is_due(email) {
+                debug!(
+                    "Token refresh: {} backing off after a failed refresh",
+                    email
+                );
+                continue;
+            }
+
             info!("Token refresh: refreshing expiring token for {}", email);
 
-            match self.oauth_service.refresh_token(&refresh_token).await {
+            let result = self.oauth_service.refresh_token(&refresh_token).await;
+            self.record_refresh(email, result.is_ok());
+            match result {
                 Ok(token_response) => {
                     let new_expires_at =
                         chrono::Utc::now().timestamp() + token_response.expires_in as i64;
@@ -153,11 +168,38 @@ impl TokenRefreshWorker {
                 }
                 Err(e) => {
                     warn!(
-                        "Token refresh: failed to refresh token for {} (will retry next cycle): {}",
+                        "Token refresh: failed to refresh token for {} (backing off): {}",
                         email, e,
                     );
                 }
             }
+        }
+    }
+}
+
+impl TokenRefreshWorker {
+    /// False while this account is backing off after a failed refresh.
+    fn refresh_is_due(&self, email: &str) -> bool {
+        let backoff = self
+            .refresh_backoff
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        backoff.get(email).is_none_or(|b| b.is_due(Instant::now()))
+    }
+
+    /// Records a refresh; failures back off exponentially, a success resets.
+    fn record_refresh(&self, email: &str, succeeded: bool) {
+        let mut backoff = self
+            .refresh_backoff
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let entry = backoff
+            .entry(email.to_string())
+            .or_insert_with(|| FailureBackoff::new(BackoffPolicy::from_env()));
+        if succeeded {
+            entry.record_success();
+        } else {
+            entry.record_failure(Instant::now());
         }
     }
 }

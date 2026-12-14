@@ -204,20 +204,17 @@ impl OutboxWorker {
         &self,
         item: &crate::dashboard::services::OutboxQueueItem,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // Rebuild the send request from the queue item
-        let request = crate::dashboard::services::SendEmailRequest {
-            to: item.to_addresses.clone(),
-            cc: item.cc_addresses.clone(),
-            bcc: item.bcc_addresses.clone(),
-            subject: item.subject.clone(),
-            body: item.body_text.clone(),
-            body_html: item.body_html.clone(),
-        };
-
-        // Send using SMTP-only method (no IMAP operations)
-        // The worker handles IMAP saves separately
+        // Deliver the stored message itself, so the Sent copy and the
+        // reported Message-ID match what recipients receive.
+        let recipients: Vec<String> = item
+            .to_addresses
+            .iter()
+            .chain(item.cc_addresses.iter().flatten())
+            .chain(item.bcc_addresses.iter().flatten())
+            .cloned()
+            .collect();
         self.smtp_service
-            .send_email_smtp_only(&item.account_email, request)
+            .send_stored_email(&item.account_email, &recipients, &item.raw_email_bytes)
             .await?;
 
         Ok(())

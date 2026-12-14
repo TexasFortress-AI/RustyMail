@@ -50,7 +50,10 @@ pub(crate) async fn get_email_synopsis(
     {
         Ok(Some(email)) => {
             let subject = email.subject.as_deref().unwrap_or("(no subject)");
-            let synopsis = match &email.body_text {
+            // Summarise what the owner sees: the visible HTML text if any.
+            let visible =
+                crate::ai_text::model_body(email.body_text.as_deref(), email.body_html.as_deref());
+            let synopsis = match Some(&visible).filter(|body| !body.is_empty()) {
                 Some(body) => {
                     let sentences: Vec<&str> = body
                         .split(['.', '!', '?'])
