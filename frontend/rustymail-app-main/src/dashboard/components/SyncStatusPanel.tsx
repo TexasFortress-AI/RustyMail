@@ -9,6 +9,7 @@ import { Progress } from '../../components/ui/progress';
 import { API_BASE_URL } from '../../config/api';
 import { useToast } from '../../hooks/use-toast';
 import { useSyncStatus } from '../hooks/useSyncStatus';
+import { StoredMailSummary } from './syncMenu/StoredMailSummary';
 import { RefreshCw, AlertTriangle, ChevronDown, FolderSync } from 'lucide-react';
 import {
   DropdownMenu,
@@ -30,6 +31,13 @@ import {
 } from '../../components/ui/alert-dialog';
 import { authFetch } from '../api/authFetch';
 import { useNow } from '@/hooks/useNow';
+
+// The progress bar needs 150px, which the mail list's toolbar does not have when the
+// list is dragged to its narrowest. It shows from 23rem (368px: the toolbar inside its
+// padding, which is what a container query measures); below that the spinner and the
+// numbers stand alone, in no more room than the idle button takes.
+const SYNC_PROGRESS_WIDTH = '[@container(min-width:23rem)]:min-w-[150px]';
+const SYNC_PROGRESS_BAR_ROOMY_ONLY = 'hidden [@container(min-width:23rem)]:block';
 
 interface SyncStatusPanelProps {
   accountId: string | undefined;
@@ -114,9 +122,9 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
   // While syncing, show inline progress bar (no dropdown needed)
   if (isSyncing) {
     return (
-      <div className="flex items-center gap-2 min-w-[150px]">
+      <div data-syncing className={`flex items-center gap-2 ${SYNC_PROGRESS_WIDTH}`}>
         <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500 shrink-0" />
-        <Progress value={progressPercent} className="h-2 flex-1" />
+        <Progress value={progressPercent} className={`${SYNC_PROGRESS_BAR_ROOMY_ONLY} h-2 flex-1`} />
         <span className="text-xs text-muted-foreground whitespace-nowrap">
           {emailsSynced.toLocaleString()} / {emailsTotal.toLocaleString()}
         </span>
@@ -145,6 +153,7 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
             Last synced: {formatLastSync(effectiveLastSync)}
             {error && <span className="text-destructive ml-1">(error)</span>}
           </DropdownMenuLabel>
+          <StoredMailSummary accountId={accountId} folder={folder} />
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => triggerSync(false, false)}

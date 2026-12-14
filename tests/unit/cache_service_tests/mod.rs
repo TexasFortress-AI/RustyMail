@@ -13,6 +13,7 @@ use std::path::Path;
 mod emails;
 mod folders_and_sync;
 mod search_and_accounts;
+mod stored_mail;
 
 // Helper function to create a test database configuration
 fn create_test_config(test_name: &str) -> CacheConfig {

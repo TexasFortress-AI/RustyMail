@@ -33,10 +33,17 @@ import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachm
 
 export type { EmailContext } from './emailList/types';
 
-// Shown only when the list's toolbar is at least this wide, measured on the toolbar
-// itself: the list shares the window with the reading pane, so the window's width says
-// nothing about the room the toolbar has.
-const TOOLBAR_WIDE_ONLY = 'hidden [@container(min-width:35rem)]:inline';
+// What the toolbar shows depends on its own width, not the window's: the list shares
+// the window with the reading pane, so the window's width says nothing about its room.
+// The widths are of the toolbar inside its padding, which is what a container query measures.
+//
+// From 30.5rem (488px) the count and the Compose label fit on the line beside the idle
+// sync button with the folder picker at its narrowest. The mail-first list starts just
+// wider than that in a 1280-wide window (MAIL_FIRST_EMAIL_LIST_WIDTH in dashboardLayout.ts).
+const TOOLBAR_ROOMY_ONLY = 'hidden [@container(min-width:30.5rem)]:inline';
+// A running sync swaps the sync button for a wider progress bar (marked data-syncing by
+// SyncStatusPanel). Below 33rem (528px) the count gives its place to it.
+const TOOLBAR_COUNT_YIELDS_TO_SYNC = '[@container(max-width:32.99rem)]:group-has-[[data-syncing]]/toolbar:hidden';
 
 const EmailList: React.FC<EmailListProps> = ({
   currentFolder,
@@ -244,10 +251,10 @@ const EmailList: React.FC<EmailListProps> = ({
   return (
     <>
     <Card className="h-full flex flex-col min-h-0">
-      {/* The toolbar stays on one line at any list width: the folder picker shrinks, and
-          the count and the Compose label only show when the toolbar itself (not the
-          window) is wide enough for them beside the sync progress bar. */}
-      <CardHeader className="flex flex-row items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
+      {/* The toolbar stays on one line at any list width: the folder picker shrinks, the
+          count and the Compose label only show when the toolbar itself (not the window)
+          is wide enough for them, and the count makes way for the sync progress bar. */}
+      <CardHeader className="group/toolbar flex flex-row items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
         <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
         {currentAccount?.connection_status?.imap && (
           <ConnectionStatusIndicator
@@ -257,7 +264,7 @@ const EmailList: React.FC<EmailListProps> = ({
             onReauthorize={currentAccount.oauth_provider === 'microsoft' ? handleReauthorize : undefined}
           />
         )}
-        <span className={`${TOOLBAR_WIDE_ONLY} whitespace-nowrap text-xs text-muted-foreground`}>
+        <span className={`${TOOLBAR_ROOMY_ONLY} ${TOOLBAR_COUNT_YIELDS_TO_SYNC} whitespace-nowrap text-xs text-muted-foreground`}>
           {(data?.emails.length || 0).toLocaleString()} of {(data?.count || 0).toLocaleString()}
         </span>
         <div className="flex items-center gap-2 ml-auto flex-shrink-0">
@@ -282,7 +289,7 @@ const EmailList: React.FC<EmailListProps> = ({
             aria-label="Compose"
           >
             <PenSquare className="h-4 w-4" />
-            <span className={TOOLBAR_WIDE_ONLY}>Compose</span>
+            <span className={TOOLBAR_ROOMY_ONLY}>Compose</span>
           </Button>
           <SyncStatusPanel
             accountId={currentAccount?.id}

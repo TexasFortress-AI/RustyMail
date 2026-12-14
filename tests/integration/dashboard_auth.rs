@@ -48,6 +48,7 @@ const DASHBOARD_ROUTES: &[(&str, &str)] = &[
     ("POST", "/sync/trigger"),
     ("POST", "/sync/flags"),
     ("GET", "/sync/status"),
+    ("GET", "/sync/storage"),
     ("GET", "/folders"),
     ("GET", "/cached-folders"),
     ("GET", "/emails"),
