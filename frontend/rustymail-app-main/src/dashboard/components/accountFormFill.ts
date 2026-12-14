@@ -141,6 +141,12 @@ export function formFor(account: Account | null | undefined): AccountFormData {
 /** The `oauth_provider` of an account that signs in with Microsoft. */
 export const MICROSOFT_PROVIDER = 'microsoft';
 
+/** The first successful Microsoft callback sets the expiry. Even an expired
+ * token means that sign-in completed at least once. */
+export function microsoftSignInPending(account: Pick<Account, 'oauth_provider' | 'oauth_token_expiry'>): boolean {
+  return account.oauth_provider === MICROSOFT_PROVIDER && account.oauth_token_expiry == null;
+}
+
 /**
  * The form as it is saved for an account that signs in with its provider instead of a
  * password: no password is stored, and the name falls back to the address.

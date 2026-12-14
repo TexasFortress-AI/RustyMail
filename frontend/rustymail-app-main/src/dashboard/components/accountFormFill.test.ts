@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, microsoftSignInPending, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -99,4 +99,14 @@ test('an account that signs in with Microsoft is saved without the password that
   assert.equal(saved.smtp_pass, '');
   assert.equal(saved.account_name, 'me@hotmail.test');
   assert.equal(asSignInAccount({ ...form, account_name: 'Home' }, MICROSOFT_PROVIDER).account_name, 'Home');
+});
+
+test('only Microsoft accounts awaiting their first sign-in show as unfinished', () => {
+  const account = { oauth_provider: MICROSOFT_PROVIDER };
+  assert.equal(microsoftSignInPending(account), true);
+  assert.equal(microsoftSignInPending({ ...account, oauth_token_expiry: null }), true);
+  assert.equal(microsoftSignInPending({ ...account, oauth_token_expiry: 0 }), false);
+  assert.equal(microsoftSignInPending({ ...account, oauth_token_expiry: 4102444800 }), false);
+  assert.equal(microsoftSignInPending({ oauth_provider: 'other' }), false);
+  assert.equal(microsoftSignInPending({}), false);
 });

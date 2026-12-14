@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { Account } from '../../types';
 import { accountsApi } from '../api/accounts';
+import { microsoftSignInPending } from './accountFormFill';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -156,7 +157,7 @@ export function AccountListPanel({
                       <Mail className="h-5 w-5 text-primary" />
                     </div>
                     <div className="flex-1">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold">{account.account_name}</h3>
                         {account.is_default && (
                           <Badge variant="default" className="text-xs">
@@ -170,7 +171,12 @@ export function AccountListPanel({
                             Inactive
                           </Badge>
                         )}
-                        {account.oauth_provider && (
+                        {microsoftSignInPending(account) ? (
+                          <Badge variant="secondary" className="text-xs gap-1">
+                            <AlertCircle className="h-3 w-3" />
+                            Sign-in not finished
+                          </Badge>
+                        ) : account.oauth_provider && (
                           <Badge variant="outline" className="text-xs gap-1" style={{ borderColor: '#0078D4', color: '#0078D4' }}>
                             <Shield className="h-3 w-3" />
                             OAuth
