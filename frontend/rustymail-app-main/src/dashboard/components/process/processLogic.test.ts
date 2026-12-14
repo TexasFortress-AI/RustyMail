@@ -8,6 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   actionForKey,
+  archiveKey,
+  removalChoice,
   canCreateFolder,
   decisionSummary,
   dueLabel,
@@ -102,4 +104,16 @@ test('a due date reads in days from today', () => {
   assert.deepEqual(dueLabel('2026-12-01', today), { text: '8 days overdue', isOverdue: true });
   assert.equal(dueLabel(null, today), null);
   assert.equal(dueLabel('soon', today), null);
+});
+
+test('Archive is chosen per account and uses a verified filing decision', () => {
+  const choices = new Map([[archiveKey('one'), 'Legal']]);
+  assert.deepEqual(removalChoice(choices.get(archiveKey('one'))!, FOLDERS), {
+    outcome: 'file', folder: { folder: 'Legal', isNew: false }, label: 'Archive',
+  });
+  assert.deepEqual(removalChoice(choices.get(archiveKey('two')) ?? '', FOLDERS), {
+    outcome: 'trash', folder: null, label: 'Delete',
+  });
+  assert.equal(removalChoice('Missing', FOLDERS), null);
+  assert.equal(actionForKey('#'), 'trash', 'explicit Delete stays available');
 });

@@ -123,7 +123,7 @@ const AppConnectionCard: React.FC<{ connection: AppConnection }> = ({ connection
           {standing.label}
         </span>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">{connection.what_it_does}</p>
+      <p className="mt-1 break-words text-sm text-muted-foreground">{connection.what_it_does}</p>
       <OnOff connection={connection} />
       {!connection.enabled ? null : connection.connected && !isChanging ? (
         <Connected connection={connection} onChange={() => setIsChanging(true)} />

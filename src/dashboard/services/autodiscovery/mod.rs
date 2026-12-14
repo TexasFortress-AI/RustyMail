@@ -3,10 +3,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+mod autoconfig_fetch;
+
+#[cfg(test)]
+mod tests;
+
 use super::mail_provider::{preferred_mail_host, provider_domains};
 use hickory_resolver::proto::rr::{rdata::SRV, RData};
 use hickory_resolver::TokioResolver;
-use log::{debug, info, warn};
+use log::{debug, info};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -217,38 +222,6 @@ impl AutodiscoveryService {
         )))
     }
 
-    /// Try Mozilla Autoconfig protocol
-    async fn try_mozilla_autoconfig(
-        &self,
-        email: &str,
-        domain: &str,
-    ) -> Result<EmailConfig, AutodiscoveryError> {
-        debug!("Attempting Mozilla Autoconfig for domain: {}", domain);
-
-        // Try autoconfig URLs in order of preference as per Mozilla spec
-        let urls = vec![
-            // 1. Domain-hosted autoconfig (HTTPS)
-            format!(
-                "https://autoconfig.{}/mail/config-v1.1.xml?emailaddress={}",
-                domain, email
-            ),
-            // 2. Well-known location (HTTPS)
-            format!(
-                "https://{}/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress={}",
-                domain, email
-            ),
-            // 3. Mozilla ISPDB (centralized database that Thunderbird uses)
-            format!("{}{}", ISPDB_URL, domain),
-            // 4. Fallback to HTTP if HTTPS fails (less secure but some providers only support HTTP)
-            format!(
-                "http://autoconfig.{}/mail/config-v1.1.xml?emailaddress={}",
-                domain, email
-            ),
-        ];
-
-        self.fetch_autoconfig(urls, domain).await
-    }
-
     /// Look up the ISPDB entry of the provider hosting `domain`'s mail. Only
     /// the provider's domain is sent, never the email address.
     async fn try_mail_provider(&self, domain: &str) -> Result<EmailConfig, AutodiscoveryError> {
@@ -265,44 +238,6 @@ impl AutodiscoveryService {
             .map(|provider| format!("{}{}", ISPDB_URL, provider))
             .collect();
         self.fetch_autoconfig(urls, domain).await
-    }
-
-    /// The first autoconfig document among `urls` that parses.
-    pub async fn fetch_autoconfig(
-        &self,
-        urls: Vec<String>,
-        domain: &str,
-    ) -> Result<EmailConfig, AutodiscoveryError> {
-        for url in urls {
-            debug!("Trying Mozilla Autoconfig URL: {}", url);
-
-            match self.http_client.get(&url).send().await {
-                Ok(response) if response.status().is_success() => {
-                    let xml_text = response.text().await?;
-                    debug!("Received autoconfig XML response");
-
-                    match self.parse_mozilla_autoconfig(&xml_text) {
-                        Ok(config) => return Ok(config),
-                        Err(e) => {
-                            warn!("Failed to parse autoconfig XML from {}: {}", url, e);
-                            continue;
-                        }
-                    }
-                }
-                Ok(response) => {
-                    debug!(
-                        "Autoconfig URL {} returned status: {}",
-                        url,
-                        response.status()
-                    );
-                }
-                Err(e) => {
-                    debug!("Failed to fetch autoconfig from {}: {}", url, e);
-                }
-            }
-        }
-
-        Err(AutodiscoveryError::NoConfigFound(domain.to_string()))
     }
 
     /// Parse Mozilla Autoconfig XML
@@ -387,57 +322,5 @@ impl AutodiscoveryService {
         }
 
         Ok(email_config)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn test_extract_domain() {
-        let service = AutodiscoveryService::new().unwrap();
-        assert_eq!(
-            service.extract_domain("user@example.com").unwrap(),
-            "example.com"
-        );
-        assert_eq!(
-            service.extract_domain("test@gmail.com").unwrap(),
-            "gmail.com"
-        );
-        assert!(service.extract_domain("invalid-email").is_err());
-    }
-
-    #[tokio::test]
-    async fn test_parse_mozilla_autoconfig() {
-        let service = AutodiscoveryService::new().unwrap();
-
-        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
-<clientConfig version="1.1">
-  <emailProvider id="example.com" type="generic">
-    <incomingServer type="imap">
-      <hostname>imap.example.com</hostname>
-      <port>993</port>
-      <socketType>SSL</socketType>
-      <username>%EMAILADDRESS%</username>
-      <authentication>password-cleartext</authentication>
-    </incomingServer>
-    <outgoingServer type="smtp">
-      <hostname>smtp.example.com</hostname>
-      <port>587</port>
-      <socketType>STARTTLS</socketType>
-      <username>%EMAILADDRESS%</username>
-      <authentication>password-cleartext</authentication>
-    </outgoingServer>
-  </emailProvider>
-</clientConfig>"#;
-
-        let config = service.parse_mozilla_autoconfig(xml).unwrap();
-        assert_eq!(config.imap_host, "imap.example.com");
-        assert_eq!(config.imap_port, 993);
-        assert!(config.imap_use_tls);
-        assert_eq!(config.smtp_host.unwrap(), "smtp.example.com");
-        assert_eq!(config.smtp_port.unwrap(), 587);
-        assert!(config.smtp_use_starttls.unwrap());
     }
 }

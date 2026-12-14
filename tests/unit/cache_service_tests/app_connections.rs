@@ -108,6 +108,22 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
 
     // It is off until its owner turns it on, and cannot be connected before that.
     assert!(!not_yet.enabled);
+    for detail in [
+        "off this Mac",
+        &not_yet.url,
+        "title",
+        "email subject unless you change it",
+        "notes",
+        "person",
+        "dates",
+        "folder",
+        "qualities",
+        "tags",
+        "link back",
+        "No email is sent",
+    ] {
+        assert!(not_yet.what_it_does.contains(detail), "missing {detail}");
+    }
     let while_off = connection::connect(&service, &encryption(), &url, TOKEN).await;
     assert!(
         matches!(&while_off, Err(ConnectError::Invalid(why)) if why.contains("Turn Todo Tooling on")),
@@ -167,6 +183,8 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
         (view.connected, view.set_in, view.url.as_str()),
         (true, Some(SetIn::Dashboard), url.as_str())
     );
+    assert!(view.what_it_does.contains(&url));
+    assert!(!view.what_it_does.contains(&not_yet.url));
     let shown = serde_json::to_string(&view).unwrap();
     assert!(
         !shown.contains(TOKEN) && !shown.contains("ENC:") && !shown.contains("token"),
@@ -211,6 +229,8 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
     // Turned off: the connection is kept but not used, and nothing more is sent.
     connection::turn(&service, false).await.unwrap();
     let off = connection::view(&service).await.unwrap();
+    assert_eq!(off.url, url);
+    assert!(off.what_it_does.contains(&url));
     assert_eq!(
         (off.enabled, off.connected, off.set_in),
         (false, false, None)
@@ -258,6 +278,7 @@ async fn the_servers_settings_connect_it_until_the_screen_does() {
         (true, Some(SetIn::Settings))
     );
     assert_eq!(from_settings.url, url);
+    assert!(from_settings.what_it_does.contains(&url));
     assert!(
         from_settings.enabled,
         "naming it in the settings is turning it on"
@@ -274,6 +295,18 @@ async fn the_servers_settings_connect_it_until_the_screen_does() {
         Some(SetIn::Dashboard)
     );
     assert!(service.app_is_on(TODO_TOOLING_APP).await.unwrap());
+
+    // If the saved token becomes unreadable, the settings address must not
+    // silently receive entries meant for the address on the screen.
+    let saved_url = "https://saved.example/mcp";
+    service
+        .save_connection(TODO_TOOLING_APP, saved_url, "ENC:v1:invalid")
+        .await
+        .unwrap();
+    let saved = connection::view(&service).await.unwrap();
+    assert!(saved.what_it_does.contains(saved_url));
+    assert!(!saved.what_it_does.contains(&url));
+    assert!(connection::board(&service, &encryption()).await.is_none());
 
     settings_unset();
     handle.stop(true).await;

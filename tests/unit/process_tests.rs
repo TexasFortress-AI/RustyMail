@@ -162,17 +162,26 @@ fn mail_is_filed_anywhere_but_the_inbox_and_the_mail_programs_own_folders() {
     }
 }
 
+fn tree(paths: &[&str]) -> Vec<rustymail::imap::Folder> {
+    rustymail::imap::Folder::build_hierarchy(
+        paths
+            .iter()
+            .map(|path| (path.to_string(), Some(".".into()), vec![]))
+            .collect(),
+    )
+}
+
 #[test]
 fn the_trash_folder_is_found_by_its_usual_names() {
     assert_eq!(
-        trash_folder(&names(&["INBOX", "Jobs", "Trash"])),
+        trash_folder(&tree(&["INBOX", "Jobs", "Trash"])),
         Some("Trash".to_string())
     );
     assert_eq!(
-        trash_folder(&names(&["INBOX", "INBOX.Deleted Items"])),
+        trash_folder(&tree(&["INBOX", "INBOX.Deleted Items"])),
         Some("INBOX.Deleted Items".to_string())
     );
-    assert_eq!(trash_folder(&names(&["INBOX", "Jobs/Trash talk"])), None);
+    assert_eq!(trash_folder(&tree(&["INBOX", "Jobs/Trash talk"])), None);
 }
 
 #[test]

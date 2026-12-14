@@ -34,6 +34,7 @@ pub struct FakeMessage {
 
 pub struct FakeMailbox {
     pub folders: HashMap<String, Vec<FakeMessage>>,
+    pub special_use: HashMap<String, String>,
     pub commands: Vec<String>,
     pub connections: usize,
     pub next_uid: u32,
@@ -299,7 +300,14 @@ impl FakeMailbox {
         names.sort();
         let lines: String = names
             .iter()
-            .map(|name| format!("* LIST (\\HasNoChildren) \".\" \"{}\"\r\n", name))
+            .map(|name| {
+                let attribute = self
+                    .special_use
+                    .get(*name)
+                    .map(|a| format!(" {a}"))
+                    .unwrap_or_default();
+                format!("* LIST (\\HasNoChildren{attribute}) \".\" \"{name}\"\r\n")
+            })
             .collect();
         format!("{}{} OK done\r\n", lines, tag)
     }
@@ -401,6 +409,7 @@ pub async fn spawn_fake_imap(messages: Vec<(u32, &str)>) -> (u16, SharedMailbox)
     folders.insert("Archive".to_string(), Vec::new());
     let mailbox = Arc::new(Mutex::new(FakeMailbox {
         folders,
+        special_use: HashMap::new(),
         commands: Vec::new(),
         connections: 0,
         next_uid: 9000,

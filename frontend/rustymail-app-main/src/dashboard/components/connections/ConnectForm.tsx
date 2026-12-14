@@ -45,6 +45,11 @@ const ConnectForm: React.FC<{ connection: AppConnection; onDone: () => void; onC
         Address
         <input type="url" className={FIELD} value={url} onChange={(event) => setUrl(event.target.value)} />
       </label>
+      {url.trim() && url.trim() !== connection.url && (
+        <p className="break-words text-sm" role="status">
+          If you connect, the entry details listed above will sync to <strong>{url.trim()}</strong>.
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         The token is tried first and kept only if {connection.name} accepts it. It is kept on this computer and is not
         shown again.

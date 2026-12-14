@@ -6,6 +6,8 @@
 //! Where a mail could be filed, and why: the folder the owner asked to remember for
 //! its sender, the folders the sender's earlier mail is in, and a folder the mail names.
 
+use crate::imap::special_folders::{find_special_folder, SpecialFolder, SpecialUse};
+use crate::imap::types::Folder;
 use serde::Serialize;
 use std::collections::HashSet;
 
@@ -58,12 +60,25 @@ pub fn is_filing_folder(folder: &str) -> bool {
     !NOT_FOR_FILING.contains(&last_part(folder).as_str())
 }
 
-/// The account's trash folder, by its usual names.
-pub fn trash_folder(folders: &[String]) -> Option<String> {
-    TRASH_NAMES
-        .iter()
-        .find_map(|name| folders.iter().find(|folder| last_part(folder) == *name))
-        .cloned()
+/// Prefer the server's Trash. Keep Process's extra name fallbacks (Bin and
+/// nested folders) only if the shared resolver would create a new mailbox.
+pub fn trash_folder(folders: &[Folder]) -> Option<String> {
+    match find_special_folder(folders, SpecialUse::Trash) {
+        SpecialFolder::Existing(path) => Some(path),
+        SpecialFolder::Create(_) => TRASH_NAMES
+            .iter()
+            .find_map(|name| folder_by_leaf(folders, name)),
+    }
+}
+
+fn folder_by_leaf(folders: &[Folder], name: &str) -> Option<String> {
+    folders.iter().find_map(|folder| {
+        if folder.selectable && folder.name.eq_ignore_ascii_case(name) {
+            Some(folder.full_path.clone())
+        } else {
+            folder_by_leaf(&folder.children, name)
+        }
+    })
 }
 
 fn words(text: &str) -> HashSet<String> {
