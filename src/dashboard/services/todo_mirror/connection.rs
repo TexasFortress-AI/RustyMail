@@ -27,10 +27,16 @@ pub const TODO_TOOLING_APP: &str = "todo_tooling";
 const TODO_TOOLING_NAME: &str = "Todo Tooling";
 /// Where Todo Tooling is reached unless the owner or the settings say otherwise.
 const TODO_TOOLING_DEFAULT_URL: &str = "https://mcp.todotooling.com/mcp";
-const WHAT_IT_DOES: &str =
-    "Every entry on Waiting and Tasks gets a card in Todo Tooling. A tick on either \
-     side reaches the other, and a card's title and due date are taken over when changed there. \
-     Nothing is ever sent to anyone.";
+
+fn disclosure(url: &str) -> String {
+    format!(
+        "When connected, RustyMail sends each Waiting and Tasks entry off this Mac to Todo Tooling \
+         at {url}. Each card stores the title (the email subject unless you change it), your notes, \
+         the name of the person you’re waiting on, dates, the filing folder, task qualities and tags. \
+         It can also include a link back to the entry. Completion syncs both ways. Changes to the \
+         card’s title and due date sync back to RustyMail. No email is sent."
+    )
+}
 
 /// Where a connection was set up.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -47,7 +53,7 @@ pub enum SetIn {
 pub struct ConnectionView {
     pub app: &'static str,
     pub name: &'static str,
-    pub what_it_does: &'static str,
+    pub what_it_does: String,
     /// Whether the app is in use: turned on here, or named in the server's settings.
     pub enabled: bool,
     pub connected: bool,
@@ -72,7 +78,8 @@ pub enum ConnectError {
 fn default_url() -> String {
     std::env::var(URL_VAR)
         .ok()
-        .filter(|url| !url.trim().is_empty())
+        .map(|url| url.trim().to_string())
+        .filter(|url| !url.is_empty())
         .unwrap_or_else(|| TODO_TOOLING_DEFAULT_URL.to_string())
 }
 
@@ -87,10 +94,11 @@ pub async fn board(
             Ok(token) => return Some(TodoToolingBoard::new(&kept.url, &token)),
             Err(e) => warn!("The saved Todo Tooling token cannot be read: {}", e),
         },
-        Ok(None) => {}
+        Ok(None) => return TodoToolingBoard::from_env(),
         Err(e) => warn!("The Todo Tooling connection could not be read: {}", e),
     }
-    TodoToolingBoard::from_env()
+    // Never switch destinations because the disclosed connection could not be read.
+    None
 }
 
 /// The connection made on the Connect screen, while Todo Tooling is turned on
@@ -110,25 +118,28 @@ pub async fn turn(cache: &CacheService, on: bool) -> Result<(), CacheError> {
 /// The connection as the Connect screen shows it.
 pub async fn view(cache: &CacheService) -> Result<ConnectionView, CacheError> {
     let turned_on = cache.app_is_on(TODO_TOOLING_APP).await?;
-    let kept = kept_connection(cache).await?;
+    let saved = cache.connection(TODO_TOOLING_APP).await?;
+    let kept = saved.as_ref().filter(|_| turned_on);
     let from_settings = kept.is_none() && TodoToolingBoard::from_env().is_some();
+    // While off, disclose where switching back on would resume syncing.
+    let url = match &saved {
+        Some(connection) if !from_settings => connection.url.clone(),
+        _ => default_url(),
+    };
     Ok(ConnectionView {
         app: TODO_TOOLING_APP,
         name: TODO_TOOLING_NAME,
-        what_it_does: WHAT_IT_DOES,
+        what_it_does: disclosure(&url),
         enabled: turned_on || from_settings,
         connected: kept.is_some() || from_settings,
-        set_in: match &kept {
+        set_in: match kept {
             Some(_) => Some(SetIn::Dashboard),
             None => from_settings.then_some(SetIn::Settings),
         },
-        url: kept
-            .as_ref()
-            .map(|k| k.url.clone())
-            .unwrap_or_else(default_url),
-        connected_at: kept.as_ref().map(|k| k.connected_at),
-        checked_at: kept.as_ref().and_then(|k| k.checked_at),
-        last_error: kept.and_then(|k| k.last_error),
+        url,
+        connected_at: kept.map(|k| k.connected_at),
+        checked_at: kept.and_then(|k| k.checked_at),
+        last_error: kept.and_then(|k| k.last_error.clone()),
     })
 }
 
