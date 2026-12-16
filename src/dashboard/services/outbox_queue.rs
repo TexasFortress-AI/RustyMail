@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::str::FromStr;
 
+/// Why an email whose delivery could not be confirmed is failed, not resent.
+pub const DELIVERY_UNKNOWN: &str = "The mail server may have received this email before the \
+connection was lost, so it was not sent again. Send it again if the recipients did not get it.";
+
 // Helper to convert SQLite NaiveDateTime to DateTime<Utc>
 fn naive_to_utc(naive: NaiveDateTime) -> DateTime<Utc> {
     DateTime::from_naive_utc_and_offset(naive, Utc)
@@ -194,14 +198,29 @@ impl OutboxQueueService {
         Ok(())
     }
 
-    /// Return emails a stopped run left as "sending" to the queue. Only one
-    /// worker runs, so at its start nothing is really being sent. The stage
-    /// flags (outbox_saved, smtp_sent, ...) let the retry skip what was done.
+    /// Return to the queue the emails a stopped run left as "sending" after the
+    /// mail server took them. Only one worker runs, so at its start nothing is
+    /// really being sent. The stage flags let the retry skip what was done.
     pub async fn requeue_interrupted(&self) -> Result<u64, sqlx::Error> {
-        let result =
-            sqlx::query("UPDATE outbox_queue SET status = 'pending' WHERE status = 'sending'")
-                .execute(&self.pool)
-                .await?;
+        let result = sqlx::query(
+            "UPDATE outbox_queue SET status = 'pending' WHERE status = 'sending' AND smtp_sent = TRUE",
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    /// Fail the emails a stopped run left as "sending" before the mail server
+    /// confirmed them. The server may have taken them, so sending them again
+    /// could deliver them twice.
+    pub async fn fail_unconfirmed_sends(&self) -> Result<u64, sqlx::Error> {
+        let result = sqlx::query(
+            "UPDATE outbox_queue SET status = 'failed', last_error = ? \
+             WHERE status = 'sending' AND smtp_sent = FALSE",
+        )
+        .bind(DELIVERY_UNKNOWN)
+        .execute(&self.pool)
+        .await?;
         Ok(result.rows_affected())
     }
 
