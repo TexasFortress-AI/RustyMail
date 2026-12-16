@@ -26,6 +26,9 @@ use clap::Parser;
 use log::{debug, error, info, warn};
 use rustymail::backoff::BackoffPolicy;
 use rustymail::cache_flags::FlagCache;
+use rustymail::dashboard::services::cache::{
+    uids_missing_attachment_details, CacheError, EmailRecord,
+};
 use rustymail::dashboard::services::cache_prune::{prune_missing_folders, prune_missing_messages};
 use rustymail::dashboard::services::sync_backoff::SyncBackoffStore;
 use rustymail::imap::account_connect::{load_active_accounts, ImapAccount};
@@ -33,6 +36,7 @@ use rustymail::imap::error::ImapError;
 use rustymail::imap::folder_paths::{listed_paths, selectable_paths};
 use rustymail::imap::session::AsyncImapOps;
 use sqlx::SqlitePool;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write as IoWrite;
 

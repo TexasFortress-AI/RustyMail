@@ -17,6 +17,7 @@ use tokio::sync::RwLock;
 
 pub mod app_connections;
 mod email_reads;
+mod email_record;
 mod email_writes;
 mod folders;
 pub mod follow_up_mail;
@@ -31,6 +32,7 @@ mod stored_mail;
 mod sync_state;
 
 pub use stored_mail::StoredEmailCounts;
+pub use email_record::{uids_missing_attachment_details, EmailRecord};
 
 // Default account email for backwards compatibility wrapper methods
 // This should match one of the actual accounts in the database
