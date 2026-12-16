@@ -216,4 +216,6 @@ export interface AccountFormData {
   smtp_use_starttls?: boolean;
   is_default: boolean;
   validate_connection?: boolean;
+  // "microsoft" for an account that signs in with Microsoft instead of a password.
+  oauth_provider?: string;
 }

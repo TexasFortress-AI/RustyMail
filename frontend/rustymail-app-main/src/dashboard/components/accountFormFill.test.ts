@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, formFor, type ServerFields } from './accountFormFill.ts';
+import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -44,6 +44,19 @@ test('auto-discovery fills a blank SMTP server with all its settings', () => {
   assert.deepEqual([form.smtp_host, form.smtp_port, form.smtp_use_tls, form.smtp_use_starttls], ['smtp.gmail.com', 587, false, true]);
 });
 
+test('a discovered account is named after its address unless a name was typed', () => {
+  assert.equal(discoveredAccountName('', 'me@example.test'), 'me@example.test');
+  assert.equal(discoveredAccountName('   ', 'me@example.test'), 'me@example.test');
+  assert.equal(discoveredAccountName('Work', 'me@example.test'), 'Work');
+});
+
+test('a packaged build says where Microsoft sign-in is set up; otherwise the server settings are named', () => {
+  assert.equal(microsoftSetupMessage('Open Settings, then Microsoft.'), 'Open Settings, then Microsoft.');
+  assert.equal(microsoftSetupMessage(''), MICROSOFT_SETUP_ON_SERVER);
+  assert.equal(microsoftSetupMessage(undefined), MICROSOFT_SETUP_ON_SERVER);
+  assert.match(MICROSOFT_SETUP_ON_SERVER, /MICROSOFT_CLIENT_ID/);
+});
+
 test('the SMTP server is suggested from the IMAP server', () => {
   assert.equal(suggestedSmtpHost('imap.gmail.com'), 'smtp.gmail.com');
   assert.equal(suggestedSmtpHost(' IMAP.Example.org '), 'smtp.example.org');
@@ -76,4 +89,14 @@ test('editing an account fills its settings but never its passwords', () => {
   assert.equal(form.imap_pass, '');
   assert.equal(form.smtp_pass, '');
   assert.equal(form.validate_connection, false);
+});
+
+test('an account that signs in with Microsoft is saved without the password that was typed', () => {
+  const form = { ...formFor(null), email_address: 'me@hotmail.test', imap_pass: 'typed', smtp_pass: 'typed' };
+  const saved = asSignInAccount(form, MICROSOFT_PROVIDER);
+  assert.equal(saved.oauth_provider, 'microsoft');
+  assert.equal(saved.imap_pass, '');
+  assert.equal(saved.smtp_pass, '');
+  assert.equal(saved.account_name, 'me@hotmail.test');
+  assert.equal(asSignInAccount({ ...form, account_name: 'Home' }, MICROSOFT_PROVIDER).account_name, 'Home');
 });

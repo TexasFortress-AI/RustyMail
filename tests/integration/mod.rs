@@ -38,6 +38,7 @@ pub mod mcp_read_tools; // MCP analysis, filter, and lookup tool handlers
 pub mod mcp_stdio; // MCP stdio proxy integration tests
 pub mod mcp_stdio_roundtrip; // The Claude Desktop path: stdio binaries to /mcp
 pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEADER
+pub mod microsoft_sign_in; // A new Outlook.com account: saved without a password, then signed in
 pub mod multi_account_sync;
 pub mod outbox_cleanup_logins; // Outbox cleanup: no pointless logins, backoff after a failure
 pub mod outbox_requeue; // An email whose delivery is unknown is never sent twice
