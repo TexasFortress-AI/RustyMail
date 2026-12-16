@@ -129,7 +129,7 @@ pub fn sanitize_filename(filename: &str) -> Result<String, AttachmentError> {
 }
 
 /// Get the attachments storage root directory
-fn get_storage_root() -> PathBuf {
+pub fn get_storage_root() -> PathBuf {
     std::env::var("ATTACHMENTS_STORAGE_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("attachments"))

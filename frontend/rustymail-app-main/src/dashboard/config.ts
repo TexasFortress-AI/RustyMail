@@ -16,6 +16,9 @@ export const config = {
   dashboard: {
     // Heading in the top bar. A packaged build can give its own name (VITE_APP_TITLE).
     title: import.meta.env.VITE_APP_TITLE || 'RustyMail Dashboard',
+    // Where Microsoft sign-in is set up, said in a packaged build's own words
+    // (VITE_MICROSOFT_SETUP_HINT). Empty names the server's settings instead.
+    microsoftSetupHint: import.meta.env.VITE_MICROSOFT_SETUP_HINT || '',
     refreshInterval: 5000, // 5 seconds
     maxEmailsToShow: 20,
   }

@@ -116,17 +116,17 @@ pub(super) fn jsonrpc() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "search_cached_emails",
-            "description": "Search within cached emails",
+            "description": "Search the dashboard mail index for word prefixes across subject, sender, recipients, body and attachment names. Returns individual messages.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "folder": {
                         "type": "string",
-                        "description": "Folder name (default: INBOX)"
+                        "description": "Folder name (default: INBOX, empty string for all folders of this account)"
                     },
                     "query": {
                         "type": "string",
-                        "description": "Search query text"
+                        "description": "Search words (match all) or a question (match any key term)"
                     },
                     "limit": {
                         "type": "integer",
@@ -202,10 +202,10 @@ pub(super) fn dashboard() -> Vec<serde_json::Value> {
         }),
         serde_json::json!({
             "name": "search_cached_emails",
-            "description": "Search within cached emails",
+            "description": "Search the dashboard mail index for word prefixes across subject, sender, recipients, body and attachment names. Returns individual messages.",
             "parameters": {
-                "folder": "Folder name (default: INBOX)",
-                "query": "Search query text",
+                "folder": "Folder name (default: INBOX, empty string for all folders of this account)",
+                "query": "Search words (match all) or a question (match any key term)",
                 "limit": "Maximum number of results (default: 20)",
                 "account_id": "REQUIRED. Email address of the account (e.g., user@example.com)"
             }

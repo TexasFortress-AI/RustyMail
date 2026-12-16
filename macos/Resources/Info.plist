@@ -12,6 +12,12 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
+    <!-- The app's own links: rustymail://entry/12 opens that entry of the Waiting or Tasks list. -->
+    <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleURLName</key><string>ai.texasfortress.RustyMail.entry</string>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
+        <key>CFBundleURLSchemes</key><array><string>rustymail</string></array>
+    </dict></array>
     <key>NSHumanReadableCopyright</key><string>RustyMail by TexasFortress.AI, under the Mozilla Public License 2.0. Source at github.com/TexasFortress-AI/RustyMail.</string>
     <!-- The window and the app talk to the bundled server over plain HTTP on this Mac only. -->
     <key>NSAppTransportSecurity</key><dict>

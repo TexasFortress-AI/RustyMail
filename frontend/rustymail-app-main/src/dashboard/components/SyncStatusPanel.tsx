@@ -9,6 +9,7 @@ import { Progress } from '../../components/ui/progress';
 import { API_BASE_URL } from '../../config/api';
 import { useToast } from '../../hooks/use-toast';
 import { useSyncStatus } from '../hooks/useSyncStatus';
+import { StoredMailSummary } from './syncMenu/StoredMailSummary';
 import { RefreshCw, AlertTriangle, ChevronDown, FolderSync } from 'lucide-react';
 import {
   DropdownMenu,
@@ -152,6 +153,7 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
             Last synced: {formatLastSync(effectiveLastSync)}
             {error && <span className="text-destructive ml-1">(error)</span>}
           </DropdownMenuLabel>
+          <StoredMailSummary accountId={accountId} folder={folder} />
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => triggerSync(false, false)}

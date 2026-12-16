@@ -7,8 +7,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CONNECT,
+  DEVELOPER_TABS,
+  RAIL_TABS,
   dashboardLayout,
   dashboardTabs,
+  isDeveloperTab,
+  startTab,
+  usesRail,
   emailTabHoldsAssistant,
   initialEmailListWidth,
   keepsMailTabsMounted,
@@ -58,4 +64,48 @@ test('the mail list starts at half the width, or 44% when it has the full height
 
 test('the mail-first list starts narrower than the reading pane beside it', () => {
   assert.ok(initialEmailListWidth('mail-first') < 50);
+});
+
+test('the workbench value turns the workbench layout on', () => {
+  assert.equal(dashboardLayout('workbench'), 'workbench');
+  assert.equal(dashboardLayout(' Workbench '), 'workbench');
+});
+
+test('only the workbench layout swaps the tab strip for a rail', () => {
+  assert.equal(usesRail('workbench'), true);
+  assert.equal(usesRail('mail-first'), false);
+  assert.equal(usesRail('four-pane'), false);
+});
+
+test('the workbench keeps mail to itself as the mail-first layout does', () => {
+  assert.equal(emailTabHoldsAssistant('workbench'), false);
+  assert.equal(keepsMailTabsMounted('workbench'), true);
+  assert.equal(initialEmailListWidth('workbench'), initialEmailListWidth('mail-first'));
+});
+
+test('the rail leads with mail and search, and the server screens sit behind Developer', () => {
+  assert.deepEqual(
+    RAIL_TABS.map((tab) => tab.label),
+    ['Process', 'Mail', 'Search', 'Waiting', 'Tasks']
+  );
+  assert.deepEqual(
+    DEVELOPER_TABS.map((tab) => tab.label),
+    ['Assistant', 'Accounts', 'Jobs', 'Models', 'System']
+  );
+  assert.equal(isDeveloperTab('models'), true);
+  assert.equal(isDeveloperTab('email'), false);
+  assert.equal(isDeveloperTab('search'), false);
+  assert.equal(isDeveloperTab('process'), false);
+});
+
+test('the workbench opens on Process, the other layouts on the mail', () => {
+  assert.equal(startTab('workbench'), 'process');
+  assert.equal(startTab('mail-first'), 'email');
+  assert.equal(startTab('four-pane'), 'email');
+});
+
+test('Connect has a rail entry of its own, apart from the mail screens and Developer', () => {
+  assert.deepEqual(CONNECT, { value: 'connect', label: 'Connect' });
+  assert.equal(RAIL_TABS.some((tab) => tab.value === CONNECT.value), false);
+  assert.equal(isDeveloperTab(CONNECT.value), false);
 });

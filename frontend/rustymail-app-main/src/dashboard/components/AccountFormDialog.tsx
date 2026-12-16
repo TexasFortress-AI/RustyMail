@@ -20,7 +20,8 @@ import { Button } from '../../components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useToast } from '../../components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
-import { suggestedSmtpHost, withDiscovered, withEmailAddress, formFor } from './accountFormFill';
+import { suggestedSmtpHost, withDiscovered, withEmailAddress, discoveredAccountName, microsoftSetupMessage, formFor, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
+import { config as dashboardConfig } from '../config';
 import { BasicTab } from './accountForm/BasicTab';
 import { ImapTab } from './accountForm/ImapTab';
 import { SmtpTab } from './accountForm/SmtpTab';
@@ -40,7 +41,7 @@ export function AccountFormDialog({
 }: AccountFormDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { refreshAccounts } = useAccount();
+  const { accounts, refreshAccounts } = useAccount();
   const [loading, setLoading] = useState(false);
   const [autoConfiguring, setAutoConfiguring] = useState(false);
   const [validating, setValidating] = useState(false);
@@ -60,12 +61,16 @@ export function AccountFormDialog({
 
   const [autoConfigResult, setAutoConfigResult] = useState<AutoConfigResult | null>(null);
 
+  // Shown under the sign-in button when sign-in cannot start yet.
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
+
   // The form is rebuilt when the dialog opens or switches account. React
   // recommends adjusting state during render for this rather than an effect.
   const [formBuiltFor, setFormBuiltFor] = useState({ account, open });
   if (formBuiltFor.account !== account || formBuiltFor.open !== open) {
     setFormBuiltFor({ account, open });
     setFormData(formFor(account));
+    setSignInNotice(null);
     if (!account) {
       setAutoConfigResult(null);
       setValidationResult(null);
@@ -76,7 +81,23 @@ export function AccountFormDialog({
   const handleMicrosoftOAuth = async () => {
     try {
       setOauthLoading(true);
-      const { authorization_url } = await accountsApi.getMicrosoftAuthUrl();
+      // Not set up is not an error: say where to set it up, and save nothing.
+      const { microsoft } = await accountsApi.getOAuthStatus();
+      if (!microsoft) {
+        setSignInNotice(microsoftSetupMessage(dashboardConfig.dashboard.microsoftSetupHint));
+        setOauthLoading(false);
+        return;
+      }
+      setSignInNotice(null);
+      // Asked for first: it fails when the server has no Microsoft sign-in set up, and
+      // then nothing should be saved.
+      const email = account?.email_address || formData.email_address;
+      const { authorization_url } = await accountsApi.getMicrosoftAuthUrl(email);
+      // A new account is saved before leaving for Microsoft, without a password: the
+      // sign-in gives it its tokens. One left from an unfinished sign-in is reused.
+      if (!account && !accounts.some((a) => a.email_address === email)) {
+        await accountsApi.createAccount(asSignInAccount(formData, MICROSOFT_PROVIDER));
+      }
       window.location.href = authorization_url;
     } catch (error: any) {
       toast({
@@ -112,11 +133,12 @@ export function AccountFormDialog({
         setFormData((prev) => ({
           ...withDiscovered(prev, result),
           provider_type: result.provider_type || 'Auto-discovered',
-          account_name: prev.account_name || result.display_name || prev.email_address,
+          account_name: discoveredAccountName(prev.account_name, prev.email_address),
         }));
 
-        // Save once the discovered settings are in the form
-        autoSavePending.current = true;
+        // Save once the discovered settings are in the form. An account that signs in
+        // with its provider has no password to save with: its button does the saving.
+        autoSavePending.current = !result.supports_oauth;
 
         toast({
           title: 'Auto-Configuration Successful',
@@ -304,7 +326,7 @@ export function AccountFormDialog({
               <TabsTrigger value="smtp">SMTP</TabsTrigger>
             </TabsList>
 
-            <BasicTab account={account} formData={formData} setFormData={setFormData} applyRecommendedPorts={applyRecommendedPorts} autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring} handleAutoConfig={handleAutoConfig} handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading} handleValidate={handleValidate} validating={validating} validationResult={validationResult} />
+            <BasicTab account={account} formData={formData} setFormData={setFormData} applyRecommendedPorts={applyRecommendedPorts} autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring} handleAutoConfig={handleAutoConfig} handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading} signInNotice={signInNotice} handleValidate={handleValidate} validating={validating} validationResult={validationResult} />
 
             <ImapTab account={account} formData={formData} setFormData={setFormData} />
 

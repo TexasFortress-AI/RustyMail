@@ -24,6 +24,8 @@ interface MailPanesProps {
   onEmailSelect: (context: EmailContext | undefined) => void;
   pendingDeepLink: PendingDeepLink | null;
   onPendingDeepLinkConsumed: () => void;
+  // The folder tree, in the layouts that show one to the left of the list.
+  folderTree?: React.ReactNode;
 }
 
 const MailPanes: React.FC<MailPanesProps> = ({
@@ -37,8 +39,11 @@ const MailPanes: React.FC<MailPanesProps> = ({
   onEmailSelect,
   pendingDeepLink,
   onPendingDeepLinkConsumed,
+  folderTree,
 }) => (
   <div className="flex gap-6 overflow-hidden min-h-0" style={{ height: `${heightPercent}%` }}>
+    {folderTree}
+    <div className="flex flex-1 gap-6 overflow-hidden min-h-0 min-w-0">
     <div className="overflow-hidden min-h-0" style={{ width: `${listWidthPercent}%` }}>
       <EmailList
         currentFolder={currentFolder}
@@ -56,6 +61,7 @@ const MailPanes: React.FC<MailPanesProps> = ({
 
     <div className="overflow-hidden min-h-0" style={{ width: `${100 - listWidthPercent}%` }}>
       <EmailBody currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} />
+    </div>
     </div>
   </div>
 );

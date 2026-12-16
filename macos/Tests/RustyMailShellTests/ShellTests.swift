@@ -82,6 +82,7 @@ final class ServerEnvironmentTests: XCTestCase {
         XCTAssertEqual(made["RUSTYMAIL_API_KEY"], "KEY", "the app's key, not one left in its own environment")
         XCTAssertEqual(made["ENCRYPTION_MASTER_KEY"], "ENC")
         XCTAssertEqual(made["DASHBOARD_PATH"], paths.dashboard.path)
+        XCTAssertEqual(made["FOLLOW_UP_LINK_PREFIX"], "rustymail://entry/", "cards link back to the app")
         XCTAssertEqual(made["HOME"], "/Users/someone")
         XCTAssertNil(made["IMAP_HOST"], "nothing else leaks in from the app's environment")
     }

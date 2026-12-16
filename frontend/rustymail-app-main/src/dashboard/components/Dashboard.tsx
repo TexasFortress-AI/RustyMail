@@ -26,19 +26,31 @@ import { useDeepLinkParams } from './dashboard/useDeepLinkParams';
 import MailPanes from './dashboard/MailPanes';
 import AssistantPanes from './dashboard/AssistantPanes';
 import DashboardTabList from './dashboard/DashboardTabList';
+import Rail from './dashboard/Rail';
+import FolderTreePane from './folderTree/FolderTreePane';
+import SearchScreen from './search/SearchScreen';
+import WorkbenchScreens from './dashboard/WorkbenchScreens';
+import TopSearchBox from './search/TopSearchBox';
 import {
   ASSISTANT_TAB,
+  DEVELOPER_TABS,
+  ACCOUNTS_TAB,
   EMAIL_TAB,
+  SEARCH_TAB,
   dashboardLayout,
   dashboardTabs,
   emailTabHoldsAssistant,
   initialEmailListWidth,
+  isDeveloperTab,
   keepsMailTabsMounted,
+  startTab,
+  usesRail,
 } from './dashboard/dashboardLayout';
 
 // Chosen when the dashboard is built; unset keeps the four-pane Email tab.
 const layout = dashboardLayout(import.meta.env.VITE_DASHBOARD_LAYOUT);
 const assistantOnEmailTab = emailTabHoldsAssistant(layout);
+const railShown = usesRail(layout);
 // Radix unmounts a hidden tab unless told otherwise; it takes true or nothing.
 const keepMounted = keepsMailTabsMounted(layout) || undefined;
 const FULL_HEIGHT_PERCENT = 100;
@@ -58,7 +70,7 @@ const Dashboard: React.FC = () => {
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : EMAIL_TAB
+    searchParams.get('oauth') || searchParams.get('tab') === ACCOUNTS_TAB ? ACCOUNTS_TAB : startTab(layout)
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
@@ -141,6 +153,10 @@ const Dashboard: React.FC = () => {
     setActiveTab,
   });
 
+  // What is typed in the top bar's search box, and the results it searches into.
+  const [searchText, setSearchText] = useState('');
+  const searchResultsRef = useRef<HTMLUListElement>(null);
+
   // Selected email context (for MCP tools)
   const [selectedEmailContext, setSelectedEmailContext] = useState<EmailContext | undefined>(undefined);
 
@@ -187,14 +203,37 @@ const Dashboard: React.FC = () => {
           setSelectedAccount(null);
           setAccountFormOpen(true);
         }}
+        searchBox={
+          railShown && (
+            <TopSearchBox
+              text={searchText}
+              onTextChange={setSearchText}
+              onSearchWanted={() => setActiveTab(SEARCH_TAB)}
+              resultsRef={searchResultsRef}
+            />
+          )
+        }
       />
 
+      <div className="flex flex-1 min-h-0">
+      {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
         className="container mx-auto px-4 py-6 flex-1 flex flex-col h-full min-h-0"
         data-testid="dashboard-container"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
-          <DashboardTabList tabs={dashboardTabs(layout)} />
+          {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
+          {railShown && isDeveloperTab(activeTab) && <DashboardTabList tabs={DEVELOPER_TABS} />}
+
+          {/* Working through the inbox, the two lists it fills, and the apps connected */}
+          {railShown && <WorkbenchScreens activeTab={activeTab} onTabChosen={setActiveTab} />}
+
+          {/* Search screen, in the layouts with a search box in the top bar */}
+          {railShown && (
+            <TabsContent value={SEARCH_TAB} forceMount className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="search-tab-container">
+              <SearchScreen text={searchText} resultsRef={searchResultsRef} />
+            </TabsContent>
+          )}
 
           {/* Email Tab */}
           <TabsContent value={EMAIL_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
@@ -209,6 +248,9 @@ const Dashboard: React.FC = () => {
               onEmailSelect={setSelectedEmailContext}
               pendingDeepLink={pendingDeepLink}
               onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
+              folderTree={
+                railShown && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} />
+              }
             />
 
             {assistantOnEmailTab && (
@@ -301,6 +343,7 @@ const Dashboard: React.FC = () => {
             </div>
           </TabsContent>
         </Tabs>
+      </div>
       </div>
 
       {/* Account Form Dialog */}

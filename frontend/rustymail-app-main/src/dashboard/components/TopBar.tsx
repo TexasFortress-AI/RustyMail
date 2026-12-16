@@ -25,9 +25,11 @@ import { useAccount } from '@/contexts/AccountContext';
 
 interface TopBarProps {
   onAddAccount?: () => void;
+  /** The search box, in the layouts that keep one in the top bar. */
+  searchBox?: React.ReactNode;
 }
 
-const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
+const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
   const { theme, setTheme } = useTheme();
   const { accounts, loading: isAccountsLoading } = useAccount();
   const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length, configuredServerPickersPlace);
@@ -44,7 +46,9 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount }) => {
             {dashboardConfig.dashboard.title}
           </div>
         </div>
-        
+
+        {searchBox}
+
         {/* Keep account and Sign out together. The pickers get their own row on narrow windows. */}
         <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 max-lg:w-full">
           <AccountSelector onAddAccount={onAddAccount} />
