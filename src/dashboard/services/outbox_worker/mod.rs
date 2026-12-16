@@ -4,6 +4,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 use crate::backoff::{BackoffPolicy, FailureBackoff};
+use crate::dashboard::services::outbox_queue::DELIVERY_UNKNOWN;
+use crate::dashboard::services::smtp::SmtpError;
 use crate::dashboard::services::{AccountService, CacheService, OutboxQueueService, SmtpService};
 use crate::imap::special_folders::{FolderTarget, SpecialUse};
 use crate::prelude::CloneableImapSessionFactory;
@@ -68,6 +70,14 @@ impl OutboxWorker {
             self.poll_interval.as_secs()
         );
 
+        match self.queue_service.fail_unconfirmed_sends().await {
+            Ok(0) => {}
+            Ok(n) => warn!(
+                "Failed {} outbox email(s) interrupted before the server confirmed them",
+                n
+            ),
+            Err(e) => error!("Failed to fail unconfirmed outbox emails: {}", e),
+        }
         match self.queue_service.requeue_interrupted().await {
             Ok(0) => {}
             Ok(n) => warn!("Requeued {} outbox email(s) interrupted mid-send", n),
@@ -147,6 +157,14 @@ impl OutboxWorker {
                         error!("Failed to mark SMTP sent for item {}: {}", id, e);
                     }
                 }
+                Err(e) if e.delivery_unknown() => {
+                    error!("SMTP delivery unconfirmed for item {}: {}", id, e);
+                    let reason = format!("{} ({})", DELIVERY_UNKNOWN, e);
+                    if let Err(e) = self.queue_service.mark_failed(id, reason).await {
+                        error!("Failed to mark item {} as failed: {}", id, e);
+                    }
+                    return Ok(());
+                }
                 Err(e) => {
                     error!("SMTP send failed for item {}: {}", id, e);
                     self.handle_failure(id, format!("SMTP send failed: {}", e))
@@ -203,7 +221,7 @@ impl OutboxWorker {
     async fn send_via_smtp(
         &self,
         item: &crate::dashboard::services::OutboxQueueItem,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<(), SmtpError> {
         // Deliver the stored message itself, so the Sent copy and the
         // reported Message-ID match what recipients receive.
         let recipients: Vec<String> = item
@@ -215,9 +233,7 @@ impl OutboxWorker {
             .collect();
         self.smtp_service
             .send_stored_email(&item.account_email, &recipients, &item.raw_email_bytes)
-            .await?;
-
-        Ok(())
+            .await
     }
 
     /// Save email to the Outbox or the server's Sent folder; returns the folder used.

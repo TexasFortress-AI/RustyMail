@@ -16,6 +16,9 @@ pub struct FakeSmtpState {
     pub rcpt_to: Vec<String>,
     pub messages: Vec<String>,
     pub reject_rcpt: bool,
+    /// Take the message, then hang up without answering, as when a connection
+    /// drops after the server has received it.
+    pub drop_after_data: bool,
 }
 
 pub type SharedSmtp = Arc<Mutex<FakeSmtpState>>;
@@ -62,7 +65,14 @@ async fn serve_smtp(
     while let Ok(Some(line)) = lines.next_line().await {
         if in_data {
             if line == "." {
-                state.lock().unwrap().messages.push(current_data.clone());
+                let drop_now = {
+                    let mut st = state.lock().unwrap();
+                    st.messages.push(current_data.clone());
+                    st.drop_after_data
+                };
+                if drop_now {
+                    return;
+                }
                 current_data.clear();
                 in_data = false;
                 let _ = write_half.write_all(b"250 2.0.0 Ok\r\n").await;

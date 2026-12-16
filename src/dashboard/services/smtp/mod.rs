@@ -75,6 +75,23 @@ pub enum SmtpError {
     MissingCredentials(String),
 }
 
+impl SmtpError {
+    /// True when the mail server may have taken the message despite the error,
+    /// so sending it again could deliver it twice. A server that answers with
+    /// a reply code has refused it; client, TLS and shutdown errors happen
+    /// before the message is sent. Anything else (a lost connection, an answer
+    /// that cannot be read) leaves it unknown: lettre does not say whether a
+    /// connection dropped before or after the message went out.
+    pub fn delivery_unknown(&self) -> bool {
+        match self {
+            SmtpError::SendError(e) => {
+                e.status().is_none() && !e.is_client() && !e.is_tls() && !e.is_transport_shutdown()
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SendEmailRequest {
     pub to: Vec<String>,
