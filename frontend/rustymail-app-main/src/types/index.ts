@@ -177,6 +177,7 @@ export interface Account {
   smtp_use_tls?: boolean;
   smtp_use_starttls?: boolean;
   oauth_provider?: string;
+  oauth_token_expiry?: number | null;
   is_active: boolean;
   is_default: boolean;
   connection_status?: AccountConnectionStatus;
@@ -216,4 +217,6 @@ export interface AccountFormData {
   smtp_use_starttls?: boolean;
   is_default: boolean;
   validate_connection?: boolean;
+  // "microsoft" for an account that signs in with Microsoft instead of a password.
+  oauth_provider?: string;
 }

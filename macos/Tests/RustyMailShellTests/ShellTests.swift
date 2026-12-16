@@ -12,6 +12,23 @@ private let paths = AppPaths(programs: URL(fileURLWithPath: "/Apps/RustyMail.app
                              data: URL(fileURLWithPath: "/Users/someone/Library/Application Support/RustyMail"))
 
 final class SecretTests: XCTestCase {
+    func testExistingDataRequiresPriorKey() throws {
+        let store = InMemorySecrets()
+        XCTAssertThrowsError(try store.ensure(.encryptionKey, allowCreation: false))
+        XCTAssertTrue(store.values.isEmpty)
+        let key = try store.ensure(.encryptionKey)
+        XCTAssertEqual(try store.ensure(.encryptionKey, allowCreation: false), key)
+    }
+
+    func testPauseSurvivesRelaunch() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertTrue(ShellSettings(defaults: defaults).downloadsPaused)
+        defaults.set(false, forKey: ShellSettings.Key.downloadsPaused)
+        XCTAssertFalse(ShellSettings(defaults: defaults).downloadsPaused)
+    }
+
     func testASecretIsMadeOnceAndThenKept() throws {
         let store = InMemorySecrets()
         let first = try store.ensure(.apiKey)
@@ -82,6 +99,7 @@ final class ServerEnvironmentTests: XCTestCase {
         XCTAssertEqual(made["RUSTYMAIL_API_KEY"], "KEY", "the app's key, not one left in its own environment")
         XCTAssertEqual(made["ENCRYPTION_MASTER_KEY"], "ENC")
         XCTAssertEqual(made["DASHBOARD_PATH"], paths.dashboard.path)
+        XCTAssertEqual(made["FOLLOW_UP_LINK_PREFIX"], "localmail://entry/", "cards link back to the app")
         XCTAssertEqual(made["HOME"], "/Users/someone")
         XCTAssertNil(made["IMAP_HOST"], "nothing else leaks in from the app's environment")
     }
@@ -165,7 +183,7 @@ final class AppInfoTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let bare = try XCTUnwrap(Bundle(url: folder))
-        XCTAssertEqual(AppInfo.name(bundle: bare), "RustyMail")
+        XCTAssertEqual(AppInfo.name(bundle: bare), "Local Mail")
     }
 }
 
@@ -174,13 +192,13 @@ final class ClaudeSetupTests: XCTestCase {
 
     func testTheCommandRegistersTheServerOverHTTPWithTheKey() {
         XCTAssertEqual(ClaudeSetup.command(mcpURL: mcp, apiKey: "KEY"),
-                       "claude mcp add --transport http --scope user rustymail 'http://127.0.0.1:9555/mcp'"
+                       "claude mcp add --transport http --scope user local-mail 'http://127.0.0.1:9555/mcp'"
                         + " --header \"Authorization: Bearer KEY\"")
     }
 
     func testTheAssistantToolsAreASeparateServer() {
         let command = ClaudeSetup.command(mcpURL: mcp, apiKey: "KEY", highLevel: true)
-        XCTAssertTrue(command.contains(" rustymail-assistant 'http://127.0.0.1:9555/mcp?variant=high-level' "))
+        XCTAssertTrue(command.contains(" local-mail-assistant 'http://127.0.0.1:9555/mcp?variant=high-level' "))
     }
 }
 

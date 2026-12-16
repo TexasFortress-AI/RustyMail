@@ -1,0 +1,41 @@
+/* The 176 × 32 leading area matches the Mac window's drag target in MailWebView.
+   Native window buttons sit over the first 72 points. Keep the row edge-aligned
+   on wide displays and let long account names truncate before crowding search. */
+.mac-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 32px;
+  padding-right: 10px;
+}
+
+.mac-title-row [data-mail-title] {
+  box-sizing: border-box;
+  width: 176px;
+  padding-left: 84px;
+  font-size: 16px;
+  line-height: 22px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mac-title-row [data-testid="top-search-box"] {
+  min-width: 284px;
+}
+
+.mac-title-row input[type="search"],
+.mac-title-row > :last-child > button {
+  height: 26px;
+  padding-block: 0;
+  font-size: 13px;
+}
+
+.mac-title-row > :last-child > button {
+  flex-shrink: 0;
+}
+
+.mac-title-row > :last-child > button:first-child {
+  flex-shrink: 1;
+  padding-inline: 10px;
+}

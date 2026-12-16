@@ -7,6 +7,31 @@
 
 use super::*;
 
+pub async fn inbox_activity(state: Data<DashboardState>) -> Result<impl Responder, ApiError> {
+    let rows = state
+        .cache_service
+        .inbox_activity(chrono::Utc::now().timestamp())
+        .await
+        .map_err(|_| ApiError::InternalError("Inbox activity is unavailable".into()))?;
+    Ok(HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(rows))
+}
+
+/// Read-only. The request body keeps sender preferences and filter text out of URLs.
+pub async fn focus_inbox(
+    state: Data<DashboardState>,
+    request: web::Json<crate::dashboard::services::cache::focus::FocusRequest>,
+) -> Result<impl Responder, ApiError> {
+    validate_account_exists(&request.account_id, &state).await?;
+    let sections = state
+        .cache_service
+        .focus_inbox(&request)
+        .await
+        .map_err(|_| ApiError::InternalError("Could not group the cached inbox".into()))?;
+    Ok(HttpResponse::Ok().json(sections))
+}
+
 pub async fn get_cached_emails(
     state: Data<DashboardState>,
     query: web::Query<EmailQueryParams>,
@@ -167,13 +192,10 @@ pub async fn send_email(
                 queue_id
             );
 
-            let response = crate::dashboard::services::SendEmailResponse {
-                success: true,
-                message_id,
-                message: format!("Email queued successfully (queue ID: {}). Background worker will send it shortly.", queue_id),
-            };
-
-            Ok(HttpResponse::Ok().json(response))
+            Ok(HttpResponse::Ok().json(serde_json::json!({
+                "success": true, "message_id": message_id, "queue_id": queue_id,
+                "message": "Message queued for sending."
+            })))
         }
         Err(e) => {
             error!("Failed to queue email: {}", e);
@@ -219,6 +241,26 @@ pub async fn save_draft(
             e
         ))),
     }
+}
+
+pub async fn submission_status(
+    state: Data<DashboardState>,
+    id: web::Path<i64>,
+    query: web::Query<SendEmailQueryParams>,
+) -> Result<impl Responder, ApiError> {
+    let account = query
+        .account_email
+        .as_deref()
+        .ok_or_else(|| ApiError::BadRequest("Sending account required".into()))?;
+    let status = state
+        .outbox_queue_service
+        .submission_status(*id, account)
+        .await
+        .map_err(|_| ApiError::InternalError("Could not check sending status".into()))?
+        .ok_or_else(|| ApiError::NotFound("Queued message not found".into()))?;
+    Ok(HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(status))
 }
 
 /// Delete email(s) from a folder

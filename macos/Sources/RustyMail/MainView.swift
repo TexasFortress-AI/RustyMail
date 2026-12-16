@@ -12,7 +12,15 @@ struct MainView: View {
             StatusBar()
         }
         .frame(minWidth: 900, minHeight: 600)
+        // Only our dashboard reserves space for the native window controls.
+        .ignoresSafeArea(.container, edges: model.phase == .running && !model.signingIn ? .top : [])
         .task { await model.startOnce() }
+        .alert("Downloads are on", isPresented: $model.showSyncWarning) {
+            Button("OK") {}
+        } message: {
+            Text("Local Mail couldn’t confirm the first check. It will check again on schedule.")
+        }
+        .onOpenURL { link in model.open(link) }
     }
 
     @ViewBuilder private var content: some View {
@@ -20,10 +28,11 @@ struct MainView: View {
         case .starting:
             VStack(spacing: 12) {
                 ProgressView()
-                Text("Starting \(AppInfo.name())…").foregroundStyle(.secondary)
+                Text(model.downloadChange?.progress ?? "Starting \(AppInfo.name())…").foregroundStyle(.secondary)
             }
         case .running:
-            DashboardWebView(url: model.dashboardURL, cookies: model.sessionCookies, load: model.dashboardLoad)
+            DashboardWebView(url: model.dashboardURL, cookies: model.sessionCookies, load: model.dashboardLoad,
+                             onSigningIn: { active in Task { @MainActor in model.signInChanged(active) } })
         case .failed(let reason):
             FailureView(reason: reason)
         }
@@ -58,28 +67,40 @@ private struct FailureView: View {
     }
 }
 
-/// One line under the dashboard: is the server up, how many accounts, is there a model.
+/// Keep sign-in and startup separate from the normal mail controls.
 private struct StatusBar: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("settingsPane") private var settingsPane = "Claude"
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(serverLine)
-            if model.phase == .running {
-                Text("·").foregroundStyle(.tertiary)
-                Text(ModelServerProbe.summary(model.modelStatus, settings: model.settings))
-                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            if model.phase == .running && !model.signingIn {
+                ActivityFooter()
+                Spacer(minLength: 4)
+                DownloadControls(compact: true)
+            } else {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(serverLine).lineLimit(1)
+                Spacer()
             }
-            Spacer()
-            Button("Triage") { openWindow(id: WindowID.triage) }
-            SettingsLink { Text("Use with Claude…") }
+            if model.signingIn {
+                Button("Back to Mail") { model.reloadDashboard() }
+                    .help("Leave Microsoft's sign-in page without finishing")
+            }
         }
         .font(.callout)
         .controlSize(.small)
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .frame(height: 28)
+        .onReceive(NotificationCenter.default.publisher(for: .reviewMoves)) { _ in
+            openWindow(id: WindowID.triage)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .setupClaude)) { _ in
+            settingsPane = "Claude"
+            openSettings()
+        }
         .background(.bar)
     }
 
@@ -95,11 +116,10 @@ private struct StatusBar: View {
         switch model.phase {
         case .starting: return "Starting…"
         case .failed: return "Server stopped"
+        case .running where model.signingIn:
+            return "Signing in with Microsoft. This page is Microsoft's, shown inside \(AppInfo.name())."
         case .running:
-            let count = model.accounts.count
-            let accounts = count == 0 ? "no accounts yet, add one in the Accounts tab"
-                : count == 1 ? "1 account" : "\(count) accounts"
-            return "Running on this Mac, port \(String(model.settings.port)) · \(accounts)"
+            return "Running on this Mac"
         }
     }
 }

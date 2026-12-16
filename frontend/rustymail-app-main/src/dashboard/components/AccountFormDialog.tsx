@@ -4,8 +4,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import { useState, useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Account, AccountFormData, AutoConfigResult } from '../../types';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Account, AccountFormData } from '../../types';
 import { accountsApi } from '../api/accounts';
 import { useAccount } from '../../contexts/AccountContext';
 import {
@@ -20,133 +20,175 @@ import { Button } from '../../components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useToast } from '../../components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
-import { suggestedSmtpHost, withDiscovered, withEmailAddress, formFor } from './accountFormFill';
+import { isGoogleMail, suggestedSmtpHost, accountDraft, changedFields, discoveryDomain, microsoftSetupMessage, asSignInAccount, MICROSOFT_PROVIDER } from './accountFormFill';
+import { config as dashboardConfig } from '../config';
 import { BasicTab } from './accountForm/BasicTab';
 import { ImapTab } from './accountForm/ImapTab';
 import { SmtpTab } from './accountForm/SmtpTab';
 
+import type { GoogleDraft } from './accountForm/googleSetup';
+
 interface AccountFormDialogProps {
+  googleDraft?: GoogleDraft | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   account?: Account | null;
   onSuccess: () => void;
 }
 
-export function AccountFormDialog({
+export function AccountFormDialog(props: AccountFormDialogProps) {
+  // Closing the dialog discards pending timers, edits and query subscriptions.
+  return props.open ? <AccountForm key={props.account?.id ?? 'new'} {...props} /> : null;
+}
+
+function AccountForm({
   open,
   onOpenChange,
   account,
+  googleDraft,
   onSuccess,
 }: AccountFormDialogProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { refreshAccounts } = useAccount();
+  const { accounts, refreshAccounts } = useAccount();
   const [loading, setLoading] = useState(false);
-  const [autoConfiguring, setAutoConfiguring] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{
     success: boolean;
     message?: string;
   } | null>(null);
-  // Set when auto-discovery fills the form; the effect after saveAccount saves.
-  const autoSavePending = useRef(false);
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
+  const [edits, setEdits] = useState<Partial<AccountFormData>>(googleDraft ? {
+    email_address: googleDraft.email, account_name: googleDraft.name, is_default: googleDraft.isDefault,
+  } : {});
+  const [activeTab, setActiveTab] = useState("basic");
+  const [chooseGoogle, setChooseGoogle] = useState(!!googleDraft);
+  const googleAttempt = useRef<AbortController | null>(null);
+  useEffect(() => () => googleAttempt.current?.abort(), []);
+  const [readyDomain, setReadyDomain] = useState('');
+  const domain = account ? '' : discoveryDomain(edits.email_address || '');
+  const ready = !!domain && domain === readyDomain;
 
-  // Usernames follow the email address until the user edits them.
-  const applyRecommendedPorts = (emailAddress: string) => {
-    setFormData((prev) => withEmailAddress(prev, emailAddress));
+  useEffect(() => {
+    if (!domain || ready) return;
+    const timer = window.setTimeout(() => setReadyDomain(domain), 700);
+    return () => window.clearTimeout(timer);
+  }, [domain, ready]);
+
+  const lookup = useQuery({
+    queryKey: ['account-settings', domain],
+    queryFn: ({ signal }) => accountsApi.autoConfig(domain, signal),
+    enabled: ready && !chooseGoogle,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const autoConfigResult = lookup.data ?? null;
+  const autoConfiguring = lookup.isFetching || (!!domain && !ready && !autoConfigResult);
+  const google = account ? account.oauth_provider === 'google' : chooseGoogle || isGoogleMail(domain, autoConfigResult);
+  const microsoft = !google && !account && autoConfigResult?.supports_oauth && autoConfigResult.oauth_provider === MICROSOFT_PROVIDER;
+  const formData = accountDraft(account, edits, lookup.data);
+  const setFormData: React.Dispatch<React.SetStateAction<AccountFormData>> = (update) => {
+    const next = typeof update === 'function' ? update(formData) : update;
+    const changes = changedFields(formData, next);
+    setEdits(prev => ({ ...prev, ...changes }));
+  };
+  const changeEmail = (email: string) => {
+    if (discoveryDomain(email) !== domain) { setReadyDomain(''); setChooseGoogle(false); }
+    setSignInNotice(null);
+    setEdits(prev => ({ ...prev, email_address: email }));
   };
 
-  const [formData, setFormData] = useState<AccountFormData>(() => formFor(account));
-
-  const [autoConfigResult, setAutoConfigResult] = useState<AutoConfigResult | null>(null);
-
-  // The form is rebuilt when the dialog opens or switches account. React
-  // recommends adjusting state during render for this rather than an effect.
-  const [formBuiltFor, setFormBuiltFor] = useState({ account, open });
-  if (formBuiltFor.account !== account || formBuiltFor.open !== open) {
-    setFormBuiltFor({ account, open });
-    setFormData(formFor(account));
-    if (!account) {
-      setAutoConfigResult(null);
-      setValidationResult(null);
+  const handleGoogleOAuth = async () => {
+    if (oauthLoading || googleAttempt.current) return;
+    const request = new AbortController();
+    const { signal } = request;
+    googleAttempt.current = request;
+    setOauthLoading(true);
+    setSignInNotice(null);
+    try {
+      const { authorization_url, state } = await accountsApi.startGoogle(
+        formData.email_address.trim(), formData.account_name, formData.is_default, signal);
+      if (signal.aborted) return;
+      const url = new URL(authorization_url);
+      if (url.origin !== 'https://accounts.google.com' || url.pathname !== '/o/oauth2/v2/auth') {
+        throw new Error('Google sign-in could not start.');
+      }
+      signal.addEventListener('abort', () => {
+        void accountsApi.finishGoogle(state, true).catch(() => {});
+      }, { once: true });
+      // The Mac navigation delegate opens external links in the system browser.
+      const instructions = 'Finish sign-in in your browser, then return to Local Mail.';
+      setSignInNotice(instructions);
+      window.location.assign(url.href);
+      // Only the local service waits for the callback. Never overlap requests.
+      const deadline = Date.now() + 10 * 60_000;
+      while (!signal.aborted) {
+        const result = await accountsApi.finishGoogle(state, false, signal);
+        if (signal.aborted) return;
+        if (result === true) {
+          googleAttempt.current = null;
+          toast({ title: 'Google account connected' });
+          onSuccess();
+          onOpenChange(false);
+          return;
+        }
+        const delay = Math.max(1000, result * 1000);
+        if (Date.now() + delay >= deadline) {
+          throw new Error('This sign-in timed out. Please start again.');
+        }
+        setSignInNotice(result ? 'Local Mail is busy. Keep this window open and we’ll retry automatically.' : instructions);
+        await new Promise<void>(resolve => {
+          const done = () => {
+            window.clearTimeout(timer);
+            signal.removeEventListener('abort', done);
+            resolve();
+          };
+          const timer = window.setTimeout(done, delay);
+          signal.addEventListener('abort', done, {once: true});
+        });
+      }
+    } catch (error) {
+      if (!signal.aborted) setSignInNotice(error instanceof Error ? error.message : 'Google sign-in failed.');
+    } finally {
+      googleAttempt.current = null;
+      if (!signal.aborted) setOauthLoading(false);
     }
-  }
-  const [oauthLoading, setOauthLoading] = useState(false);
+  };
 
   const handleMicrosoftOAuth = async () => {
     try {
       setOauthLoading(true);
-      const { authorization_url } = await accountsApi.getMicrosoftAuthUrl();
+      // Not set up is not an error: say where to set it up, and save nothing.
+      const { microsoft } = await accountsApi.getOAuthStatus();
+      if (!microsoft) {
+        setSignInNotice(microsoftSetupMessage(dashboardConfig.dashboard.microsoftSetupHint));
+        setOauthLoading(false);
+        return;
+      }
+      setSignInNotice(null);
+      // Asked for first: it fails when the server has no Microsoft sign-in set up, and
+      // then nothing should be saved.
+      const email = account?.email_address || formData.email_address;
+      const { authorization_url } = await accountsApi.getMicrosoftAuthUrl(email);
+      // A new account is saved before leaving for Microsoft, without a password: the
+      // sign-in gives it its tokens. One left from an unfinished sign-in is reused.
+      if (!account && !accounts.some((a) => a.email_address === email)) {
+        await accountsApi.createAccount(asSignInAccount(formData, MICROSOFT_PROVIDER));
+      }
       window.location.href = authorization_url;
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: 'OAuth Error',
-        description: error.message || 'Failed to initiate Microsoft sign-in',
+        description: error instanceof Error ? error.message : 'Failed to initiate Microsoft sign-in',
         variant: 'destructive',
       });
       setOauthLoading(false);
     }
   };
 
-
-  const handleAutoConfig = async () => {
-    if (!formData.email_address) {
-      toast({
-        title: 'Email Required',
-        description: 'Please enter an email address first',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      setAutoConfiguring(true);
-      const result = await accountsApi.autoConfig(formData.email_address, formData.imap_pass);
-      setAutoConfigResult(result);
-
-      // Check if autodiscovery succeeded (new format)
-      const hasConfig = result.imap_host && (result.smtp_host || result.smtp_host === '');
-
-      if (hasConfig) {
-        // Fills only servers left blank: settings the user typed are kept.
-        setFormData((prev) => ({
-          ...withDiscovered(prev, result),
-          provider_type: result.provider_type || 'Auto-discovered',
-          account_name: prev.account_name || result.display_name || prev.email_address,
-        }));
-
-        // Save once the discovered settings are in the form
-        autoSavePending.current = true;
-
-        toast({
-          title: 'Auto-Configuration Successful',
-          description: `Found settings for ${result.display_name || 'your email provider'}`,
-        });
-      } else {
-        // Fallback to old format check
-        if (result.provider_found) {
-          toast({
-            title: 'Provider Found',
-            description: `Settings for ${result.display_name || result.provider_type} found`,
-          });
-        } else {
-          toast({
-            title: 'Provider Not Found',
-            description: 'Could not auto-discover email settings. Please configure manually.',
-          });
-        }
-      }
-    } catch (error: any) {
-      console.error('Auto-config failed:', error);
-      toast({
-        title: 'Auto-Configuration Failed',
-        description: `${error.message || 'Could not auto-discover email settings.'} Enter the IMAP and SMTP server names in their tabs, then save again.`,
-        variant: 'destructive',
-      });
-    } finally {
-      setAutoConfiguring(false);
-    }
-  };
 
   const handleValidate = async () => {
     if (!account?.id) return;
@@ -220,11 +262,11 @@ export function AccountFormDialog({
 
       onSuccess();
       onOpenChange(false);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to save account:', error);
       toast({
         title: 'Error',
-        description: error.message || 'Failed to save account',
+        description: error instanceof Error ? error.message : 'Failed to save account',
         variant: 'destructive',
       });
     } finally {
@@ -232,16 +274,9 @@ export function AccountFormDialog({
     }
   };
 
-  // Auto-save once auto-discovery has filled the form (see handleAutoConfig).
-  useEffect(() => {
-    if (autoSavePending.current && formData.imap_host) {
-      autoSavePending.current = false;
-      saveAccount();
-    }
-  }, [formData]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || oauthLoading || microsoft || (google && !account) || autoConfiguring) return;
 
     // Check basic required fields
     // Password is only required when creating a new account, not when editing
@@ -259,25 +294,13 @@ export function AccountFormDialog({
       return;
     }
 
-    // If IMAP host is not set, try autodiscovery first
-    if (!formData.imap_host) {
+    if (!formData.imap_host.trim()) {
       toast({
-        title: 'Auto-discovering settings...',
-        description: 'Please wait while we detect your email server configuration',
+        title: 'IMAP server is empty',
+        description: 'Enter your incoming mail server on the IMAP tab.',
+        variant: 'destructive',
       });
-
-      try {
-        await handleAutoConfig();
-        // Once autodiscovery fills the form, the effect after saveAccount saves it
-        return;
-      } catch (error) {
-        toast({
-          title: 'Auto-discovery Failed',
-          description: 'Please manually configure IMAP/SMTP settings in the IMAP and SMTP tabs',
-          variant: 'destructive',
-        });
-        return;
-      }
+      return;
     }
 
     // Proceed with saving the account
@@ -297,14 +320,25 @@ export function AccountFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
-          <Tabs defaultValue="basic" className="w-full">
-            <TabsList className="grid w-full grid-cols-3">
+          <Tabs value={google ? 'basic' : activeTab} onValueChange={setActiveTab} className="w-full">
+            {!google && <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="basic">Basic</TabsTrigger>
               <TabsTrigger value="imap">IMAP</TabsTrigger>
               <TabsTrigger value="smtp">SMTP</TabsTrigger>
-            </TabsList>
+            </TabsList>}
 
-            <BasicTab account={account} formData={formData} setFormData={setFormData} applyRecommendedPorts={applyRecommendedPorts} autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring} handleAutoConfig={handleAutoConfig} handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading} handleValidate={handleValidate} validating={validating} validationResult={validationResult} />
+            <BasicTab
+              account={account} formData={formData} setFormData={setFormData}
+              changeEmail={changeEmail} onEmailBlur={() => setReadyDomain(domain)}
+              autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring}
+              google={google} handleGoogleOAuth={handleGoogleOAuth}
+              canChooseGoogle={!account && !!domain && !microsoft && !google}
+              chooseGoogle={() => { setChooseGoogle(true); setSignInNotice(null); }}
+              microsoft={!!microsoft} lookupFailed={lookup.isError} retryLookup={() => void lookup.refetch()}
+              handleMicrosoftOAuth={handleMicrosoftOAuth} oauthLoading={oauthLoading}
+              signInNotice={signInNotice} handleValidate={handleValidate}
+              validating={validating} validationResult={validationResult}
+            />
 
             <ImapTab account={account} formData={formData} setFormData={setFormData} />
 
@@ -319,7 +353,7 @@ export function AccountFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            {!microsoft && (!google || account) && <Button type="submit" disabled={loading || autoConfiguring || oauthLoading}>
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -328,7 +362,7 @@ export function AccountFormDialog({
               ) : (
                 'Save Account'
               )}
-            </Button>
+            </Button>}
           </DialogFooter>
         </form>
       </DialogContent>

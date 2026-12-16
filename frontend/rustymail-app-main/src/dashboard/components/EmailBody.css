@@ -11,8 +11,7 @@
   color: #1f2937;
   color-scheme: light;
   padding: 0.75rem 1rem;
-  border-radius: 0.375rem;
-  border: 1px solid #e5e7eb;
+  contain: paint;
   overflow-x: auto;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -120,24 +119,25 @@
   font-family: monospace;
 }
 
-.email-html-content table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1em 0;
+/* Layout tables are scaffolding. Do not draw extra frames inside newsletters. */
+.email-html-content :is(table, td, th, div) {
+  max-width: 100% !important;
+  min-width: 0 !important;
 }
-
-.email-html-content th,
-.email-html-content td {
-  border: 1px solid #e5e7eb;
-  padding: 0.5em;
+.email-html-content table { border-collapse: collapse; }
+.email-html-content table:not([width]) { width: 100%; }
+.email-html-content th { font-weight: 600; }
+.email-html-content table:has(> thead) > :is(thead, tbody) > tr > :is(th, td) {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.35em 0.5em;
   text-align: left;
-  color: #1f2937;
 }
 
-.email-html-content th {
-  background-color: #f9fafb;
-  font-weight: bold;
-}
+.message-reader { container-type: inline-size; }
+.reader-action-name, .reader-tool-name { display: none; }
+@container (min-width: 28rem) { .reader-action-name { display: inline; } }
+@container (min-width: 43rem) { .reader-tool-name { display: inline; } }
+@container (max-width: 20rem) { .reader-tools .reader-tool { padding-inline: 6px; } }
 
 .email-html-content img {
   max-width: 100%;

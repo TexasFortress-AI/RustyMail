@@ -26,6 +26,9 @@ impl OutboxWorker {
         drop(account_service);
 
         for account in accounts {
+            if crate::dashboard::services::smtp_auth::gmail_saves_sent_copy(&account) {
+                continue;
+            }
             let account_email = &account.email_address;
 
             // Get all completed/failed queue items for this account to check against

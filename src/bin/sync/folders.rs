@@ -65,13 +65,18 @@ pub(super) async fn sync_folder(
         ),
         Err(e) => warn!("Failed to prune the cache of {}: {}", folder_name, e),
     }
+    // Mail saved before attachment details were stored is fetched once more.
+    let repair_uids = uids_to_repair(pool, folder_name, account_email).await;
     let mut uids: Vec<u32> = server_uids
         .into_iter()
-        .filter(|&uid| uid > last_uid_synced)
+        .filter(|&uid| uid > last_uid_synced || repair_uids.contains(&uid))
         .collect();
     uids.sort_unstable();
 
     if uids.is_empty() {
+        if folder_name.eq_ignore_ascii_case("INBOX") {
+            record_inbox_check(pool, account_email, folder_name, true).await?;
+        }
         debug!("No new emails in folder {}", folder_name);
         return Ok(());
     }
@@ -91,13 +96,18 @@ pub(super) async fn sync_folder(
     const BATCH_SIZE: usize = 100;
     let mut max_uid = last_uid_synced;
     let mut emails_synced: i64 = 0;
+    let mut complete = true;
 
     for chunk in uids.chunks(BATCH_SIZE) {
         let emails = client.fetch_emails(chunk).await?;
 
+        // The IMAP fallback can skip an individual message. Keep processing the
+        // remaining mail, but don't report an incomplete check as a success.
+        complete &= emails.len() == chunk.len();
         for email in &emails {
             if let Err(e) = cache_email(pool, folder_name, email, account_email).await {
                 error!("Failed to cache email {}: {}", email.uid, e);
+                complete = false;
             } else {
                 if email.uid > max_uid {
                     max_uid = email.uid;
@@ -125,7 +135,8 @@ pub(super) async fn sync_folder(
     }
 
     // Update sync state
-    update_sync_state(pool, folder_name, max_uid, account_email).await?;
+    let success = complete || !folder_name.eq_ignore_ascii_case("INBOX");
+    update_sync_state(pool, folder_name, max_uid, account_email, success).await?;
 
     info!("Synced {} emails in folder {}", uids.len(), folder_name);
     Ok(())

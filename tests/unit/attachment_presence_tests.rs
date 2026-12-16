@@ -27,8 +27,12 @@ fn metadata_only_rows_still_need_the_imap_fetch() {
         !all_downloaded(&[attachment("/a/b.pdf"), attachment("")]),
         "partly on disk: fetch"
     );
-    assert!(
-        all_downloaded(&[attachment("/a/b.pdf")]),
-        "on disk: serve it"
-    );
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let item = attachment(file.path().to_str().unwrap());
+    let rows = std::slice::from_ref(&item);
+    assert!(!all_downloaded(rows), "truncated file");
+    file.as_file().set_len(10).unwrap();
+    assert!(all_downloaded(rows), "on disk: serve it");
+    drop(file);
+    assert!(!all_downloaded(rows), "evicted file");
 }

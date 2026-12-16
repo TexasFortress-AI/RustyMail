@@ -14,14 +14,16 @@ pub async fn save_attachment(
     message_id: &str,
     mime_part: &MimePart,
 ) -> Result<AttachmentInfo, AttachmentError> {
-    // Get filename from content disposition or generate one
-    let filename = mime_part
+    save_attachment_at(pool, account, message_id, mime_part, 0).await
+}
+
+// Use the same deterministic fallback name at sync and download time.
+fn attachment_filename(mime_part: &MimePart, index: usize) -> String {
+    mime_part
         .content_disposition
         .as_ref()
-        .and_then(|cd| cd.filename())
-        .map(|s| s.to_string())
+        .and_then(|d| d.filename().cloned())
         .unwrap_or_else(|| {
-            // Generate filename from content type
             let ext = match mime_part.content_type.sub_type.as_str() {
                 "pdf" => "pdf",
                 "jpeg" | "jpg" => "jpg",
@@ -31,9 +33,18 @@ pub async fn save_attachment(
                 "html" => "html",
                 _ => "bin",
             };
-            format!("attachment_{}.{}", Utc::now().timestamp(), ext)
-        });
+            format!("attachment_{}.{}", index, ext)
+        })
+}
 
+pub(crate) async fn save_attachment_at(
+    pool: &SqlitePool,
+    account: &str,
+    message_id: &str,
+    mime_part: &MimePart,
+    index: usize,
+) -> Result<AttachmentInfo, AttachmentError> {
+    let filename = attachment_filename(mime_part, index);
     // Get secure storage path with validation
     let storage_path = get_attachment_path(account, message_id, &filename)?;
 
@@ -168,23 +179,7 @@ pub async fn store_attachment_metadata_from_mime(
 ) -> Result<usize, AttachmentError> {
     let mut stored = 0;
     for mime_part in attachments {
-        let filename = mime_part
-            .content_disposition
-            .as_ref()
-            .and_then(|d| d.filename().cloned())
-            .unwrap_or_else(|| {
-                let ext = match mime_part.content_type.sub_type.as_str() {
-                    "pdf" => "pdf",
-                    "jpeg" | "jpg" => "jpg",
-                    "png" => "png",
-                    "gif" => "gif",
-                    "plain" => "txt",
-                    "html" => "html",
-                    _ => "bin",
-                };
-                format!("attachment_{}.{}", stored, ext)
-            });
-
+        let filename = attachment_filename(mime_part, stored);
         let size_bytes = mime_part.body.len() as i64;
         let content_type = Some(mime_part.content_type.mime_type());
         let content_id = mime_part.content_id.clone();

@@ -75,11 +75,15 @@ RUST_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/target}"
 printf '== Dashboard ==\n'
 # The dashboard calls the server it was loaded from (/api), so the ports its build
 # configuration insists on are only names here; the app's real port is set at run time.
-# Its heading carries the app's name instead of "RustyMail Dashboard".
+# Its heading carries the app's name instead of "RustyMail Dashboard", and it sends
+# someone without Microsoft sign-in to the app's Settings, not to server settings.
+MICROSOFT_SETUP_HINT="Microsoft sign-in is not set up yet. Open $APP_NAME > Settings > Microsoft, enter the client ID of your Microsoft app registration, then choose Apply and Restart."
 (
     cd "$FRONTEND_DIR"
+    export VITE_TOP_BAR_MAIL_ONLY=true # the top bar keeps to mail; the adapter, AI provider and model pickers move to the Models tab
     [[ -d node_modules ]] || npm ci
-    VITE_API_URL=/api VITE_APP_TITLE="$APP_NAME" REST_HOST=127.0.0.1 DASHBOARD_HOST=127.0.0.1 \
+    export VITE_DASHBOARD_LAYOUT=workbench # A rail down the left (Process, Mail, Search, Waiting, Tasks; the server's screens behind Developer), a search box in the top bar, and the folder tree beside the mail list.
+    VITE_API_URL=/api VITE_APP_TITLE="$APP_NAME" VITE_MICROSOFT_SETUP_HINT="$MICROSOFT_SETUP_HINT" REST_HOST=127.0.0.1 DASHBOARD_HOST=127.0.0.1 \
         REST_PORT="${REST_PORT:-9467}" DASHBOARD_PORT="${DASHBOARD_PORT:-9469}" npx vite build
 )
 
@@ -100,6 +104,18 @@ for program in "${PROGRAMS[@]}"; do
     cp "$RUST_TARGET_DIR/release/$program" "$STAGED_APP/Contents/MacOS/$program"
 done
 cp Resources/Info.plist "$STAGED_APP/Contents/Info.plist"
+# The Microsoft app registration this copy signs in with, if it comes with one, so that
+# nobody has to enter anything. A client ID is not a secret. It is named by
+# MICROSOFT_CLIENT_ID or the file below; without either, each person enters their own
+# in Settings. The key is MicrosoftSignIn.builtInClientIDKey in the Swift code.
+MICROSOFT_CLIENT_ID_FILE="$MAC_DIR/microsoft-client-id"
+MICROSOFT_CLIENT_ID="${MICROSOFT_CLIENT_ID:-}"
+if [[ -z "$MICROSOFT_CLIENT_ID" && -f "$MICROSOFT_CLIENT_ID_FILE" ]]; then
+    MICROSOFT_CLIENT_ID="$(tr -d '[:space:]' < "$MICROSOFT_CLIENT_ID_FILE")"
+fi
+if [[ -n "$MICROSOFT_CLIENT_ID" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :MicrosoftClientID string $MICROSOFT_CLIENT_ID" "$STAGED_APP/Contents/Info.plist"
+fi
 # The icon Info.plist names. It is drawn by scripts/make-icon.swift; run that to change it.
 cp Resources/AppIcon.icns "$STAGED_APP/Contents/Resources/AppIcon.icns"
 ditto "$FRONTEND_DIR/dist" "$STAGED_APP/Contents/Resources/dashboard"

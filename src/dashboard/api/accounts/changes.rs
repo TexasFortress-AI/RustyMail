@@ -89,6 +89,27 @@ pub async fn update_account(
     // Handle is_default separately - need to call set_default_account
     let set_as_default = req.is_default.unwrap_or(false);
 
+    // A Google grant is issued only for the Google mail servers.
+    if account.oauth_provider.as_deref() == Some("google")
+        && (account.email_address != account_id
+            || account.imap_host != "imap.gmail.com"
+            || account.smtp_host.as_deref() != Some("smtp.gmail.com")
+            || !account.imap_use_tls
+            || account.smtp_use_tls != Some(true)
+            || account.imap_port != 993
+            || account.smtp_port != Some(465)
+            || account.imap_use_starttls
+            || account.smtp_use_starttls == Some(true)
+            || account.imap_user != account_id
+            || account.smtp_user.as_deref() != Some(account_id.as_str())
+            || !account.imap_pass.is_empty()
+            || !account.smtp_pass.as_deref().unwrap_or_default().is_empty())
+    {
+        return HttpResponse::BadRequest().json(
+            serde_json::json!({"error":"Google manages the server settings for this account."}),
+        );
+    }
+
     // Update the account
     match account_service
         .update_account(&account_id, account.clone())
@@ -124,20 +145,21 @@ pub async fn delete_account(
     path: web::Path<String>,
 ) -> HttpResponse {
     let account_id = path.into_inner();
-    info!("Deleting account ID: {}", account_id);
-
+    use crate::dashboard::services::account::AccountError;
     let account_service = state.account_service.lock().await;
 
     match account_service.delete_account(&account_id).await {
-        Ok(()) => HttpResponse::Ok().json(serde_json::json!({
-            "success": true,
-            "message": "Account deleted successfully"
-        })),
-        Err(e) => {
-            error!("Failed to delete account {}: {}", account_id, e);
+        Ok(()) => HttpResponse::Ok().json(serde_json::json!({ "success": true })),
+        Err(e @ (AccountError::SyncBusy | AccountError::WorkPending)) => HttpResponse::Conflict()
+            .json(serde_json::json!({
+                "success": false,
+                "error": e.to_string()
+            })),
+        Err(_) => {
+            error!("Local account removal did not finish");
             HttpResponse::InternalServerError().json(serde_json::json!({
                 "success": false,
-                "error": format!("Failed to delete account: {}", e)
+                "error": "Removal didn’t finish. Retry or restart Local Mail to resume cleanup."
             }))
         }
     }

@@ -38,6 +38,7 @@ pub mod mcp_read_tools; // MCP analysis, filter, and lookup tool handlers
 pub mod mcp_stdio; // MCP stdio proxy integration tests
 pub mod mcp_stdio_roundtrip; // The Claude Desktop path: stdio binaries to /mcp
 pub mod message_id_lookup; // finding a message by Message-ID without SEARCH HEADER
+pub mod microsoft_sign_in; // A new Outlook.com account: saved without a password, then signed in
 pub mod multi_account_sync;
 pub mod outbox_cleanup_logins; // Outbox cleanup: no pointless logins, backoff after a failure
 pub mod outbox_requeue; // An email interrupted mid-send is sent after a restart
@@ -46,6 +47,7 @@ pub mod outbox_worker_running; // The running outbox loop, claiming and the Sent
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
 pub mod session_sync; // SyncService::sync_all_folders (shared session) and full_sync_folder
 pub mod smtp_send_lock; // send_email must not deadlock on the account-service lock
+pub mod sync_binary_attachments; // rustymail-sync keeps attachment details
 pub mod targeted_expunge; // Moves and deletes never purge other \Deleted messages
 pub mod tool_dispatch; // High-level tools reach the dispatcher that has them
 pub mod triage; // Triage propose against the fake IMAP server

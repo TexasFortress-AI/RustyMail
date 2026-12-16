@@ -8,6 +8,8 @@ public enum ServerEnvironment {
     static let inherited = ["HOME", "USER", "LOGNAME", "TMPDIR", "PATH", "LANG", "SSL_CERT_FILE"]
 
     public static func make(settings: ShellSettings, paths: AppPaths, apiKey: String, encryptionKey: String,
+                            microsoftClientSecret: String = "", builtInMicrosoftClientID: String = "",
+                            entryLinkScheme: String = EntryLink.scheme(),
                             base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var environment = base.filter { inherited.contains($0.key) }
         let origin = "http://\(host):\(settings.port)"
@@ -23,10 +25,17 @@ public enum ServerEnvironment {
         environment["ALLOWED_ORIGINS"] = origin
         environment["RUSTYMAIL_API_KEY"] = apiKey
         environment["ENCRYPTION_MASTER_KEY"] = encryptionKey
+        environment["LOCAL_MAIL_PAUSE_DOWNLOADS"] = settings.downloadsPaused ? "1" : "0"
         environment["SYNC_INTERVAL_SECONDS"] = String(settings.syncIntervalSeconds)
         environment["TRIAGE_DASHBOARD_URL"] = origin
         environment["MCP_BACKEND_URL"] = settings.mcpURL.absoluteString
+        // Todo Tooling cards made for an entry link back to it in this app.
+        environment[EntryLink.prefixSetting] = EntryLink.prefix(scheme: entryLinkScheme)
         environment.merge(models(settings)) { _, new in new }
+        let registration = MicrosoftSignIn.registration(ownClientID: settings.microsoftClientID,
+                                                        ownSecret: microsoftClientSecret,
+                                                        builtInClientID: builtInMicrosoftClientID)
+        environment.merge(MicrosoftSignIn.environment(registration, port: settings.port)) { _, new in new }
         return environment
     }
 

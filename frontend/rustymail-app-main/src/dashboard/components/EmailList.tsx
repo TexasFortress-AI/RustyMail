@@ -21,6 +21,8 @@ import type {
 } from './emailList/types';
 import { FolderSelect } from './emailList/FolderSelect';
 import { EmailSearchBar } from './emailList/EmailSearchBar';
+import { InboxSwitch } from './emailList/InboxViews';
+import { readRules, readView, rulesKey, updateRule, viewKey, type Group, type InboxView, type Pages } from './emailList/inbox';
 import { EmailRows } from './emailList/EmailRows';
 import { EmailPagination } from './emailList/EmailPagination';
 import { EmailPreviewModal } from './emailList/EmailPreviewModal';
@@ -74,6 +76,39 @@ const EmailList: React.FC<EmailListProps> = ({
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const pageSize = 20;
+  const [view, setView] = useState(() => readView(localStorage.getItem(viewKey)));
+  const [pages, setPages] = useState<Pages>({});
+  const [rules, setRules] = useState(() => readRules(localStorage.getItem(rulesKey)));
+  const inbox = currentFolder.toUpperCase() === 'INBOX';
+  const focused = inbox && view === 'focus';
+  const [filter, setFilter] = useState('');
+  useEffect(() => {
+    if (!focused || !searchQuery.trim()) return;
+    const timer = setTimeout(() => setFilter(searchQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [focused, searchQuery]);
+
+  function chooseView(next: InboxView) {
+    if (view === next) return;
+    // Switching views is a local layout choice, never a request to sync.
+    if (currentAccount) autoSynced.current.add(currentAccount.id + ':' + currentFolder);
+    setView(next);
+    setCurrentPage(1);
+    setPages({});
+    setFilter('');
+    setSearchQuery('');
+    setSearchVisible(false);
+    localStorage.setItem(viewKey, next);
+  }
+
+  function setRule(key: string, group?: Group) {
+    const updated = updateRule(rules, key, group);
+    setRules(updated);
+    setPages({});
+    localStorage.setItem(rulesKey, JSON.stringify(updated));
+    toast({ title: group ? 'Sender grouped in ' + group[0].toUpperCase() + group.slice(1) : 'Automatic grouping restored',
+      description: 'Only the Focus view changed. Your messages stayed in the inbox.' });
+  }
 
   // Reset to page 1 and clear search when folder or account changes. This
   // adjusts state during render, as React recommends, instead of in an effect.
@@ -81,6 +116,8 @@ const EmailList: React.FC<EmailListProps> = ({
   const [listShownFor, setListShownFor] = useState(listKey);
   if (listShownFor !== listKey) {
     setListShownFor(listKey);
+    setFilter('');
+    setPages({});
     setCurrentPage(1);
     setSelectedEmail(null);
     setSearchQuery('');
@@ -108,7 +145,10 @@ const EmailList: React.FC<EmailListProps> = ({
     setCurrentPage(1);
   };
 
-  const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({ currentAccount, currentFolder, currentPage, pageSize });
+  const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({
+    currentAccount, currentFolder, currentPage, pageSize,
+    focus: focused ? { pages, rules, filter: searchQuery.trim() ? filter : '' } : undefined,
+  });
 
   // Expose refetch function to parent
   useEffect(() => {
@@ -140,7 +180,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   // Auto-sync when cache is empty for the current account/folder combination
   useEffect(() => {
-    if (!currentAccount) return;
+    if (!currentAccount || focused || data?.sections) return;
 
     // Create unique key for this account+folder combination
     const cacheKey = `${currentAccount.id}:${currentFolder}`;
@@ -161,12 +201,12 @@ const EmailList: React.FC<EmailListProps> = ({
       handleSync();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, isFetching, currentPage, currentAccount?.id, currentFolder]);
+  }, [data, isFetching, currentPage, currentAccount?.id, currentFolder, focused]);
 
   // Filter emails based on search query (client-side filtering)
   const loadedEmails = data?.emails;
   const filteredEmails = React.useMemo(() => {
-    if (!loadedEmails || !searchQuery.trim()) {
+    if (focused || !loadedEmails || !searchQuery.trim()) {
       return loadedEmails || [];
     }
     const query = searchQuery.toLowerCase();
@@ -177,7 +217,7 @@ const EmailList: React.FC<EmailListProps> = ({
       const body = (email.body_text || '').toLowerCase();
       return subject.includes(query) || from.includes(query) || to.includes(query) || body.includes(query);
     });
-  }, [loadedEmails, searchQuery]);
+  }, [loadedEmails, searchQuery, focused]);
 
   // When searching, pagination is based on filtered results
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
@@ -214,7 +254,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   if (!currentAccount) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
@@ -228,9 +268,9 @@ const EmailList: React.FC<EmailListProps> = ({
     );
   }
 
-  if (error) {
+  if (error && !focused) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
@@ -250,11 +290,11 @@ const EmailList: React.FC<EmailListProps> = ({
 
   return (
     <>
-    <Card className="h-full flex flex-col min-h-0">
+    <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
       {/* The toolbar stays on one line at any list width: the folder picker shrinks, the
           count and the Compose label only show when the toolbar itself (not the window)
           is wide enough for them, and the count makes way for the sync progress bar. */}
-      <CardHeader className="group/toolbar flex flex-row items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
+      <CardHeader className="group/toolbar flex flex-row flex-wrap items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
         <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
         {currentAccount?.connection_status?.imap && (
           <ConnectionStatusIndicator
@@ -265,7 +305,8 @@ const EmailList: React.FC<EmailListProps> = ({
           />
         )}
         <span className={`${TOOLBAR_ROOMY_ONLY} ${TOOLBAR_COUNT_YIELDS_TO_SYNC} whitespace-nowrap text-xs text-muted-foreground`}>
-          {(data?.emails.length || 0).toLocaleString()} of {(data?.count || 0).toLocaleString()}
+          {focused ? (data?.count ?? 0).toLocaleString() + ' total' :
+            (data?.emails.length || 0).toLocaleString() + ' of ' + (data?.count || 0).toLocaleString()}
         </span>
         <div className="flex items-center gap-2 ml-auto flex-shrink-0">
           <Button
@@ -300,21 +341,36 @@ const EmailList: React.FC<EmailListProps> = ({
         </div>
       </CardHeader>
 
+      {inbox && <InboxSwitch view={view} choose={chooseView} />}
       {/* Search Input */}
       {searchVisible && (
-        <EmailSearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} setCurrentPage={setCurrentPage} clearSearch={clearSearch} filteredEmails={filteredEmails} />
+        <EmailSearchBar searchQuery={searchQuery} focusCount={focused ? data?.count ?? 0 : undefined}
+          setSearchQuery={value => { setSearchQuery(value); setPages({}); if (!value) setFilter(''); }} setCurrentPage={setCurrentPage} clearSearch={clearSearch} filteredEmails={filteredEmails} />
       )}
       <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
-        {isLoading ? (
+        {error ? (
+          <div className="p-4 text-sm">
+            <p>Focus couldn’t group this inbox. You can still use Classic.</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>Try again</Button>
+          </div>
+        ) : isLoading ? (
           <div className="flex items-center justify-center p-8">
             <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
           <>
-            <EmailRows filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+            {filteredEmails.length === 0 && (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                {searchQuery ? 'No matching mail.' : 'No mail downloaded in this folder yet.'}
+              </p>
+            )}
+            <EmailRows key={listKey + view + currentPage}
+              focus={data?.sections ? { sections: data.sections, rules, filtering: !!searchQuery.trim(), setRule,
+                go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
+              filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
-            <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />
+            {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
           </>
         )}
 

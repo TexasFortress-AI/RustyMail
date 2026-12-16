@@ -192,13 +192,6 @@ impl AccountService {
         Ok(())
     }
 
-    /// Delete account
-    pub async fn delete_account(&self, account_id: &str) -> Result<(), AccountError> {
-        self.account_store.delete_account(account_id).await?;
-        info!("Deleted account ID: {}", account_id);
-        Ok(())
-    }
-
     /// Set default account
     pub async fn set_default_account(&self, account_id: &str) -> Result<(), AccountError> {
         self.account_store.set_default_account(account_id).await?;

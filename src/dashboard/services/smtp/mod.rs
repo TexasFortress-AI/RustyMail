@@ -3,13 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-use lettre::{
-    transport::smtp::{
-        authentication::Credentials,
-        client::{Tls, TlsParameters},
-    },
-    AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
-};
+use lettre::AsyncTransport;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,29 +23,8 @@ mod drafts;
 mod imap_copies;
 mod smtp_only;
 
+use super::smtp_auth::{build_smtp_transport, gmail_saves_sent_copy};
 pub use compose::{compose_message, reply_references};
-
-// Folder name constants (can be configured via environment or config file in the future)
-
-fn smtp_transport_builder(
-    host: &str,
-    use_starttls: bool,
-) -> Result<lettre::transport::smtp::AsyncSmtpTransportBuilder, SmtpError> {
-    let tls = TlsParameters::builder(host.to_string())
-        .dangerous_accept_invalid_certs(crate::imap::client::allow_invalid_mail_certs())
-        .build()
-        .map_err(|e| SmtpError::ConfigError(format!("SMTP TLS configuration error: {}", e)))?;
-
-    if crate::imap::client::allow_invalid_mail_certs() {
-        log::warn!("RUSTYMAIL_ALLOW_INVALID_MAIL_CERTS is enabled; SMTP certificate validation is disabled");
-    }
-
-    if use_starttls {
-        Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host).tls(Tls::Required(tls)))
-    } else {
-        Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host).tls(Tls::Wrapper(tls)))
-    }
-}
 
 #[derive(Error, Debug)]
 pub enum SmtpError {
@@ -131,35 +104,22 @@ impl SmtpService {
                 .map_err(|_| SmtpError::AccountNotFound(account_email.to_string()))?
         };
 
-        // Validate SMTP configuration
-        let smtp_host = account
-            .smtp_host
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_user = account
-            .smtp_user
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_pass = account
-            .smtp_pass
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-
-        let smtp_port = account.smtp_port.unwrap_or(587) as u16;
-        let use_starttls = account.smtp_use_starttls.unwrap_or(true);
+        let mailer = build_smtp_transport(&account)?;
 
         let email = compose_message(&account, &request)?;
 
         // Get message ID before sending
         let message_id = email.headers().get_raw("Message-ID").map(|v| v.to_string());
 
-        // Build SMTP transport
-        let creds = Credentials::new(smtp_user.clone(), smtp_pass.clone());
-
-        let mailer = smtp_transport_builder(smtp_host, use_starttls)?
-            .port(smtp_port)
-            .credentials(creds)
-            .build();
+        // Gmail files its own Sent copy. An IMAP APPEND would create a duplicate.
+        if gmail_saves_sent_copy(&account) {
+            mailer.send(email).await?;
+            return Ok(SendEmailResponse {
+                success: true,
+                message_id,
+                message: "Gmail accepted the message.".into(),
+            });
+        }
 
         // Convert email to RFC822 format for IMAP operations
         let email_bytes = email.formatted();

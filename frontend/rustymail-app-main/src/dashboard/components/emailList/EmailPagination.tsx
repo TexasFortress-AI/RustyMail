@@ -21,7 +21,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
   totalPages,
 }) => {
   return (
-    <div className="flex items-center justify-between px-3 py-1.5 border-t flex-shrink-0">
+    <div className="flex items-center justify-between px-2 py-1.5 border-t flex-shrink-0 [container-type:inline-size]">
       <div className="flex gap-1">
         <Button
           onClick={() => setCurrentPage(1)}
@@ -34,6 +34,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           <ChevronsLeft className="h-4 w-4" />
         </Button>
         <Button
+          aria-label="Previous page"
           onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
           disabled={currentPage === 1}
           size="sm"
@@ -41,7 +42,7 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
           className="h-7 px-2 text-xs"
         >
           <ChevronLeft className="h-4 w-4 mr-1" />
-          Previous
+          <span className="hidden [@container(min-width:21rem)]:inline">Previous</span>
         </Button>
       </div>
       <span className="text-xs text-muted-foreground whitespace-nowrap">
@@ -49,13 +50,14 @@ export const EmailPagination: React.FC<EmailPaginationProps> = ({
       </span>
       <div className="flex gap-1">
         <Button
+          aria-label="Next page"
           onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
           disabled={currentPage >= totalPages}
           size="sm"
           variant="outline"
           className="h-7 px-2 text-xs"
         >
-          Next
+          <span className="hidden [@container(min-width:21rem)]:inline">Next</span>
           <ChevronRight className="h-4 w-4 ml-1" />
         </Button>
         <Button

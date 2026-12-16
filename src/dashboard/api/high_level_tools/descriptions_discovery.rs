@@ -83,28 +83,28 @@ pub(super) fn discovery_tools() -> Vec<Value> {
         }),
         json!({
             "name": "search_cached_emails",
-            "description": "Search cached emails by subject, sender, or date",
+            "description": "Search the dashboard mail index for word prefixes across subject, sender, recipients, body and attachment names. Returns individual messages.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "folder": {
                         "type": "string",
-                        "description": "Folder to search in (optional, searches all if not provided)"
+                        "description": "Folder name (default: INBOX, empty string for all folders of this account)"
                     },
                     "query": {
                         "type": "string",
-                        "description": "Search query text (e.g., 'subject:hello', 'from:user@example.com')"
+                        "description": "Search words (match all) or a question (match any key term)"
                     },
                     "limit": {
                         "type": "integer",
-                        "description": "Maximum results (default: 50)"
+                        "description": "Maximum results (default: 20)"
                     },
                     "account_id": {
                         "type": "string",
                         "description": "REQUIRED. Email address of the account (e.g., user@example.com)"
                     }
                 },
-                "required": ["account_id"]
+                "required": ["query", "account_id"]
             }
         }),
         json!({

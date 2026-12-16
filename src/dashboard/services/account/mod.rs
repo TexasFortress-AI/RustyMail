@@ -18,11 +18,16 @@ mod autoconfig;
 mod connection;
 mod db_sync;
 mod records;
+mod removal;
 
 pub use db_sync::*;
 
 #[derive(Error, Debug)]
 pub enum AccountError {
+    #[error("Mail is syncing. Wait for sync to finish and try again.")]
+    SyncBusy,
+    #[error("Finish sending queued mail or wait for running jobs before removing this account.")]
+    WorkPending,
     #[error("Database error: {0}")]
     DatabaseError(#[from] sqlx::Error),
     #[error("Serialization error: {0}")]
@@ -139,6 +144,7 @@ pub struct AutoConfigResult {
 pub struct AccountService {
     db_pool: Option<SqlitePool>,
     account_store: AccountStore,
+    first_run: bool,
     connection_status_store: ConnectionStatusStore,
     /// Used to encrypt credentials before they are written to the SQLite cache.
     encryption: CredentialEncryption,
@@ -165,6 +171,7 @@ impl AccountService {
 
         Self {
             db_pool: None,
+            first_run: false,
             account_store: AccountStore::new(config_path),
             connection_status_store: ConnectionStatusStore::new(&connection_status_path),
             encryption: CredentialEncryption::new(),
@@ -174,15 +181,14 @@ impl AccountService {
     /// Initialize the account service with database pool
     pub async fn initialize(&mut self, db_pool: SqlitePool) -> Result<(), AccountError> {
         self.db_pool = Some(db_pool);
-        self.account_store.initialize().await?;
+        self.first_run = !self.account_store.exists()?;
+        if self.first_run {
+            self.migrate_accounts_from_db().await?;
+            self.account_store.initialize().await?;
+        }
         self.connection_status_store.initialize().await?;
-
-        // Attempt to migrate accounts from database to file storage
-        if let Err(e) = self.migrate_accounts_from_db().await {
-            warn!(
-                "Account migration from database failed: {}. Continuing with file-based storage.",
-                e
-            );
+        if let Some(email) = self.account_store.load_config().await?.pending_removal {
+            self.delete_account(&email).await?;
         }
 
         // Sync accounts FROM file storage TO database
@@ -210,6 +216,11 @@ impl AccountService {
         use crate::dashboard::services::account_store::{ImapConfig, StoredAccount};
         use chrono::Utc;
 
+        // Environment bootstrap is also first-run only. An empty saved list is intentional.
+        if !self.first_run {
+            return Ok(());
+        }
+        self.first_run = false;
         // Check if we already have accounts
         let existing_accounts = self.account_store.list_accounts().await?;
         if !existing_accounts.is_empty() {
@@ -324,3 +335,5 @@ impl AccountService {
 
 #[cfg(test)]
 mod db_credential_encryption_tests;
+#[cfg(test)]
+mod removal_tests;

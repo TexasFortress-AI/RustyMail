@@ -3,8 +3,8 @@ import Foundation
 /// The one command that connects Claude Code to this app's server.
 public enum ClaudeSetup {
     /// The names Claude Code lists the server under, one per tool set.
-    public static let serverName = "rustymail"
-    public static let highLevelServerName = "rustymail-assistant"
+    public static let serverName = "local-mail"
+    public static let highLevelServerName = "local-mail-assistant"
 
     /// The server's detailed tools, or (`highLevel`) its smaller set that hands whole
     /// jobs to the local model.

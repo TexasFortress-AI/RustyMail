@@ -21,7 +21,7 @@
 //!   it cannot carry credentials; the one-time OAuth `state` protects it.
 //! - `POST /session`: the login itself, which checks the key in its body.
 
-use super::routes::{DASHBOARD_SCOPE, MICROSOFT_CALLBACK_PATH};
+use super::routes::{DASHBOARD_SCOPE, GOOGLE_CALLBACK_PATH, MICROSOFT_CALLBACK_PATH};
 use super::session::{SESSION_COOKIE, SESSION_PATH};
 use crate::api::api_key::{check_api_key, ApiKeyCheck};
 use crate::dashboard::services::dashboard_sessions::DashboardSessions;
@@ -47,6 +47,7 @@ fn dashboard_path_is(req: &ServiceRequest, method: Method, path: &str) -> bool {
 /// True only for the browser redirect from Microsoft's OAuth flow, or the login.
 fn is_exempt(req: &ServiceRequest) -> bool {
     dashboard_path_is(req, Method::GET, MICROSOFT_CALLBACK_PATH)
+        || dashboard_path_is(req, Method::GET, GOOGLE_CALLBACK_PATH)
         || dashboard_path_is(req, Method::POST, SESSION_PATH)
 }
 

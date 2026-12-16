@@ -10,7 +10,7 @@
     "build:dev": "dotenv -e ../../.env -- vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:unit": "node --test src/dashboard/components/accountFormFill.test.ts src/dashboard/components/accountPresence.test.ts src/dashboard/components/emailList/rowSelection.test.ts src/dashboard/components/dashboard/dashboardLayout.test.ts src/dashboard/utils/revealHiddenStyle.test.ts"
+    "test:unit": "node --test src/dashboard/components/mailActions/planning.test.ts src/dashboard/components/emailList/inbox.test.ts src/dashboard/components/accountFormFill.test.ts src/dashboard/components/accountPresence.test.ts src/dashboard/components/emailList/rowSelection.test.ts src/dashboard/components/dashboard/dashboardLayout.test.ts src/dashboard/components/search/searchQuery.test.ts src/dashboard/components/search/answerText.test.ts src/dashboard/components/folderTree/folderTree.test.ts src/dashboard/components/process/processLogic.test.ts src/dashboard/components/process/taskDetails.test.ts src/dashboard/components/process/entryLink.test.ts src/dashboard/components/connections/connectionLogic.test.ts src/dashboard/components/syncMenu/storedMail.test.ts src/dashboard/utils/revealHiddenStyle.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.1",

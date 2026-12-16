@@ -20,6 +20,7 @@ export interface SendEmailRequest {
 }
 
 export interface SendEmailResponse {
+  queue_id?: number;
   success: boolean;
   message_id?: string;
   message: string;
@@ -118,6 +119,23 @@ Body preview: ${request.body_preview.substring(0, 500)}`;
     return response.json();
   },
 
+  // Check only the local queue. A timeout must never trigger another send.
+  waitForSubmission: async (id: number, account: string): Promise<'sent' | 'failed' | 'unknown'> => {
+    const query = new URLSearchParams({ account_email: account });
+    for (const delay of [1500, 2500, 4000, 5000, 7000, 10000, 15000, 15000]) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      try {
+        const result = await authFetch(`${API_BASE}/emails/send/${id}?${query}`, {signal: AbortSignal.timeout(5000)});
+        if (!result.ok) break;
+        const status = await result.json();
+        if (status === 'sent' || status === 'failed') return status;
+      } catch {
+        break;
+      }
+    }
+    return 'unknown';
+  },
+
   sendEmail: async (
     request: SendEmailRequest,
     accountEmail?: string
@@ -129,7 +147,7 @@ Body preview: ${request.body_preview.substring(0, 500)}`;
 
     const url = `${API_BASE}/emails/send${params.toString() ? `?${params}` : ''}`;
 
-    // Add timeout to prevent indefinite hanging (60 seconds for IMAP APPEND + SMTP)
+    // Bound the queue request independently of the later SMTP submission.
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
 
@@ -143,20 +161,13 @@ Body preview: ${request.body_preview.substring(0, 500)}`;
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to send email: ${response.status} ${errorText}`);
+        throw new Error('Couldn’t queue the message. Check your account and try again.');
       }
 
       return response.json();
-    } catch (error) {
+    } finally {
       clearTimeout(timeoutId);
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('Email send operation timed out after 60 seconds. The server may be experiencing delays with IMAP operations.', { cause: error });
-      }
-      throw error;
     }
   },
 };

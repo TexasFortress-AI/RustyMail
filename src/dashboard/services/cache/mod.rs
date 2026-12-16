@@ -15,11 +15,26 @@ use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::RwLock;
 
+pub mod app_connections;
 mod email_reads;
+mod email_record;
 mod email_writes;
+pub mod focus;
 mod folders;
+pub mod follow_up_mail;
+pub mod follow_ups;
+pub mod inbox_activity;
+pub mod mail_decisions;
+mod mail_search;
+mod person_summary;
+pub mod process_queue;
 mod search;
+mod search_index;
+mod stored_mail;
 mod sync_state;
+
+pub use email_record::{uids_missing_attachment_details, EmailRecord};
+pub use stored_mail::StoredEmailCounts;
 
 // Default account email for backwards compatibility wrapper methods
 // This should match one of the actual accounts in the database
@@ -134,6 +149,23 @@ impl Default for CacheConfig {
     }
 }
 
+/// Where a database URL's options begin (`sqlite:mail.db?mode=rwc`); they are not part of the file's name.
+const DATABASE_URL_OPTIONS_MARK: char = '?';
+
+/// The file a database URL names, or `None` for an in-memory database, which has no file.
+fn on_disk_database_path(database_url: &str) -> Option<&str> {
+    let db_path = database_url.strip_prefix("sqlite:").unwrap_or(database_url);
+    let is_memory = db_path == ":memory:"
+        || db_path.starts_with(":memory:")
+        || db_path.contains("mode=memory")
+        || db_path.contains("mode%3Dmemory");
+    let file_path = db_path
+        .split(DATABASE_URL_OPTIONS_MARK)
+        .next()
+        .unwrap_or(db_path);
+    (!is_memory).then_some(file_path)
+}
+
 impl CacheService {
     pub fn new(config: CacheConfig) -> Self {
         let memory_cache = Arc::new(RwLock::new(LruCache::new(
@@ -159,16 +191,7 @@ impl CacheService {
 
         // Create on-disk DB file / parent dirs when needed. Skip for in-memory URLs
         // (sqlite::memory: or mode=memory) — those are invalid filesystem paths on Windows.
-        let db_path = self
-            .config
-            .database_url
-            .strip_prefix("sqlite:")
-            .unwrap_or(self.config.database_url.as_str());
-        let is_memory = db_path == ":memory:"
-            || db_path.starts_with(":memory:")
-            || db_path.contains("mode=memory")
-            || db_path.contains("mode%3Dmemory");
-        if !is_memory {
+        if let Some(db_path) = on_disk_database_path(&self.config.database_url) {
             let path = std::path::Path::new(db_path);
             if let Some(parent) = path.parent() {
                 if !parent.as_os_str().is_empty() {
@@ -204,6 +227,15 @@ impl CacheService {
             .await
             .map_err(|e| CacheError::OperationFailed(format!("Failed to run migrations: {}", e)))?;
 
+        let index_pool = pool.clone();
+        tokio::spawn(async move {
+            if let Err(error) = sqlx::query(inbox_activity::ACTIVITY_INDEX)
+                .execute(&index_pool)
+                .await
+            {
+                warn!("Could not index Inbox arrival times: {}", error);
+            }
+        });
         self.db_pool = Some(pool);
 
         // Load folders into cache

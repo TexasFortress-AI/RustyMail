@@ -21,6 +21,16 @@ pub(super) async fn register_imap_and_smtp_account(
     imap_port: u16,
     smtp_port: u16,
 ) {
+    register_test_account(state, email, imap_port, smtp_port, false).await;
+}
+
+async fn register_test_account(
+    state: &actix_web::web::Data<rustymail::dashboard::services::DashboardState>,
+    email: &str,
+    imap_port: u16,
+    smtp_port: u16,
+    oauth: bool,
+) {
     std::env::set_var("RUSTYMAIL_ALLOW_INVALID_MAIL_CERTS", "true");
     let account = Account {
         email_address: email.to_string(),
@@ -36,14 +46,14 @@ pub(super) async fn register_imap_and_smtp_account(
         smtp_host: Some("127.0.0.1".to_string()),
         smtp_port: Some(smtp_port as i64),
         smtp_user: Some(email.to_string()),
-        smtp_pass: Some("pw".to_string()),
+        smtp_pass: (!oauth).then(|| "pw".into()),
         smtp_use_tls: Some(true),
         smtp_use_starttls: Some(false),
         is_active: true,
         is_default: true,
         connection_status: None,
-        oauth_provider: None,
-        oauth_access_token: None,
+        oauth_provider: oauth.then(|| "google".into()),
+        oauth_access_token: oauth.then(|| "fixture-token".into()),
         oauth_refresh_token: None,
         oauth_token_expiry: None,
     };
@@ -106,7 +116,7 @@ async fn process_next_saves_to_outbox_sends_smtp_moves_to_sent_and_clears_outbox
         mb.folders.insert("Sent".to_string(), Vec::new());
     }
     let (smtp_port, smtp_state) = spawn_fake_smtp(false).await;
-    register_imap_and_smtp_account(&state, account, imap_port, smtp_port).await;
+    register_test_account(&state, account, imap_port, smtp_port, false).await;
 
     let item_id = state
         .outbox_queue_service
@@ -191,7 +201,7 @@ async fn process_next_retries_then_marks_failed_when_smtp_rejects() {
         .folders
         .insert("Outbox".to_string(), Vec::new());
     let (smtp_port, _smtp_state) = spawn_fake_smtp(true).await;
-    register_imap_and_smtp_account(&state, account, imap_port, smtp_port).await;
+    register_test_account(&state, account, imap_port, smtp_port, false).await;
 
     let item_id = state
         .outbox_queue_service
@@ -315,7 +325,7 @@ async fn cleanup_orphaned_outbox_emails_deletes_old_completed_only() {
         );
     }
     let (smtp_port, _) = spawn_fake_smtp(false).await;
-    register_imap_and_smtp_account(&state, account, imap_port, smtp_port).await;
+    register_test_account(&state, account, imap_port, smtp_port, false).await;
 
     // Record a completed queue item for "Completed Subject"
     let completed_id = state
@@ -352,5 +362,43 @@ async fn cleanup_orphaned_outbox_emails_deletes_old_completed_only() {
         "only old completed orphan (UID 10) must be deleted"
     );
 
+    cleanup_test_db(name);
+}
+
+#[tokio::test]
+#[serial]
+async fn queued_google_reply_authenticates_with_xoauth2_over_tls() {
+    setup_test_env();
+    let name = "google_queued_reply";
+    let state = create_test_dashboard_state(name).await;
+    let account = "reply@workspace.example";
+    let (imap, _) = spawn_fake_imap(vec![]).await;
+    let (smtp, received) = spawn_fake_smtp(false).await;
+    register_test_account(&state, account, imap, smtp, true).await;
+    let id = state
+        .outbox_queue_service
+        .enqueue(make_queue_item(account, "Test reply", 0))
+        .await
+        .unwrap();
+    let worker = OutboxWorker::new(
+        state.outbox_queue_service.clone(),
+        state.smtp_service.clone(),
+        state.imap_session_factory.clone(),
+        state.account_service.clone(),
+        state.cache_service.clone(),
+    );
+    worker.process_next().await.unwrap();
+    assert_eq!(
+        state
+            .outbox_queue_service
+            .submission_status(id, account)
+            .await
+            .unwrap(),
+        Some(OutboxStatus::Sent)
+    );
+    let server = received.lock().unwrap();
+    assert!(server.used_xoauth2);
+    assert_eq!(server.messages.len(), 1);
+    assert!(server.messages[0].contains("Test reply"));
     cleanup_test_db(name);
 }

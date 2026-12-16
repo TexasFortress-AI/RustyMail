@@ -4,18 +4,22 @@ import RustyMailShell
 
 /// Settings: the few things the app decides for itself. Mail accounts are set up in the dashboard.
 struct SettingsView: View {
+    @AppStorage("settingsPane") private var pane = "Claude"
+
     var body: some View {
-        TabView {
-            ClaudeSettings().tabItem { Label("Claude", systemImage: "sparkles") }
-            ModelSettings().tabItem { Label("Models", systemImage: "cpu") }
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+        TabView(selection: $pane) {
+            ClaudeSettings().tabItem { Label("Claude", systemImage: "sparkles") }.tag("Claude")
+            GoogleSettings().tabItem { Label("Google", systemImage: "envelope.badge") }.tag("Google")
+            MicrosoftSettings().tabItem { Label("Microsoft", systemImage: "person.badge.key") }.tag("Microsoft")
+            ModelSettings().tabItem { Label("Models", systemImage: "cpu") }.tag("Models")
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag("General")
         }
         .frame(width: 560, height: 520)
     }
 }
 
 /// Changes that only take effect when the server starts again.
-private struct RestartRow: View {
+struct RestartRow: View {
     @EnvironmentObject private var model: AppModel
     let changed: Bool
 
@@ -154,6 +158,7 @@ private struct GeneralSettings: View {
                 Text("Mail syncs and Claude can connect only while \(AppInfo.name()) is open. Closing the window keeps it running; quitting stops it.")
             }
             Section("Server") {
+                DownloadControls()
                 TextField("Port", value: $port, format: .number.grouping(.never))
                 if !ShellSettings.validPorts.contains(port) {
                     Text("Choose a port between \(String(ShellSettings.validPorts.lowerBound)) and \(String(ShellSettings.validPorts.upperBound)).")

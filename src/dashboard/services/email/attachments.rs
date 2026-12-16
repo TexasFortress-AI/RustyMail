@@ -101,12 +101,13 @@ impl EmailService {
 
         // Save attachments to filesystem and database
         let mut attachment_infos = Vec::new();
-        for attachment in &email.attachments {
-            match attachment_storage::save_attachment(
+        for (index, attachment) in email.attachments.iter().enumerate() {
+            match attachment_storage::save_attachment_at(
                 db_pool,
                 account_email,
                 &message_id,
                 attachment,
+                index,
             )
             .await
             {

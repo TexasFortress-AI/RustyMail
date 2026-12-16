@@ -13,7 +13,7 @@
 
 use actix_web::web;
 use actix_web::web::Data;
-use log::{debug, error, info, warn};
+use log::{debug, info, warn};
 use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::Mutex as TokioMutex;
@@ -41,17 +41,21 @@ pub mod events;
 pub mod health;
 pub mod jobs;
 pub mod mail_provider;
+pub mod mail_search;
+pub mod mail_store_usage;
 pub mod message_id;
 pub mod metrics;
 pub mod oauth_config;
 pub mod oauth_service;
 pub mod outbox_queue;
 pub mod outbox_worker;
+pub mod process;
 pub mod smtp;
 pub mod smtp_auth;
 pub mod sync;
 pub mod sync_backoff;
 pub mod sync_binary;
+pub mod todo_mirror;
 pub mod token_refresh_worker;
 
 // Define or import error types if they exist
@@ -201,6 +205,19 @@ pub async fn init(
     }
     let cache_service = Arc::new(cache_service);
 
+    // Mail cached before the search index existed, or by the sync program while the
+    // server was down, is indexed in the background so the first search finds it.
+    if cache_service.db_pool.is_some() && !sync_binary::downloads_paused() {
+        let search_index_cache = cache_service.clone();
+        tokio::spawn(async move {
+            match search_index_cache.index_all_pending_emails().await {
+                Ok(0) => {}
+                Ok(indexed) => info!("Search index: added {} emails", indexed),
+                Err(e) => warn!("Search index could not be filled: {}", e),
+            }
+        });
+    }
+
     // Initialize Account Service with file-based storage
     let accounts_config_path = std::env::var("ACCOUNTS_CONFIG_PATH")
         .unwrap_or_else(|_| "config/accounts.json".to_string());
@@ -217,12 +234,12 @@ pub async fn init(
         .await
         .expect("Failed to create database pool for account service");
 
-    if let Err(e) = account_service_temp
+    // A failed import or unfinished removal must be retried before workers
+    // can see stale accounts or start new downloads.
+    account_service_temp
         .initialize(account_db_pool.clone())
         .await
-    {
-        error!("Failed to initialize account service: {}", e);
-    }
+        .expect("Could not initialize accounts. Check local storage and restart Local Mail.");
 
     // Auto-create account from environment variables if none exist
     if let Err(e) = account_service_temp

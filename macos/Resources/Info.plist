@@ -2,17 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
     <key>CFBundleExecutable</key><string>RustyMail</string>
-    <key>CFBundleIdentifier</key><string>ai.texasfortress.RustyMail</string>
-    <key>CFBundleName</key><string>RustyMail</string>
-    <key>CFBundleDisplayName</key><string>RustyMail</string>
+    <key>CFBundleIdentifier</key><string>local.rustymail.RustyMail</string>
+    <key>CFBundleName</key><string>Local Mail</string>
+    <key>CFBundleDisplayName</key><string>Local Mail</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>14</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Check for scheduling conflicts on this Mac and add a hold only when you approve it.</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSHumanReadableCopyright</key><string>RustyMail by TexasFortress.AI, under the Mozilla Public License 2.0. Source at github.com/TexasFortress-AI/RustyMail.</string>
+    <!-- The app's own links: localmail://entry/12 opens that entry of the Waiting or Tasks list. -->
+    <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleURLName</key><string>local.rustymail.RustyMail.entry</string>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
+        <key>CFBundleURLSchemes</key><array><string>localmail</string></array>
+    </dict></array>
+    <key>NSHumanReadableCopyright</key><string>Local Mail is built on RustyMail by TexasFortress.AI, under the Mozilla Public License 2.0. RustyMail's source is at github.com/TexasFortress-AI/RustyMail.</string>
     <!-- The window and the app talk to the bundled server over plain HTTP on this Mac only. -->
     <key>NSAppTransportSecurity</key><dict>
         <key>NSAllowsLocalNetworking</key><true/>

@@ -11,6 +11,7 @@ import { X, Search } from 'lucide-react';
 import type { Email } from './types';
 
 interface EmailSearchBarProps {
+  focusCount?: number;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   setCurrentPage: (page: number) => void;
@@ -23,6 +24,7 @@ export const EmailSearchBar: React.FC<EmailSearchBarProps> = ({
   setSearchQuery,
   setCurrentPage,
   clearSearch,
+  focusCount,
   filteredEmails,
 }) => {
   return (
@@ -31,7 +33,7 @@ export const EmailSearchBar: React.FC<EmailSearchBarProps> = ({
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           type="text"
-          placeholder="Search by subject, sender, recipient, or content..."
+          placeholder={focusCount !== undefined ? 'Find a sender or subject in this inbox…' : 'Search by subject, sender, recipient, or content...'}
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);
@@ -53,7 +55,7 @@ export const EmailSearchBar: React.FC<EmailSearchBarProps> = ({
       </div>
       {searchQuery && (
         <p className="text-xs text-muted-foreground mt-1">
-          Found {filteredEmails.length} matching email{filteredEmails.length !== 1 ? 's' : ''}
+          Found {(focusCount ?? filteredEmails.length)} matching email{(focusCount ?? filteredEmails.length) !== 1 ? 's' : ''}
         </p>
       )}
     </div>

@@ -14,6 +14,7 @@ import StatsPanel from './StatsPanel';
 import ClientListPanel from './ClientListPanel';
 import type { EmailContext } from './EmailList';
 import { AccountListPanel } from './AccountListPanel';
+import { googleSetup, type GoogleDraft } from './accountForm/googleSetup';
 import { AccountFormDialog } from './AccountFormDialog';
 import ModelsPanel from './ModelsPanel';
 import SamplerConfigPanel from './SamplerConfigPanel';
@@ -26,19 +27,32 @@ import { useDeepLinkParams } from './dashboard/useDeepLinkParams';
 import MailPanes from './dashboard/MailPanes';
 import AssistantPanes from './dashboard/AssistantPanes';
 import DashboardTabList from './dashboard/DashboardTabList';
+import Rail from './dashboard/Rail';
+import FolderTreePane from './folderTree/FolderTreePane';
+import SearchScreen from './search/SearchScreen';
+import WorkbenchScreens from './dashboard/WorkbenchScreens';
+import TopSearchBox from './search/TopSearchBox';
 import {
   ASSISTANT_TAB,
+  DEVELOPER_TABS,
+  ACCOUNTS_TAB,
   EMAIL_TAB,
+  PROCESS_TAB,
+  SEARCH_TAB,
   dashboardLayout,
   dashboardTabs,
   emailTabHoldsAssistant,
   initialEmailListWidth,
+  isDeveloperTab,
   keepsMailTabsMounted,
+  startTab,
+  usesRail,
 } from './dashboard/dashboardLayout';
 
 // Chosen when the dashboard is built; unset keeps the four-pane Email tab.
 const layout = dashboardLayout(import.meta.env.VITE_DASHBOARD_LAYOUT);
 const assistantOnEmailTab = emailTabHoldsAssistant(layout);
+const railShown = usesRail(layout);
 // Radix unmounts a hidden tab unless told otherwise; it takes true or nothing.
 const keepMounted = keepsMailTabsMounted(layout) || undefined;
 const FULL_HEIGHT_PERCENT = 100;
@@ -58,7 +72,7 @@ const Dashboard: React.FC = () => {
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
   const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('oauth') || searchParams.get('tab') === 'accounts' ? 'accounts' : EMAIL_TAB
+    searchParams.get('oauth') || searchParams.get('tab') === ACCOUNTS_TAB ? ACCOUNTS_TAB : startTab(layout)
   );
 
   // Deep-link: select a specific email by UID after account/folder are applied
@@ -102,6 +116,7 @@ const Dashboard: React.FC = () => {
   // Current folder state (shared between EmailList and ChatbotPanel)
   // Initialize from localStorage or default to 'INBOX'
   const [currentFolder, setCurrentFolder] = useState(() => {
+    if (railShown) return 'INBOX';
     const saved = localStorage.getItem('rustymail_current_folder');
     return saved || 'INBOX';
   });
@@ -141,13 +156,32 @@ const Dashboard: React.FC = () => {
     setActiveTab,
   });
 
+  // What is typed in the top bar's search box, and the results it searches into.
+  const [searchText, setSearchText] = useState('');
+  const searchResultsRef = useRef<HTMLUListElement>(null);
+
   // Selected email context (for MCP tools)
   const [selectedEmailContext, setSelectedEmailContext] = useState<EmailContext | undefined>(undefined);
 
 
+  // A one-time native setup restarts the service. Reopen only the matching form.
+  const [googleDraft, setGoogleDraft] = useState<GoogleDraft | null>(null);
+  useEffect(() => {
+    void googleSetup()?.postMessage({action: 'resume'}).then(draft => {
+      if (draft.email && typeof draft.name === 'string' && typeof draft.isDefault === 'boolean'
+          && typeof draft.editing === 'boolean') {
+        setActiveTab(ACCOUNTS_TAB);
+        setGoogleDraft({email: draft.email, name: draft.name, isDefault: draft.isDefault, editing: draft.editing});
+      }
+    }).catch(() => {});
+  }, []);
+
   // Account management state
   const [accountFormOpen, setAccountFormOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
+  const resumedAccount = googleDraft && accounts.find(
+    a => a.email_address.toLowerCase() === googleDraft.email.toLowerCase()
+  );
 
   const {
     emailTopHeight,
@@ -187,14 +221,38 @@ const Dashboard: React.FC = () => {
           setSelectedAccount(null);
           setAccountFormOpen(true);
         }}
+        searchBox={
+          railShown && (
+            <TopSearchBox
+              text={searchText}
+              onTextChange={setSearchText}
+              onSearchWanted={() => setActiveTab(SEARCH_TAB)}
+              resultsRef={searchResultsRef}
+            />
+          )
+        }
       />
 
+      <div className="flex flex-1 min-h-0">
+      {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
-        className="container mx-auto px-4 py-6 flex-1 flex flex-col h-full min-h-0"
+        className={'flex-1 flex flex-col h-full min-h-0 min-w-0 ' +
+          (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' : 'container mx-auto px-4 py-6')}
         data-testid="dashboard-container"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
-          <DashboardTabList tabs={dashboardTabs(layout)} />
+          {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
+          {railShown && isDeveloperTab(activeTab) && <DashboardTabList tabs={DEVELOPER_TABS} />}
+
+          {/* Working through the inbox, the two lists it fills, and the apps connected */}
+          {railShown && <WorkbenchScreens activeTab={activeTab} onTabChosen={setActiveTab} />}
+
+          {/* Search screen, in the layouts with a search box in the top bar */}
+          {railShown && (
+            <TabsContent value={SEARCH_TAB} forceMount className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="search-tab-container">
+              <SearchScreen text={searchText} resultsRef={searchResultsRef} />
+            </TabsContent>
+          )}
 
           {/* Email Tab */}
           <TabsContent value={EMAIL_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
@@ -209,6 +267,9 @@ const Dashboard: React.FC = () => {
               onEmailSelect={setSelectedEmailContext}
               pendingDeepLink={pendingDeepLink}
               onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
+              folderTree={
+                railShown && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} />
+              }
             />
 
             {assistantOnEmailTab && (
@@ -302,14 +363,20 @@ const Dashboard: React.FC = () => {
           </TabsContent>
         </Tabs>
       </div>
+      </div>
 
       {/* Account Form Dialog */}
       <AccountFormDialog
-        open={accountFormOpen}
-        onOpenChange={setAccountFormOpen}
-        account={selectedAccount}
+        open={accountFormOpen || (!!googleDraft && !accountsLoading)}
+        googleDraft={googleDraft}
+        onOpenChange={open => {
+          if (!open) setGoogleDraft(null);
+          setAccountFormOpen(open);
+        }}
+        account={resumedAccount || selectedAccount}
         onSuccess={() => {
           refreshAccounts();
+          setGoogleDraft(null);
           setAccountFormOpen(false);
           setSelectedAccount(null);
         }}

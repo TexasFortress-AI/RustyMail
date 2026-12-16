@@ -80,7 +80,9 @@ impl ConnectionStatusStore {
     async fn save(&self) -> Result<(), ConnectionStatusStoreError> {
         let storage = self.cache.read().await;
         let json = serde_json::to_string_pretty(&*storage)?;
-        fs::write(&self.storage_path, json).await?;
+        let temp = self.storage_path.with_extension("tmp");
+        fs::write(&temp, json).await?;
+        fs::rename(temp, &self.storage_path).await?;
         debug!("Saved connection status to {}", self.storage_path.display());
         Ok(())
     }

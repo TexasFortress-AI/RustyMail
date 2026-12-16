@@ -5,7 +5,16 @@
 
 // Pure formatting helpers for the email list.
 
-import { format } from 'date-fns';
+import { format, isToday, isYesterday, isThisYear, isValid } from 'date-fns';
+
+// Keep room for the sender. The complete timestamp is available on hover.
+export function listDate(date: string | null, internal: string | null): string {
+  const time = new Date(date || internal || '');
+  if (!isValid(time)) return 'No date';
+  if (isToday(time)) return format(time, 'h:mm a');
+  if (isYesterday(time)) return 'Yesterday';
+  return format(time, isThisYear(time) ? 'MMM d' : 'MMM d, yyyy');
+}
 
 export const formatFileSize = (bytes: number): string => {
   if (bytes === 0) return '0 B';

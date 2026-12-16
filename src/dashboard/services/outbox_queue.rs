@@ -137,6 +137,30 @@ impl OutboxQueueService {
         Ok(result.last_insert_rowid())
     }
 
+    /// Report SMTP acceptance separately from saving the Sent copy. Never expose
+    /// message bodies or the server's raw authentication error to the browser.
+    pub async fn submission_status(
+        &self,
+        id: i64,
+        account: &str,
+    ) -> Result<Option<OutboxStatus>, sqlx::Error> {
+        let row = sqlx::query_as::<_, (bool, String)>(
+            "SELECT smtp_sent, status FROM outbox_queue WHERE id = ? AND account_email = ?",
+        )
+        .bind(id)
+        .bind(account)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(
+            row.map(|(accepted, state)| match (accepted, state.as_str()) {
+                (true, _) => OutboxStatus::Sent,
+                (false, "failed") => OutboxStatus::Failed,
+                (false, "sending") => OutboxStatus::Sending,
+                _ => OutboxStatus::Pending,
+            }),
+        )
+    }
+
     /// Get next pending email to process
     pub async fn get_next_pending(&self) -> Result<Option<OutboxQueueItem>, sqlx::Error> {
         let record = sqlx::query!(
@@ -375,5 +399,31 @@ impl OutboxQueueService {
         .await?;
 
         Ok(records.into_iter().map(|r| r.subject).collect())
+    }
+}
+
+#[cfg(test)]
+mod submission_tests {
+    use super::*;
+    #[tokio::test]
+    async fn only_smtp_acceptance_counts_as_sent_for_this_account() {
+        let db = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE outbox_queue(id INTEGER, account_email TEXT, status TEXT, smtp_sent INTEGER)").execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO outbox_queue VALUES (1,'a','pending',0),(2,'a','failed',0),(3,'a','sending',1),(4,'a','failed',1),(5,'a','sending',0)").execute(&db).await.unwrap();
+        let queue = OutboxQueueService::new(db);
+        use OutboxStatus::*;
+        for (id, status) in [
+            (1, Pending),
+            (2, Failed),
+            (3, Sent),
+            (4, Sent),
+            (5, Sending),
+        ] {
+            assert_eq!(
+                queue.submission_status(id, "a").await.unwrap(),
+                Some(status)
+            );
+            assert_eq!(queue.submission_status(id, "b").await.unwrap(), None);
+        }
     }
 }

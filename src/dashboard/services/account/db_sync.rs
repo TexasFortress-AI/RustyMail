@@ -25,13 +25,6 @@ impl AccountService {
             return Ok(());
         }
 
-        // Check if we already have accounts in file storage
-        let existing_accounts = self.account_store.list_accounts().await?;
-        if !existing_accounts.is_empty() {
-            debug!("Accounts already exist in file storage, skipping migration");
-            return Ok(());
-        }
-
         // Fetch accounts from database (using raw query to avoid compile-time checks)
         // Note: email_address is the primary key, no separate id column exists
         let rows = sqlx::query(
@@ -41,6 +34,7 @@ impl AccountService {
                 imap_host, imap_port, imap_user, imap_pass, imap_use_tls,
                 imap_use_starttls, smtp_host, smtp_port, smtp_user, smtp_pass,
                 smtp_use_tls, smtp_use_starttls,
+                oauth_provider, oauth_access_token, oauth_refresh_token, oauth_token_expiry,
                 is_active, is_default
             FROM accounts
             "#,
@@ -60,7 +54,8 @@ impl AccountService {
         );
 
         // Migrate each account
-        let mut default_account_id: Option<String> = None;
+        // Install a complete snapshot once. A failed import leaves no partial file.
+        let mut config = crate::dashboard::services::account_store::AccountsConfig::default();
 
         for row in rows {
             let display_name: String = row.get("display_name");
@@ -107,26 +102,27 @@ impl AccountService {
                         use_starttls: smtp_use_starttls.map(|v| v != 0).unwrap_or(true),
                     },
                 ),
-                oauth_provider: None,
-                oauth_access_token: None,
-                oauth_refresh_token: None,
-                oauth_token_expiry: None,
+                oauth_provider: row.try_get("oauth_provider")?,
+                oauth_access_token: self.encryption.decrypt_opt(
+                    row.try_get::<Option<String>, _>("oauth_access_token")?
+                        .as_deref(),
+                )?,
+                oauth_refresh_token: self.encryption.decrypt_opt(
+                    row.try_get::<Option<String>, _>("oauth_refresh_token")?
+                        .as_deref(),
+                )?,
+                oauth_token_expiry: row.try_get("oauth_token_expiry")?,
                 is_active: is_active != 0,
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
             };
 
-            self.account_store.add_account(stored_account).await?;
-
+            config.accounts.push(stored_account);
             if is_default != 0 {
-                default_account_id = Some(email_address);
+                config.default_account_id = Some(email_address);
             }
         }
-
-        // Set default account if one was marked
-        if let Some(default_id) = default_account_id {
-            self.account_store.set_default_account(&default_id).await?;
-        }
+        self.account_store.initialize_with(config).await?;
 
         info!(
             "Successfully migrated {} accounts to file storage",
