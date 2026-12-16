@@ -12,10 +12,11 @@ struct RustyMailApp: App {
         Window(AppInfo.name(), id: WindowID.main) {
             MainView().environmentObject(model)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 860)
         .commands { AppCommands(model: model) }
 
-        Window("Triage", id: WindowID.triage) {
+        Window("Suggested moves", id: WindowID.triage) {
             TriageView().environmentObject(model)
         }
         .defaultSize(width: 780, height: 640)

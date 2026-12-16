@@ -8,6 +8,7 @@
 // is filed, sent or handed on until the owner accepts it, and the last decision can
 // be undone.
 
+import { NativeTools } from '../NativeTools';
 import React, { useEffect, useRef, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -158,7 +159,7 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
   const laneTab = (tab: LaneTab, label: string, count: number) => (
     <button
       type="button"
-      className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${lane === tab ? 'bg-primary/10 font-medium' : 'text-muted-foreground hover:bg-muted/50'}`}
+      className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-sm ${lane === tab ? 'bg-primary/10 font-medium' : 'text-muted-foreground hover:bg-muted/50'}`}
       aria-pressed={lane === tab}
       onClick={() => setLane(tab)}
     >
@@ -167,9 +168,9 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
   );
 
   return (
-    <div className="flex min-h-0 flex-1 gap-6" data-testid="process-screen">
-      <div className={`flex min-h-0 flex-col gap-3 ${lane === 'one' ? 'w-[44%]' : 'mx-auto w-full max-w-4xl'}`}>
-        <div className="flex items-center gap-1">
+    <div className="flex min-h-0 flex-1" data-testid="process-screen">
+      <div className={`flex min-h-0 flex-col p-3 ${lane === 'one' ? 'w-[32%] min-w-[290px] max-w-[400px] border-r' : 'mx-auto w-full max-w-4xl'}`}>
+        <div className="flex flex-wrap items-center gap-1">
           {laneTab('one', 'One at a time', ordered.length)}
           {laneTab('batches', 'Batches', batchMails)}
           {last && (
@@ -197,7 +198,8 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
             </select>
           </label>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card p-4">
+        {accountId && <NativeTools action="reviewMoves" />}
+        <div className="min-h-0 flex-1 overflow-y-auto pt-3">
           {!accountId && (
             <div className="space-y-3 text-sm text-muted-foreground">
               <p>There is no mail to work through yet.</p>
@@ -252,7 +254,7 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
         </div>
       </div>
       {lane === 'one' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           <EmailBody
             currentFolder={PROCESS_FOLDER}
             selectedEmailContext={shownMail}

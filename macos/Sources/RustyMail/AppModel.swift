@@ -14,6 +14,8 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var phase: Phase = .starting
     @Published private(set) var settings = ShellSettings(defaults: .standard)
+    @Published private(set) var downloadChange: DownloadChange?
+    @Published var showSyncWarning = false
     @Published private(set) var accounts: [String] = []
     @Published private(set) var modelStatus: ModelServerProbe.Status = .notConfigured
     /// Cookies of the app's dashboard session, for the web view.
@@ -22,6 +24,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var dashboardLoad = 0
     /// The entry a link asked for; the dashboard opens on it until it is loaded afresh.
     @Published private(set) var linkedEntry: Int?
+    private var linkedMessage: MailReference?
     /// True while a Microsoft sign-in has the window.
     @Published private(set) var signingIn = false
     /// Whether a Microsoft client secret is in the keychain. The secret itself is never shown.
@@ -32,6 +35,13 @@ final class AppModel: ObservableObject {
     let paths = AppPaths()
     /// The client ID of the Microsoft registration this copy of the app came with, if any.
     let builtInMicrosoftClientID = MicrosoftSignIn.builtInClientID()
+    @Published private(set) var googleReady = false
+    private var googleRegistration: GoogleRegistration?
+
+    func importGoogle(_ registration: GoogleRegistration) throws {
+        try registration.save(in: secrets)
+    }
+
     private let secrets: SecretStore = KeychainSecretStore()
     private let server: ServerProcess
     private var apiKey = ""
@@ -55,6 +65,7 @@ final class AppModel: ObservableObject {
     /// The dashboard's address. A link to an entry opens on that entry; new installs
     /// land on the Accounts tab.
     var dashboardURL: URL {
+        if let linkedMessage { return linkedMessage.dashboard(base: settings.baseURL) }
         if let linkedEntry { return EntryLink.dashboardURL(base: settings.baseURL, entry: linkedEntry) }
         guard accounts.isEmpty, var parts = URLComponents(url: settings.baseURL, resolvingAgainstBaseURL: false) else {
             return settings.baseURL
@@ -68,8 +79,13 @@ final class AppModel: ObservableObject {
 
     /// What the bundled programs run with. Holds the keys, so it is never logged.
     var environment: [String: String] {
-        ServerEnvironment.make(settings: settings, paths: paths, apiKey: apiKey, encryptionKey: encryptionKey,
+        var values = ServerEnvironment.make(settings: settings, paths: paths, apiKey: apiKey, encryptionKey: encryptionKey,
                                microsoftClientSecret: microsoftSecret, builtInMicrosoftClientID: builtInMicrosoftClientID)
+        if let client = googleRegistration {
+            values["GOOGLE_CLIENT_ID"] = client.client_id
+            values["GOOGLE_CLIENT_SECRET"] = client.client_secret
+        }
+        return values
     }
 
     func startOnce() async {
@@ -78,33 +94,78 @@ final class AppModel: ObservableObject {
         await start()
     }
 
-    func restart() async {
-        phase = .starting
-        let server = server
-        await Task.detached { server.stop() }.value
-        await start()
+    func applyDownloadChange(_ change: DownloadChange) async {
+        guard phase == .running, !signingIn, downloadChange == nil,
+              let next = change.prepare(current: settings, defaults: .standard) else { return }
+        downloadChange = change
+        await restartServer(using: next)
     }
 
-    private func start() async {
+    func restart() async {
+        guard phase != .starting else { return }
+        await restartServer(using: ShellSettings(defaults: .standard))
+    }
+
+    private func restartServer(using next: ShellSettings) async {
         phase = .starting
-        settings = ShellSettings(defaults: .standard)
+        showSyncWarning = false
+        triageTimer?.invalidate()
+        let server = server
+        await Task.detached { server.stop() }.value
+        await start(using: next)
+    }
+
+    private func start(using next: ShellSettings = ShellSettings(defaults: .standard)) async {
+        phase = .starting
+        settings = next
         do {
-            apiKey = try secrets.ensure(.apiKey)
-            encryptionKey = try secrets.ensure(.encryptionKey)
-            microsoftSecret = try secrets.read(.microsoftClientSecret) ?? ""
-            hasMicrosoftSecret = !microsoftSecret.isEmpty
-            microsoftSecretChanged = false
+            // A download change reuses the current credentials as well as the
+            // running settings. Only a full restart applies pending setup edits.
+            if downloadChange == nil {
+                apiKey = try secrets.ensure(.apiKey)
+                let existingData = ["config/accounts.json", "data/email_cache.db"].contains {
+                    FileManager.default.fileExists(atPath: paths.data.appendingPathComponent($0).path)
+                }
+                encryptionKey = try secrets.ensure(.encryptionKey, allowCreation: !existingData)
+                microsoftSecret = try secrets.read(.microsoftClientSecret) ?? ""
+                hasMicrosoftSecret = !microsoftSecret.isEmpty
+                microsoftSecretChanged = false
+                googleRegistration = try GoogleRegistration.stored(in: secrets)
+                googleReady = googleRegistration != nil
+            }
             try server.start(environment: environment, port: settings.port)
             try await server.waitUntilReady(at: settings.baseURL)
             let client = ServerClient(baseURL: settings.baseURL, apiKey: apiKey)
             sessionCookies = try await client.signIn()
             signedInAt = Date()
-            accounts = (try? await client.accountAddresses()) ?? []
+            let connected = try? await client.accountAddresses()
+            accounts = connected ?? []
+            // The server waits a full interval for its first scheduled check.
+            // Request one ordinary check only on an explicit resume.
+            if downloadChange == .resume {
+                if connected == nil {
+                    showSyncWarning = true
+                } else if !accounts.isEmpty {
+                    showSyncWarning = !(await client.requestSync())
+                }
+            }
+            guard server.isRunning else {
+                throw ServerClient.Failure(description: "The mail service stopped while starting.")
+            }
+            downloadChange?.didStart(defaults: .standard)
+            downloadChange = nil
             phase = .running
             dashboardLoad += 1
         } catch {
             server.stop()
-            phase = .failed(String(describing: error))
+            if downloadChange != nil {
+                settings.downloadsPaused = true
+                downloadChange = nil
+                showSyncWarning = false
+                phase = .failed("Downloads remain paused. Try Again will reopen Local Mail with downloads paused.\n\n\(error)")
+            } else {
+                phase = .failed(String(describing: error))
+            }
         }
         scheduleTriage()
         await refreshModelStatus()
@@ -122,7 +183,7 @@ final class AppModel: ObservableObject {
 
     func reloadDashboard() {
         guard phase == .running else { return }
-        linkedEntry = nil
+        linkedEntry = nil; linkedMessage = nil
         dashboardLoad += 1
     }
 
@@ -130,8 +191,13 @@ final class AppModel: ObservableObject {
     /// list. Any other address is ignored. Before the server runs, the entry waits
     /// for the dashboard's first load.
     func open(_ link: URL) {
-        guard let entry = EntryLink.entry(in: link, scheme: EntryLink.scheme()) else { return }
-        linkedEntry = entry
+        if let message = MailReference.lookup(link) {
+            linkedMessage = message
+            linkedEntry = nil
+        } else if let entry = EntryLink.entry(in: link, scheme: EntryLink.scheme()) {
+            linkedMessage = nil
+            linkedEntry = entry
+        } else { return }
         dashboardLoad += 1
     }
 
@@ -147,12 +213,21 @@ final class AppModel: ObservableObject {
             // An expired session has already put the page on its sign-in screen.
             if age > Self.sessionLifetime {
                 // The page comes back as it was left, not on an entry a link opened earlier.
-                linkedEntry = nil
+                linkedEntry = nil; linkedMessage = nil
                 dashboardLoad += 1
             }
         }
         await refreshAccounts()
         await refreshModelStatus()
+    }
+
+    private(set) var suggestedMoves = 0
+
+    func readInboxActivity() async -> [InboxActivity]? {
+        guard phase == .running, !signingIn else { return nil }
+        let rows = try? await ServerClient(baseURL: settings.baseURL, apiKey: apiKey).inboxActivity()
+        suggestedMoves = rows?.compactMap(\.suggested).reduce(0, +) ?? 0
+        return rows
     }
 
     func refreshAccounts() async {
@@ -207,7 +282,7 @@ final class AppModel: ObservableObject {
     /// Proposes on a timer while the app is open. Proposing moves nothing; applying is always by hand.
     private func scheduleTriage() {
         triageTimer?.invalidate()
-        guard settings.triageEveryHours > 0 else { return }
+        guard !settings.downloadsPaused, settings.triageEveryHours > 0 else { return }
         let interval = TimeInterval(settings.triageEveryHours) * 3600
         triageTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in

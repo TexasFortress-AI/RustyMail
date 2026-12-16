@@ -105,6 +105,7 @@ pub(super) async fn update_sync_state(
     folder_name: &str,
     last_uid: u32,
     account_id: &str,
+    success: bool,
 ) -> Result<(), sqlx::Error> {
     // Get folder_id first
     let folder_id = get_or_create_folder_id(pool, folder_name, account_id).await?;
@@ -112,18 +113,19 @@ pub(super) async fn update_sync_state(
     sqlx::query(
         r#"
         INSERT INTO sync_state (folder_id, last_uid_synced, sync_status, emails_synced, emails_total, last_incremental_sync, updated_at)
-        VALUES (?, ?, 'Idle', 0, 0, datetime('now'), datetime('now'))
+        VALUES (?1, ?2, ?3, 0, 0, CASE WHEN ?3='Idle' THEN CURRENT_TIMESTAMP END, CURRENT_TIMESTAMP)
         ON CONFLICT(folder_id) DO UPDATE SET
             last_uid_synced = excluded.last_uid_synced,
-            sync_status = 'Idle',
+            sync_status = excluded.sync_status,
             emails_synced = 0,
             emails_total = 0,
-            last_incremental_sync = datetime('now'),
+            last_incremental_sync = COALESCE(excluded.last_incremental_sync, sync_state.last_incremental_sync),
             updated_at = datetime('now')
         "#
     )
     .bind(folder_id)
     .bind(last_uid as i64)
+    .bind(if success { "Idle" } else { "Error" })
     .execute(pool)
     .await?;
     Ok(())
@@ -164,4 +166,83 @@ pub(super) async fn get_or_create_folder_id(
         .await?;
 
     Ok(id)
+}
+
+/// A quiet Inbox check is still a completed check. Never move the UID cursor here,
+/// including when a forced refresh was requested or a download failed.
+pub(super) async fn record_inbox_check(
+    pool: &SqlitePool,
+    account: &str,
+    folder: &str,
+    success: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"INSERT INTO sync_state (folder_id, last_uid_synced, sync_status, last_incremental_sync)
+           SELECT id, 0, ?1, CASE WHEN ?1='Idle' THEN CURRENT_TIMESTAMP END
+           FROM folders WHERE account_id = ?2 AND name = ?3
+           ON CONFLICT(folder_id) DO UPDATE SET
+             sync_status = excluded.sync_status,
+             last_incremental_sync = COALESCE(excluded.last_incremental_sync, sync_state.last_incremental_sync),
+             emails_synced = 0, emails_total = 0, updated_at = CURRENT_TIMESTAMP"#,
+    )
+    .bind(if success { "Idle" } else { "Error" })
+    .bind(account)
+    .bind(folder)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn inbox_activity_quiet_checks_and_failures_preserve_cursor() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO accounts(email_address, display_name, imap_host,imap_user,imap_pass)
+            VALUES('a','a','example.test','a','')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        get_or_create_folder_id(&db, "INBOX", "a").await.unwrap();
+        record_inbox_check(&db, "a", "INBOX", true).await.unwrap();
+        let read = || {
+            sqlx::query_as::<_, (i64, String, Option<String>)>(
+                "SELECT last_uid_synced,sync_status,last_incremental_sync FROM sync_state",
+            )
+            .fetch_one(&db)
+        };
+        let first = read().await.unwrap();
+        assert!(first.2.is_some());
+        sqlx::query("UPDATE sync_state SET last_uid_synced=42,last_incremental_sync='2020-01-01'")
+            .execute(&db)
+            .await
+            .unwrap();
+        record_inbox_check(&db, "a", "INBOX", false).await.unwrap();
+        assert_eq!(
+            read().await.unwrap(),
+            (42, "Error".into(), Some("2020-01-01".into()))
+        );
+        record_inbox_check(&db, "a", "INBOX", true).await.unwrap();
+        let (uid, status, checked) = read().await.unwrap();
+        assert_eq!((uid, status), (42, "Idle".into()));
+        assert!(checked.is_some());
+        assert_ne!(checked.as_deref(), Some("2020-01-01"));
+        update_sync_state(&db, "INBOX", 45, "a", false)
+            .await
+            .unwrap();
+        assert_eq!(read().await.unwrap(), (45, "Error".into(), checked));
+        update_sync_state(&db, "INBOX", 46, "a", true)
+            .await
+            .unwrap();
+        assert_eq!(read().await.unwrap().1, "Idle");
+    }
 }

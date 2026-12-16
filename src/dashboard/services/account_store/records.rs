@@ -15,6 +15,12 @@ impl AccountStore {
     pub async fn add_account(&self, account: StoredAccount) -> Result<(), AccountStoreError> {
         let mut config = self.load_config().await?;
 
+        if config.pending_removal.as_ref() == Some(&account.email_address) {
+            return Err(AccountStoreError::OperationFailed(
+                "Finish removing this account first.".into(),
+            ));
+        }
+
         // Check for duplicate email (primary identifier)
         if config
             .accounts
@@ -72,6 +78,40 @@ impl AccountStore {
     pub async fn delete_account(&self, email_address: &str) -> Result<(), AccountStoreError> {
         let mut config = self.load_config().await?;
 
+        Self::remove_from_config(&mut config, email_address)?;
+        self.save_config(&config).await
+    }
+
+    pub(crate) async fn begin_removal(&self, email: &str) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+        if let Some(pending) = &config.pending_removal {
+            if pending == email && !config.accounts.iter().any(|a| a.email_address == email) {
+                return Ok(());
+            }
+            return Err(AccountStoreError::OperationFailed(
+                "Another removal needs attention.".into(),
+            ));
+        }
+        Self::remove_from_config(&mut config, email)?;
+        config.pending_removal = Some(email.to_owned());
+        self.save_config(&config).await
+    }
+
+    pub(crate) async fn finish_removal(&self, email: &str) -> Result<(), AccountStoreError> {
+        let mut config = self.load_config().await?;
+        if config.pending_removal.as_deref() != Some(email) {
+            return Err(AccountStoreError::OperationFailed(
+                "Removal state changed.".into(),
+            ));
+        }
+        config.pending_removal = None;
+        self.save_config(&config).await
+    }
+
+    fn remove_from_config(
+        config: &mut AccountsConfig,
+        email_address: &str,
+    ) -> Result<(), AccountStoreError> {
         let initial_len = config.accounts.len();
         config.accounts.retain(|a| a.email_address != email_address);
 
@@ -83,8 +123,6 @@ impl AccountStore {
         if config.default_account_id.as_deref() == Some(email_address) {
             config.default_account_id = None;
         }
-
-        self.save_config(&config).await?;
 
         Ok(())
     }

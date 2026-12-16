@@ -20,6 +20,7 @@ use log::info;
 /// Path prefix of every dashboard API route.
 pub const DASHBOARD_SCOPE: &str = "/api/dashboard";
 /// Where Microsoft redirects the browser after sign-in (relative to the scope).
+pub const GOOGLE_CALLBACK_PATH: &str = "/oauth/callback/google";
 pub const MICROSOFT_CALLBACK_PATH: &str = "/oauth/callback/microsoft";
 
 /// The dashboard API scope. Every route in it requires the API key
@@ -107,6 +108,8 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/cached-folders",
             web::get().to(handlers::list_cached_folders),
         )
+        .route("/inbox/activity", web::get().to(handlers::inbox_activity))
+        .route("/inbox/focus", web::post().to(handlers::focus_inbox))
         .route("/emails", web::get().to(handlers::get_cached_emails))
         // Search over every folder and account
         .route("/search", web::get().to(handlers::search_mail))
@@ -119,6 +122,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         .route("/emails/send", web::post().to(handlers::send_email))
         // Save a draft for the owner to review (sends nothing)
         .route("/emails/draft", web::post().to(handlers::save_draft))
+        .route(
+            "/emails/send/{id}",
+            web::get().to(handlers::submission_status),
+        )
         // Email deletion endpoint
         .route("/emails/delete", web::post().to(handlers::delete_email))
         .route("/emails/move", web::post().to(handlers::move_email))
@@ -243,6 +250,15 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::delete().to(handlers::delete_job_handler),
         )
         // OAuth endpoints
+        .route(
+            "/oauth/google/authorize",
+            web::post().to(oauth::google_authorize),
+        )
+        .route(
+            "/oauth/google/complete",
+            web::post().to(oauth::google_complete),
+        )
+        .route(GOOGLE_CALLBACK_PATH, web::get().to(oauth::google_callback))
         .route("/oauth/status", web::get().to(oauth::oauth_status))
         .route(
             "/oauth/microsoft/authorize",

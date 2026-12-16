@@ -10,7 +10,7 @@ use actix_files::NamedFile;
 use actix_web::{web, HttpRequest, HttpResponse, Responder};
 use log::{debug, error, info};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use sqlx::SqlitePool;
 
 /// Query parameters for listing attachments
 #[derive(Debug, Deserialize)]
@@ -169,6 +169,69 @@ pub async fn list_attachments(
     Ok(HttpResponse::Ok().json(response))
 }
 
+// Listing attachments stays local. Resolve a missing file only on demand,
+// using the same account and message that own the metadata.
+async fn download_files(
+    state: &DashboardState,
+    pool: &SqlitePool,
+    account: &str,
+    message: &str,
+    filename: Option<&str>,
+) -> Result<Vec<AttachmentInfo>, ApiError> {
+    let lookup = || async {
+        let mut rows = attachment_storage::get_attachments_metadata(pool, account, message)
+            .await
+            .map_err(|_| ApiError::InternalError("Cannot read attachment details".into()))?;
+        if let Some(name) = filename {
+            rows.retain(|row| row.filename == name);
+        }
+        if rows.is_empty() {
+            return Err(ApiError::NotFound("Attachment not found".into()));
+        }
+        Ok(rows)
+    };
+    let rows = lookup().await?;
+    if crate::dashboard::services::attachment_presence::all_downloaded(&rows) {
+        return Ok(rows);
+    }
+    let (folder, uid) = sqlx::query_as::<_, (String, i64)>(
+        "SELECT f.name, e.uid FROM emails e JOIN folders f ON f.id = e.folder_id
+         WHERE f.account_id = ? AND e.message_id = ?
+         ORDER BY (f.name = 'INBOX' COLLATE NOCASE) DESC, e.id DESC LIMIT 1",
+    )
+    .bind(account)
+    .bind(message)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| ApiError::InternalError("Cannot locate the message".into()))?
+    .ok_or_else(|| ApiError::NotFound("Sync this folder and reopen the message.".into()))?;
+    let uid = u32::try_from(uid).map_err(|_| ApiError::NotFound("Invalid message UID".into()))?;
+    state
+        .email_service
+        .fetch_email_with_attachments(&folder, uid, account)
+        .await
+        .map_err(|_| {
+            ApiError::ServiceUnavailable(
+                "Could not download from the mail server. Check your connection and try again."
+                    .into(),
+            )
+        })?;
+    // Re-read the original key. A stale folder UID must never return another message.
+    let saved = lookup().await?;
+    if !crate::dashboard::services::attachment_presence::all_downloaded(&saved) {
+        return Err(ApiError::ServiceUnavailable(
+            "Could not retrieve the complete attachment. Sync the folder and try again.".into(),
+        ));
+    }
+    Ok(saved)
+}
+
+fn serve_attachment(file: &AttachmentInfo) -> Result<NamedFile, ApiError> {
+    let path = attachment_storage::cached_file(file)
+        .map_err(|_| ApiError::NotFound("Attachment unavailable".into()))?;
+    NamedFile::open(path).map_err(|_| ApiError::InternalError("Cannot open attachment".into()))
+}
+
 /// Handler for downloading a single attachment
 /// GET /api/attachments/{message_id}/{filename}
 pub async fn download_attachment(
@@ -195,36 +258,15 @@ pub async fn download_attachment(
         .as_ref()
         .ok_or_else(|| ApiError::InternalError("Database not available".to_string()))?;
 
-    // Get attachment metadata
-    let attachments =
-        attachment_storage::get_attachments_metadata(db_pool, account_id, &path.message_id)
-            .await
-            .map_err(|e| ApiError::InternalError(format!("Failed to get attachments: {}", e)))?;
-
-    // Find the specific attachment
-    let attachment = attachments
-        .iter()
-        .find(|a| a.filename == path.filename)
-        .ok_or_else(|| ApiError::NotFound(format!("Attachment '{}' not found", path.filename)))?;
-
-    // Get the file path
-    let file_path = PathBuf::from(&attachment.storage_path);
-
-    if !file_path.exists() {
-        return Err(ApiError::NotFound(format!(
-            "Attachment file not found on disk: {}",
-            path.filename
-        )));
-    }
-
-    info!(
-        "Serving attachment: {} ({})",
-        path.filename, attachment.size_bytes
-    );
-
-    // Serve the file
-    NamedFile::open(&file_path)
-        .map_err(|e| ApiError::InternalError(format!("Failed to open attachment: {}", e)))
+    let files = download_files(
+        &state,
+        db_pool,
+        account_id,
+        &path.message_id,
+        Some(&path.filename),
+    )
+    .await?;
+    serve_attachment(&files[0])
 }
 
 /// Handler for downloading all attachments as a ZIP file
@@ -250,28 +292,16 @@ pub async fn download_attachments_zip(
         .as_ref()
         .ok_or_else(|| ApiError::InternalError("Database not available".to_string()))?;
 
-    // Create temporary path for ZIP file
-    let temp_dir = std::env::temp_dir();
-    let sanitized_message_id = attachment_storage::sanitize_message_id(&message_id);
-    let zip_path = temp_dir.join(format!(
-        "rustymail_attachments_{}.zip",
-        sanitized_message_id
-    ));
-
-    // Create ZIP archive
-    let result_path =
-        attachment_storage::create_zip_archive(db_pool, account_id, &message_id, &zip_path)
-            .await
-            .map_err(|e| ApiError::InternalError(format!("Failed to create ZIP: {}", e)))?;
-
-    info!(
-        "Created ZIP archive for message_id: {} at {:?}",
-        message_id, result_path
-    );
-
-    // Serve the ZIP file
-    NamedFile::open(&result_path)
-        .map_err(|e| ApiError::InternalError(format!("Failed to open ZIP file: {}", e)))
+    download_files(&state, db_pool, account_id, &message_id, None).await?;
+    // Each request has a private archive, even for identical IDs across accounts.
+    // NamedFile holds an open handle after the temporary directory is removed.
+    let dir =
+        tempfile::tempdir().map_err(|_| ApiError::InternalError("Cannot prepare ZIP".into()))?;
+    let path = dir.path().join("attachments.zip");
+    attachment_storage::create_zip_archive(db_pool, account_id, &message_id, &path)
+        .await
+        .map_err(|_| ApiError::InternalError("Could not create a complete ZIP".into()))?;
+    NamedFile::open(path).map_err(|_| ApiError::InternalError("Cannot open ZIP".into()))
 }
 
 /// Handler for downloading an inline attachment by Content-ID
@@ -317,22 +347,13 @@ pub async fn download_inline_attachment(
         ))
     })?;
 
-    // Get the file path
-    let file_path = PathBuf::from(&attachment.storage_path);
-
-    if !file_path.exists() {
-        return Err(ApiError::NotFound(format!(
-            "Inline attachment file not found on disk: {}",
-            path.content_id
-        )));
-    }
-
-    info!(
-        "Serving inline attachment: {} (Content-ID: {})",
-        attachment.filename, path.content_id
-    );
-
-    // Serve the file
-    NamedFile::open(&file_path)
-        .map_err(|e| ApiError::InternalError(format!("Failed to open attachment: {}", e)))
+    let files = download_files(
+        &state,
+        db_pool,
+        account_id,
+        &path.message_id,
+        Some(&attachment.filename),
+    )
+    .await?;
+    serve_attachment(&files[0])
 }

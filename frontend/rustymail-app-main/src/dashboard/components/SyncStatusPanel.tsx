@@ -125,7 +125,7 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
       <div data-syncing className={`flex items-center gap-2 ${SYNC_PROGRESS_WIDTH}`}>
         <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500 shrink-0" />
         <Progress value={progressPercent} className={`${SYNC_PROGRESS_BAR_ROOMY_ONLY} h-2 flex-1`} />
-        <span className="text-xs text-muted-foreground whitespace-nowrap">
+        <span className="text-xs text-muted-foreground whitespace-nowrap [@container(max-width:18rem)]:max-w-14 truncate">
           {emailsSynced.toLocaleString()} / {emailsTotal.toLocaleString()}
         </span>
       </div>
@@ -140,11 +140,13 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
           <Button
             variant="outline"
             size="sm"
-            className="h-7 text-xs gap-1"
+            className="h-8 text-xs gap-1 px-2"
+            title={'Sync mail · Last sync ' + formatLastSync(effectiveLastSync)}
+            aria-label={'Sync mail · Last sync ' + formatLastSync(effectiveLastSync)}
             disabled={triggering}
           >
             <RefreshCw className={`h-3 w-3 ${triggering ? 'animate-spin' : ''}`} />
-            {formatLastSync(effectiveLastSync)}
+            <span className="hidden [@container(min-width:22rem)]:inline">{formatLastSync(effectiveLastSync)}</span>
             <ChevronDown className="h-3 w-3 opacity-50" />
           </Button>
         </DropdownMenuTrigger>

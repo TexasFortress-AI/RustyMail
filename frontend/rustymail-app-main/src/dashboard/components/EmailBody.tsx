@@ -8,16 +8,18 @@ import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { useAccount } from '../../contexts/AccountContext';
-import { RefreshCw, Mail, Paperclip, Download, Archive, Reply, Forward, Code, FileText, Image } from 'lucide-react';
+import { RefreshCw, Mail, Paperclip, Download, Archive, ChevronDown } from 'lucide-react';
 import { format } from 'date-fns';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
 import { EmailContext } from './EmailList';
 import { NOT_IN_A_LIST } from './emailList/types';
 import './EmailBody.css';
+import ReaderTools from './ReaderTools';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useAuthenticatedImages } from '../hooks/useAuthenticatedImages';
+import MailActions from './mailActions/MailActions';
 import { SendMailDialog } from './SendMailDialog';
 
 interface Email {
@@ -43,15 +45,24 @@ interface EmailBodyProps {
   accountId?: string;
 }
 
-const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId }) => {
+// A fresh reader for each real mailbox selection keeps late fetches, attachments
+// and draft state from being displayed against another message.
+const EmailBody: React.FC<EmailBodyProps> = props => {
+  const { currentAccount } = useAccount();
+  const key = JSON.stringify([props.accountId ?? currentAccount?.id, props.currentFolder,
+    props.selectedEmailContext?.uid, props.selectedEmailContext?.message_id]);
+  return <MessageReader key={key} {...props} />;
+};
+
+const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId }) => {
   const { currentAccount: chosenAccount, accounts } = useAccount();
-  const currentAccount = accounts.find((account) => account.id === accountId) ?? chosenAccount;
+  const currentAccount = accountId ? accounts.find((account) => account.id === accountId) : chosenAccount;
   const { toast } = useToast();
   const [email, setEmail] = useState<Email | null>(null);
   const [loading, setLoading] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
   const [currentMessageId, setCurrentMessageId] = useState<string>('');
-  const [loadingAttachments, setLoadingAttachments] = useState(false);
+  const [loadingAttachments, setLoadingAttachments] = useState(true);
   const [viewMode, setViewMode] = useState<'html' | 'text'>('html');
   // Remote images stay off until shown, per email: the key names the email
   // they were shown for, so selecting another email hides them again.
@@ -104,7 +115,7 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
         if (response.ok) {
           const result = await response.json();
           const fetched = result?.data ?? result;
-          if (fetched && typeof fetched.uid === 'number') {
+          if (fetched && fetched.uid === selectedEmailContext.uid) {
             setEmail(fetched as Email);
           } else if (selectedEmailContext.index === NOT_IN_A_LIST) {
             setEmail(null);
@@ -115,7 +126,7 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
             );
             if (listResp.ok) {
               const data = await listResp.json();
-              setEmail(data.emails?.[0] ?? null);
+              setEmail(data.emails?.[0]?.uid === selectedEmailContext.uid ? data.emails[0] : null);
             } else {
               setEmail(null);
             }
@@ -246,11 +257,11 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
 
   if (!currentAccount) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
-            Email Body
+            Message
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 flex items-center justify-center">
@@ -262,15 +273,16 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
 
   if (!selectedEmailContext) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-3">
-            <Mail className="h-5 w-5" />
-            Email Body
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex-1 flex items-center justify-center">
-          <p className="text-muted-foreground">Select an email to view</p>
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
+        <CardContent className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <Mail aria-hidden className="h-9 w-9 text-muted-foreground" strokeWidth={1.4} />
+          <p className="text-base font-medium">Select a message to read</p>
+          {currentFolder.toUpperCase() === 'INBOX' && (
+            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Classic shows the newest mail first. Focus groups mail by type.
+              Use the <strong>…</strong> menu in Focus to change a sender’s group.
+            </p>
+          )}
         </CardContent>
       </Card>
     );
@@ -278,11 +290,11 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
 
   if (loading) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
-            Email Body
+            Message
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 flex items-center justify-center">
@@ -294,11 +306,11 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
 
   if (!email) {
     return (
-      <Card className="h-full flex flex-col min-h-0">
+      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
-            Email Body
+            Message
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 flex items-center justify-center">
@@ -308,104 +320,43 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
     );
   }
 
+  const formatted = viewMode === 'html' && !!email.body_html;
+  const subject = email.subject || '(No subject)';
+  const from = email.from_name && email.from_address ? email.from_name + ' <' + email.from_address + '>'
+    : email.from_name || email.from_address || 'Unknown sender';
+  const to = email.to_addresses?.join(', ') || '';
+  const date = formatDate(email.date, email.internal_date);
   return (
-    <Card className="h-full flex flex-col min-h-0">
-      {/* The same height as the mail list's toolbar beside it. */}
-      <CardHeader className="flex-shrink-0 px-4 py-2 border-b">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 min-w-0">
-            <Mail className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">Email Body</span>
-          </CardTitle>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8"
-              disabled={!email}
-              title="Reply to this email"
-              onClick={handleReply}
-            >
-              <Reply className="h-4 w-4 mr-1" />
-              Reply
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8"
-              disabled={!email}
-              title="Forward this email"
-              onClick={handleForward}
-            >
-              <Forward className="h-4 w-4 mr-1" />
-              Forward
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="flex-1 overflow-y-auto pt-3">
-        <div className="mb-3">
-          <h3 className="text-base font-semibold mb-1">{email.subject || '(No subject)'}</h3>
-          <p className="text-sm text-muted-foreground">
-            From: {email.from_name || email.from_address || 'Unknown'}
-          </p>
-          {email.to_addresses && email.to_addresses.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              To: {email.to_addresses.join(', ')}
-            </p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Date: {formatDate(email.date, email.internal_date)}
-          </p>
-        </div>
-
-        {/* View Mode Toggle and Show Images Button */}
-        <div className="mb-4 border-t pt-4">
-          <div className="flex gap-2 mb-4">
-            {email.body_html && (
-              <Button
-                size="sm"
-                variant={viewMode === 'html' ? 'default' : 'outline'}
-                onClick={() => setViewMode('html')}
-              >
-                <Code className="h-4 w-4 mr-1" />
-                HTML
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant={viewMode === 'text' ? 'default' : 'outline'}
-              onClick={() => setViewMode('text')}
-            >
-              <FileText className="h-4 w-4 mr-1" />
-              Plain Text
-            </Button>
-            {viewMode === 'html' && email.body_html && !showImages && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setImagesShownFor(imagesKey)}
-              >
-                <Image className="h-4 w-4 mr-1" />
-                Show Images
-              </Button>
-            )}
-          </div>
-
-          {/* Email Body Content */}
-          {viewMode === 'html' && email.body_html ? (
-            <div
-              ref={setHtmlBodyElement}
-              className="email-html-content"
-              dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
-            />
-          ) : (
-            <div className="whitespace-pre-wrap text-foreground">
-              {email.body_text || 'No content'}
+    <article className="message-reader h-full min-h-0 flex flex-col bg-background">
+      <ReaderTools subject={subject} from={from} to={to} date={date} html={htmlBodyElement}
+        text={email.body_text || ''} formatted={formatted}
+        toggleFormat={email.body_html && email.body_text ? () => setViewMode(formatted ? 'text' : 'html') : undefined}
+        showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
+        reply={handleReply} forward={handleForward} />
+      <div className="flex-1 overflow-y-auto min-h-0">
+        <header className="px-4 py-3">
+          <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{subject}</h2>
+          <details className="group mt-1 text-sm">
+            <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground" title="Message details">
+              <span className="min-w-0 truncate">{email.from_name || email.from_address || 'Unknown sender'}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 group-open:rotate-180" aria-hidden />
+              <span className="ml-auto shrink-0 text-xs">{date}</span>
+            </summary>
+            <div className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
+              <p>From: {from}</p>
+              {to && <p>To: {to}</p>}
             </div>
-          )}
-        </div>
-
+          </details>
+        </header>
+        {formatted ? (
+          <div ref={setHtmlBodyElement} className="email-html-content"
+            dangerouslySetInnerHTML={{ __html: sanitizedHtml }} />
+        ) : (
+          <div className="reader-plain whitespace-pre-wrap border-t px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
+            {email.body_text || 'No content'}
+          </div>
+        )}
+        <div className="p-4">
         {/* Attachments Section */}
         {loadingAttachments ? (
           <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
@@ -458,7 +409,10 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
             </div>
           </div>
         ) : null}
-      </CardContent>
+        {!loadingAttachments && <MailActions email={email} account={currentAccount.id} folder={currentFolder}
+          messageId={currentMessageId} attachments={attachments} html={sanitizedHtml} />}
+        </div>
+      </div>
 
       {/* Compose Email Dialog */}
       <SendMailDialog
@@ -478,7 +432,7 @@ const EmailBody: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailConte
           folder: currentFolder,
         } : undefined}
       />
-    </Card>
+    </article>
   );
 };
 

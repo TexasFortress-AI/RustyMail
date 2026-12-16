@@ -132,6 +132,7 @@ tracing = "0.1.41"
 
 tokio-native-tls = "0.3.0"
 native-tls = "0.2"
+tempfile = "3.8"
 
 # Optional profiling dependencies
 dhat = { version = "0.3", optional = true }
@@ -163,7 +164,6 @@ itertools = "0.12" # Add itertools dependency
 lazy_static = "1.4" # For static regex patterns in SSE tests
 regex = "1" # For parsing SSE events
 mockall = "0.15.0" # Add mockall
-tempfile = "3.8" # For temporary directories in tests
 
 [features]
 default = []

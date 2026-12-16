@@ -1,13 +1,13 @@
 import Foundation
 
 /// A link that opens one entry of the Waiting or Tasks list in the app, such as
-/// `rustymail://entry/12`. The server sends it with the entry's Todo Tooling card, which
+/// `localmail://entry/12`. The server sends it with the entry's Todo Tooling card, which
 /// shows it as a button; it names only the entry, never any mail.
 public enum EntryLink {
     static let urlTypesKey = "CFBundleURLTypes"
     static let urlSchemesKey = "CFBundleURLSchemes"
     /// Used when the program runs outside its bundle (tests, `swift run`).
-    public static let fallbackScheme = "rustymail"
+    public static let fallbackScheme = "localmail"
     /// What follows the scheme in a link to an entry.
     public static let host = "entry"
     /// The dashboard's query parameter that names the entry to open (entryLink.ts).

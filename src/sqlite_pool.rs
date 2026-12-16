@@ -47,3 +47,28 @@ pub async fn enable_wal(pool: &SqlitePool) -> Result<String, sqlx::Error> {
         .fetch_one(pool)
         .await
 }
+
+/// Keep the standalone downloader and account removal mutually exclusive.
+/// The OS releases this lock even if either process crashes. Never unlink the
+/// lock file, since another process might still have the same inode open.
+pub fn try_account_activity_lock(pool: &SqlitePool) -> std::io::Result<Option<std::fs::File>> {
+    let options = pool.connect_options();
+    let path = options.get_filename();
+    if path == std::path::Path::new(":memory:")
+        || path.as_os_str().is_empty()
+        || path
+            .as_os_str()
+            .as_encoded_bytes()
+            .starts_with(b"file:sqlx-in-memory-")
+    {
+        return Ok(None);
+    }
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_added_extension("activity.lock"))?;
+    lock.try_lock()?;
+    Ok(Some(lock))
+}

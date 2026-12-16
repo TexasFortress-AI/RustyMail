@@ -104,6 +104,13 @@ pub(super) async fn sync_account(
                 "Failed to sync folder {} for {}: {}",
                 folder, account.email_address, e
             );
+            if folder.eq_ignore_ascii_case("INBOX") {
+                if let Err(err) =
+                    record_inbox_check(pool, &account.email_address, folder, false).await
+                {
+                    warn!("Could not record the failed Inbox check: {}", err);
+                }
+            }
             // Continue with other folders (only relevant in all-folders mode)
         }
     }

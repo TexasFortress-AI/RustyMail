@@ -5,7 +5,10 @@
 
 // Types shared by the email list and its parts.
 
+import type { Section } from './inbox';
+
 export interface Email {
+  sender_key?: string | null;
   id: number;
   uid: number;
   message_id: string | null;
@@ -22,6 +25,7 @@ export interface Email {
 }
 
 export interface EmailListResponse {
+  sections?: Section[];
   emails: Email[];
   folder: string;
   count: number;

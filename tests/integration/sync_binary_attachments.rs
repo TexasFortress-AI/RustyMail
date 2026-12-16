@@ -190,3 +190,76 @@ async fn repairs_drain_in_uid_order_without_limiting_new_mail() {
     }
     cleanup_test_db(name);
 }
+
+#[actix_web::test]
+#[serial]
+async fn dashboard_downloads_synced_pdf_and_refetches_evicted_bytes_for_zip() {
+    use actix_web::{test, App};
+    use rustymail::dashboard::services::attachment_storage;
+    use std::io::{Cursor, Read};
+    let name = "sync_dashboard_download";
+    let state = synced_mailbox(name).await;
+    let pool = state.cache_service.db_pool.as_ref().unwrap();
+    let app = test::init_service(
+        App::new()
+            .app_data(state.clone())
+            .configure(rustymail::dashboard::api::init_routes),
+    )
+    .await;
+    let listing = test::TestRequest::get()
+        .uri(&format!(
+            "/api/dashboard/attachments/list?folder=INBOX&uid={UID}&account_id={ACCOUNT}"
+        ))
+        .insert_header(("X-API-Key", std::env::var("RUSTYMAIL_API_KEY").unwrap()))
+        .to_request();
+    let listed: serde_json::Value = test::call_and_read_body_json(&app, listing).await;
+    let message = listed["message_id"].as_str().unwrap();
+    let metadata = || attachment_storage::get_attachments_metadata(pool, ACCOUNT, message);
+    let rows = metadata().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].storage_path.is_empty());
+    let request = |file: &str, account: &str| {
+        test::TestRequest::get()
+            .uri(&format!(
+                "/api/dashboard/attachments/{}/{}?account_id={}",
+                urlencoding::encode(message),
+                file,
+                urlencoding::encode(account)
+            ))
+            .insert_header(("X-API-Key", std::env::var("RUSTYMAIL_API_KEY").unwrap()))
+            .to_request()
+    };
+    let wrong = test::call_service(&app, request("invoice.pdf", "another@example.test")).await;
+    assert_eq!(wrong.status(), 404);
+    let response = test::call_service(&app, request("invoice.pdf", ACCOUNT)).await;
+    assert_eq!(response.status(), 200);
+    let bytes = test::read_body(response).await;
+    assert_eq!(bytes.as_ref(), b"%PDF-1.4\n");
+    let cached = &metadata().await.unwrap()[0].storage_path;
+    assert_eq!(std::fs::read(cached).unwrap(), bytes);
+    std::fs::remove_file(cached).unwrap();
+    let zip = test::call_service(&app, request("zip", ACCOUNT)).await;
+    assert_eq!(zip.status(), 200);
+    let mut archive = zip::ZipArchive::new(Cursor::new(test::read_body(zip).await)).unwrap();
+    assert_eq!(archive.len(), 1);
+    let mut pdf = Vec::new();
+    archive
+        .by_name("invoice.pdf")
+        .unwrap()
+        .read_to_end(&mut pdf)
+        .unwrap();
+    assert_eq!(pdf, bytes);
+    sqlx::query("INSERT INTO attachment_metadata(account_email,message_id,filename,storage_path,size_bytes) VALUES(?,?,'missing.pdf','',7)")
+        .bind(ACCOUNT).bind(message).execute(pool).await.unwrap();
+    let partial = test::call_service(&app, request("zip", ACCOUNT)).await;
+    assert_eq!(partial.status(), 503);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("partial.zip");
+    assert!(
+        attachment_storage::create_zip_archive(pool, ACCOUNT, message, &path)
+            .await
+            .is_err()
+    );
+    assert!(!path.exists());
+    cleanup_test_db(name);
+}

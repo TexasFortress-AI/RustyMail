@@ -10,7 +10,7 @@ import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import { useToast } from '../../../hooks/use-toast';
 import type { Account } from '../../../types';
-import type { Email, EmailListResponse, EmailContext } from './types';
+import { NOT_IN_A_LIST, type Email, type EmailListResponse, type EmailContext } from './types';
 
 interface UseDeepLinkSelectArgs {
   pendingSelectUid: number | null;
@@ -59,7 +59,7 @@ export function useDeepLinkSelect({
       if (idx >= 0) {
         if (cancelled) return;
         const email = data.emails[idx];
-        const emailIndex = offset + idx;
+        const emailIndex = data.sections ? NOT_IN_A_LIST : offset + idx;
         setSelectedEmail(email);
         onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex });
         onPendingSelectConsumed?.();
@@ -99,11 +99,16 @@ export function useDeepLinkSelect({
         }
 
         setSelectedEmail(fetched);
+        if (data.sections) {
+          onEmailSelect?.({ uid: fetched.uid, message_id: fetched.message_id ?? null, index: NOT_IN_A_LIST });
+          onPendingSelectConsumed?.();
+          return;
+        }
         // EmailBody resolves by uid; index is best-effort until we locate the page.
         onEmailSelect?.({
           uid: fetched.uid,
           message_id: fetched.message_id ?? null,
-          index: 0,
+          index: NOT_IN_A_LIST,
         });
 
         // Binary-search pages (list is UID descending) so the row is visible.

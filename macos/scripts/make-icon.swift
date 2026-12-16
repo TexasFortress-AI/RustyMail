@@ -1,14 +1,16 @@
-// Draws the RustyMail app icon and writes Resources/AppIcon.icns.
+// Draws the Local Mail app icon and writes Resources/AppIcon.icns.
 //
 //   swift scripts/make-icon.swift [--preview <folder>]
 //
 // The icon is drawn here, in code, so it can be changed and regenerated: there is no other
-// source file. Each size is drawn at its own pixel size, and the two smallest use a bolder
+// source file. Each size is drawn at its own pixel size, and the two smallest use a pixel-aligned
 // drawing so the mark still reads at 16 pixels.
 //
-// It is a teal-to-blue tile with one white shape, an envelope, and a magnifying glass
-// inside it in the tile's own blue: mail you can search. The envelope's flap is drawn
-// lightly behind the glass so the glass stays the mark.
+// It is the sibling of the Local Messages icon and is built the same way, in the same
+// colours: the teal-to-blue tile, one white shape, and the same magnifying glass inside it
+// in the tile's own blue. Local Messages is a speech bubble, for messages you can search;
+// Local Mail is an envelope, for mail you can search. The envelope's flap is drawn lightly
+// behind the glass so the glass stays the mark.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -24,6 +26,7 @@ func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat =
 /// 1024-point icon grid, where the tile is 824 points wide and centred.
 func draw(in context: CGContext, size: CGFloat) {
     let small = size <= 32
+    let tiny = size == 16
     // Core Graphics measures a shadow in pixels whatever the drawing scale, so shadows are scaled by hand.
     let unit = size / 1024
     context.scaleBy(x: unit, y: unit)
@@ -41,7 +44,7 @@ func draw(in context: CGContext, size: CGFloat) {
     context.saveGState()
     context.addPath(tile)
     context.clip()
-    // Teal at the top left, running to blue at the bottom right.
+    // Teal at the top left, running to blue at the bottom right: the Local Messages colours.
     let fill = CGGradient(colorsSpace: colors,
                           colors: [color(44, 214, 196), color(40, 158, 226), color(52, 92, 224)] as CFArray,
                           locations: [0, 0.5, 1])!
@@ -52,9 +55,11 @@ func draw(in context: CGContext, size: CGFloat) {
     context.drawLinearGradient(light, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 520), options: [])
     context.restoreGState()
 
-    // The envelope. Larger at small sizes, where every pixel counts.
-    let body = small ? CGRect(x: 180, y: 276, width: 664, height: 480) : CGRect(x: 222, y: 306, width: 580, height: 420)
-    let radius: CGFloat = small ? 96 : 84
+    // A 10 × 8 pt envelope at 16 pt keeps both edges on whole pixels at 1x and 2x.
+    // At larger sizes, leave a little more colour around the white silhouette.
+    let body = small ? CGRect(x: 192, y: 256, width: 640, height: 512)
+                     : CGRect(x: 224, y: 290, width: 576, height: 444)
+    let radius: CGFloat = small ? 104 : 90
     let envelope = CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil)
     context.saveGState()
     if !small { context.setShadow(offset: CGSize(width: 0, height: -12 * unit), blur: 30 * unit, color: color(10, 40, 110, 0.28)) }
@@ -64,30 +69,32 @@ func draw(in context: CGContext, size: CGFloat) {
     context.restoreGState()
 
     // Its flap: two light strokes from the top corners, meeting below the middle.
-    let apex = CGPoint(x: body.midX, y: body.midY - (small ? 60 : 52))
+    let apex = CGPoint(x: body.midX, y: body.midY - (small ? 46 : 36))
     context.saveGState()
     context.addPath(envelope)
     context.clip()
     context.move(to: CGPoint(x: body.minX - 40, y: body.maxY + 26))
     context.addLine(to: apex)
     context.addLine(to: CGPoint(x: body.maxX + 40, y: body.maxY + 26))
-    context.setStrokeColor(color(150, 188, 240))
-    context.setLineWidth(small ? 56 : 34)
+    context.setStrokeColor(small ? color(127, 174, 236) : color(150, 188, 240))
+    context.setLineWidth(tiny ? 60 : (small ? 48 : 32))
     context.setLineJoin(.round)
     context.strokePath()
     context.restoreGState()
 
-    // The magnifying glass on it, in the tile's own blue.
+    // The magnifying glass on it, in the tile's own blue: the same glass as Local Messages.
     let ink = color(41, 98, 214)
-    let centre = CGPoint(x: body.midX - (small ? 36 : 30), y: body.midY + (small ? 34 : 26))
-    let ring: CGFloat = small ? 112 : 96
-    let stroke: CGFloat = small ? 74 : 50
+    // Balance the handle against the lens. Leave white space between the tip
+    // and the bottom of the envelope, especially at menu and list sizes.
+    let centre = CGPoint(x: body.midX - 32, y: body.midY + (small ? 32 : 36))
+    let ring: CGFloat = small ? 108 : 94
+    let stroke: CGFloat = tiny ? 82 : (small ? 70 : 50)
     let reach = (ring + stroke / 2 - 4) * 0.7071
-    let length: CGFloat = small ? 96 : 104
+    let length: CGFloat = small ? 80 : 90
     let handleStart = CGPoint(x: centre.x + reach, y: centre.y - reach)
     let handleEnd = CGPoint(x: centre.x + reach + length, y: centre.y - reach - length)
     // A white edge around the glass and a white lens, so the flap stops cleanly at it.
-    let edge: CGFloat = small ? 0 : 22
+    let edge: CGFloat = tiny ? 16 : (small ? 20 : 22)
     context.setLineCap(.round)
     context.setFillColor(color(255, 255, 255))
     context.fillEllipse(in: CGRect(x: centre.x - ring - stroke / 2 - edge, y: centre.y - ring - stroke / 2 - edge,
@@ -132,7 +139,7 @@ if let flag = arguments.firstIndex(of: "--preview"), let folder = arguments.drop
     exit(0)
 }
 
-let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("RustyMail-\(UUID().uuidString).iconset")
+let iconset = FileManager.default.temporaryDirectory.appendingPathComponent("LocalMail-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: iconset) }
 for points in [16, 32, 128, 256, 512] {

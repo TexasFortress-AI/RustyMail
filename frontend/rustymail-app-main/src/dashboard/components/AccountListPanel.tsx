@@ -48,6 +48,8 @@ export function AccountListPanel({
   const { accounts, loading, refreshAccounts } = useAccount();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState('');
   const { toast } = useToast();
 
   const handleSetDefault = async (account: Account) => {
@@ -71,28 +73,24 @@ export function AccountListPanel({
   };
 
   const handleDelete = async () => {
-    if (!accountToDelete) return;
-
+    if (!accountToDelete || removing) return;
+    setRemovalError('');
+    setRemoving(true);
     try {
       await accountsApi.deleteAccount(accountToDelete.id);
-      toast({
-        title: 'Success',
-        description: `Account ${accountToDelete.account_name} deleted`,
-      });
       setDeleteDialogOpen(false);
       setAccountToDelete(null);
+      toast({ title: 'Account removed from Local Mail' });
       await refreshAccounts();
     } catch (error) {
-      console.error('Failed to delete account:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to delete account',
-        variant: 'destructive',
-      });
+      setRemovalError(error instanceof Error ? error.message : 'Couldn’t remove the account. Try again.');
+    } finally {
+      setRemoving(false);
     }
   };
 
   const openDeleteDialog = (account: Account) => {
+    setRemovalError('');
     setAccountToDelete(account);
     setDeleteDialogOpen(true);
   };
@@ -240,6 +238,7 @@ export function AccountListPanel({
                         e.stopPropagation();
                         openDeleteDialog(account);
                       }}
+                      aria-label={`Remove ${account.email_address} from Local Mail`}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
@@ -251,19 +250,34 @@ export function AccountListPanel({
         </CardContent>
       </Card>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { if (!removing) setDeleteDialogOpen(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Account</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete {accountToDelete?.account_name}?
-              This action cannot be undone.
+            <AlertDialogTitle>Remove this account from Local Mail?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p className="break-all">{accountToDelete?.email_address}</p>
+                <p>This removes the saved sign-in, cached messages, search results, outbox history,
+                  local tasks, waiting items and filing history for this account. You can’t undo this.</p>
+                <p>Mail on the server, downloaded files, backups and tasks in other apps stay where they are.</p>
+                {accountToDelete?.oauth_provider === 'google' && (
+                  <p>To revoke Google access too, remove Local Mail in your Google Account connections.</p>
+                )}
+              </div>
             </AlertDialogDescription>
+            {removalError && <p role="alert" className="text-sm text-destructive">{removalError}</p>}
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive">
-              Delete
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+              className="bg-destructive"
+            >
+              {removing ? 'Removing…' : 'Remove from Local Mail'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

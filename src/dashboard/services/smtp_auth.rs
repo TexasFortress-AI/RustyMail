@@ -16,7 +16,7 @@ use lettre::{
     },
     AsyncSmtpTransport, Tokio1Executor,
 };
-use log::{info, warn};
+use log::warn;
 
 use super::account::Account;
 use super::smtp::SmtpError;
@@ -41,10 +41,27 @@ fn smtp_transport_builder(
     }
 }
 
-/// Build an async SMTP transport for the given account.
-///
-/// If the account has `oauth_provider` set and an `oauth_access_token`,
-/// the transport uses XOAUTH2. Otherwise it uses password (PLAIN) auth.
+/// Gmail automatically files SMTP submissions, including Workspace custom domains.
+pub(crate) fn gmail_saves_sent_copy(account: &Account) -> bool {
+    account.oauth_provider.as_deref() == Some("google")
+        && account.smtp_host.as_deref() == Some("smtp.gmail.com")
+}
+
+fn oauth_credentials(account: &Account) -> Result<Credentials, SmtpError> {
+    let token = account
+        .oauth_access_token
+        .as_ref()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| {
+            SmtpError::MissingCredentials("Sign in again before sending mail.".into())
+        })?;
+    Ok(Credentials::new(
+        account.email_address.clone(),
+        token.clone(),
+    ))
+}
+
+/// OAuth accounts never fall back to the stored SMTP password.
 pub fn build_smtp_transport(
     account: &Account,
 ) -> Result<AsyncSmtpTransport<Tokio1Executor>, SmtpError> {
@@ -56,21 +73,7 @@ pub fn build_smtp_transport(
     let use_starttls = account.smtp_use_starttls.unwrap_or(true);
 
     if account.is_oauth() {
-        let access_token = account.oauth_access_token.as_ref().ok_or_else(|| {
-            SmtpError::MissingCredentials(format!(
-                "{} (OAuth token missing)",
-                account.email_address
-            ))
-        })?;
-
-        // For XOAUTH2: user = email, secret = access_token
-        let creds = Credentials::new(account.email_address.clone(), access_token.clone());
-
-        info!(
-            "Building SMTP transport with XOAUTH2 for {}",
-            account.email_address
-        );
-
+        let creds = oauth_credentials(account)?;
         let mailer = smtp_transport_builder(smtp_host, use_starttls)?
             .port(smtp_port)
             .credentials(creds)
@@ -149,6 +152,30 @@ mod tests {
             is_default: false,
             connection_status: None,
         }
+    }
+
+    #[test]
+    fn google_smtp_uses_primary_identity_and_current_token() {
+        let mut account = make_test_account(true);
+        account.email_address = "tester@work.example".into();
+        account.oauth_provider = Some("google".into());
+        account.smtp_host = Some("smtp.gmail.com".into());
+        account.smtp_port = Some(465);
+        account.smtp_use_starttls = Some(false);
+        account.smtp_user = Some("stale".into());
+        account.smtp_pass = Some(String::new());
+        assert!(gmail_saves_sent_copy(&account));
+        assert!(build_smtp_transport(&account).is_ok());
+        assert_eq!(
+            Mechanism::Xoauth2
+                .response(&oauth_credentials(&account).unwrap(), None)
+                .unwrap(),
+            "user=tester@work.example\x01auth=Bearer test-token\x01\x01"
+        );
+        account.oauth_access_token = Some("  ".into());
+        assert!(build_smtp_transport(&account).is_err());
+        assert!(!gmail_saves_sent_copy(&make_test_account(false)));
+        assert!(!gmail_saves_sent_copy(&make_test_account(true)));
     }
 
     #[test]

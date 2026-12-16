@@ -54,7 +54,6 @@ export function SendMailDialog({
 }: SendMailDialogProps) {
   const { toast } = useToast();
   const [sending, setSending] = useState(false);
-  const [sendingPhase, setSendingPhase] = useState<'idle' | 'preparing' | 'sending'>('idle');
   const [drafting, setDrafting] = useState(false);
   const [aiInstructions, setAiInstructions] = useState('');
   const [loadingInstructions, setLoadingInstructions] = useState(false);
@@ -71,14 +70,6 @@ export function SendMailDialog({
   const [toInput, setToInput] = useState('');
   const [ccInput, setCcInput] = useState('');
   const [bccInput, setBccInput] = useState('');
-
-  // Debug logging for dialog open state
-  useEffect(() => {
-    console.log('[SendMailDialog] open prop changed:', open, 'mode:', mode);
-    if (open) {
-      console.trace('[SendMailDialog] Dialog opened - stack trace:');
-    }
-  }, [open]);
 
   // Prefill the form each time the dialog opens, from the mode and the
   // original email. React recommends adjusting state during render for this
@@ -287,13 +278,6 @@ export function SendMailDialog({
 
     try {
       setSending(true);
-      setSendingPhase('preparing');
-
-      // Show informational toast about potential delays
-      toast({
-        title: 'Preparing Email',
-        description: 'Saving to Outbox and sending (this may take up to 40 seconds with some email servers)...',
-      });
 
       const request: SendEmailRequest = {
         to: toEmails,
@@ -304,15 +288,24 @@ export function SendMailDialog({
         body_html: formData.body_html,
       };
 
-      // Transition to sending phase after a brief moment
-      setTimeout(() => setSendingPhase('sending'), 1000);
-
-      await emailsApi.sendEmail(request, accountEmail);
-
-      toast({
-        title: 'Success',
-        description: 'Email sent successfully',
-      });
+      const result = await emailsApi.sendEmail(request, accountEmail);
+      if (!result.success) throw new Error(result.message);
+      toast({ title: 'Message queued', description: 'Waiting for your mail provider to accept it.' });
+      if (result.queue_id != null) {
+        void emailsApi.waitForSubmission(result.queue_id, accountEmail).then(status => {
+          if (status === 'sent') {
+            toast({ title: 'Message sent', description: 'Your mail provider accepted the message.' });
+          } else if (status === 'failed') {
+            toast({
+              title: 'Couldn’t send message',
+              description: 'Check the account connection and your Sent folder before trying again.',
+              variant: 'destructive',
+            });
+          } else {
+            toast({ title: 'Sending still unconfirmed', description: 'Check Sent before trying again.' });
+          }
+        });
+      }
 
       // Reset form
       setFormData({
@@ -331,16 +324,17 @@ export function SendMailDialog({
         onSuccess();
       }
       onOpenChange(false);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to send email:', error);
       toast({
         title: 'Error',
-        description: error.message || 'Failed to send email',
+        description: error instanceof Error && error.name === 'AbortError'
+          ? 'Couldn’t confirm whether the message was queued. Check Sent before trying again.'
+          : error instanceof Error ? error.message : 'Failed to queue message',
         variant: 'destructive',
       });
     } finally {
       setSending(false);
-      setSendingPhase('idle');
     }
   };
 
@@ -482,7 +476,7 @@ export function SendMailDialog({
               {sending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {sendingPhase === 'preparing' ? 'Saving to Outbox...' : 'Sending via SMTP...'}
+                  Queueing message…
                 </>
               ) : (
                 <>

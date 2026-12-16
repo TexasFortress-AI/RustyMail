@@ -14,7 +14,10 @@ struct DashboardWebView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(home: url) }
 
     func makeNSView(context: Context) -> WKWebView {
-        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(GoogleSetupBridge.shared, contentWorld: .page, name: "googleSetup")
+        config.userContentController.addScriptMessageHandler(context.coordinator.actions, contentWorld: .page, name: "mailActions")
+        let view = MailWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = false
@@ -23,6 +26,7 @@ struct DashboardWebView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.actions.home = url
         coordinator.onSigningIn = onSigningIn
         // Only a new address starts over: the query changes when the first account appears,
         // which can happen in the middle of a sign-in.
@@ -43,6 +47,7 @@ struct DashboardWebView: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+        let actions = ActionBridge()
         var navigation: DashboardNavigation
         var onSigningIn: (Bool) -> Void = { _ in }
         var cookies: [HTTPCookie] = []
@@ -130,5 +135,24 @@ struct DashboardWebView: NSViewRepresentable {
             alert.messageText = message
             alert.runModal()
         }
+    }
+}
+
+/// WebKit normally consumes clicks even on the non-interactive title. Keep the
+/// leading title area draggable without stealing search, button or sign-in clicks.
+private final class MailWebView: WKWebView {
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let y = isFlipped ? point.y : bounds.height - point.y
+        if let window, let coordinator = navigationDelegate as? DashboardWebView.Coordinator,
+           coordinator.navigation.isWindowTitle(at: CGPoint(x: point.x, y: y), on: url) {
+            if event.clickCount == 2 {
+                window.performZoom(nil)
+            } else {
+                window.performDrag(with: event)
+            }
+            return
+        }
+        super.mouseDown(with: event)
     }
 }

@@ -62,8 +62,8 @@ export function usesRail(layout: DashboardLayout): boolean {
 
 // The rail's own entries, top to bottom: the screens for working through mail.
 export const RAIL_TABS: DashboardTab[] = [
-  { value: PROCESS_TAB, label: 'Process' },
   { value: EMAIL_TAB, label: 'Mail' },
+  { value: PROCESS_TAB, label: 'Process' },
   { value: SEARCH_TAB, label: 'Search' },
   { value: WAITING_TAB, label: 'Waiting' },
   { value: TASKS_TAB, label: 'Tasks' },
@@ -72,9 +72,9 @@ export const RAIL_TABS: DashboardTab[] = [
 // The rail's entry for the other apps this one talks to, kept apart at the foot.
 export const CONNECT: DashboardTab = { value: CONNECT_TAB, label: 'Connect' };
 
-// The screen a layout opens on. The workbench opens on the work to be done.
-export function startTab(layout: DashboardLayout): string {
-  return usesRail(layout) ? PROCESS_TAB : EMAIL_TAB;
+// Explicit setup and OAuth links still take precedence in Dashboard.
+export function startTab(_layout: DashboardLayout): string {
+  return EMAIL_TAB;
 }
 
 // The screens behind the rail's "Developer" entry: the assistant with the raw
@@ -106,5 +106,6 @@ const MAIL_FIRST_EMAIL_LIST_WIDTH = 44;
 // The mail list's share of the width, in percent, before anyone drags the splitter.
 // With the full height to itself the list needs less width and the reading pane more.
 export function initialEmailListWidth(layout: DashboardLayout): number {
+  if (usesRail(layout)) return 35;
   return layout === 'four-pane' ? FOUR_PANE_EMAIL_LIST_WIDTH : MAIL_FIRST_EMAIL_LIST_WIDTH;
 }

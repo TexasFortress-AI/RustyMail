@@ -121,24 +121,11 @@ async fn main() -> std::io::Result<()> {
     */
 
     // --- Load Account Credentials from accounts.json (single source of truth) ---
-    let account_store = Arc::new(AccountStore::new("config/accounts.json"));
-    account_store
-        .initialize()
-        .await
-        .expect("Failed to initialize account store");
-    // The default account is read when a session is needed, not captured here,
-    // so a fresh install starts and its first account can be added in the dashboard.
-    match account_store
-        .get_default_account()
-        .await
-        .expect("Failed to load default account from accounts.json")
-    {
-        Some(account) => info!(
-            "Default account from accounts.json: {}",
-            account.email_address
-        ),
-        None => info!("No default account yet: add one in the dashboard's Accounts tab"),
-    }
+    // AccountService initializes this file after SQLite opens. Creating an empty
+    // file here would hide the difference between first use and removing the last account.
+    let account_store = Arc::new(AccountStore::new(
+        std::env::var("ACCOUNTS_CONFIG_PATH").unwrap_or_else(|_| "config/accounts.json".into()),
+    ));
 
     // --- Create IMAP Session Factory ---
     use futures_util::future::BoxFuture;
@@ -203,8 +190,12 @@ async fn main() -> std::io::Result<()> {
     // Start sync process spawner instead of in-process sync
     // This runs sync in a separate process that exits after each cycle,
     // ensuring memory is fully reclaimed by the OS
-    start_sync_process_spawner();
-    info!("Sync process spawner started");
+    if rustymail::dashboard::services::sync_binary::downloads_paused() {
+        info!("Scheduled downloads paused");
+    } else {
+        start_sync_process_spawner();
+        info!("Sync process spawner started");
+    }
 
     // Start outbox worker for asynchronous email sending
     let outbox_worker = Arc::new(rustymail::dashboard::services::OutboxWorker::new(
@@ -338,7 +329,11 @@ async fn main() -> std::io::Result<()> {
             .app_data(dashboard_sessions.clone()) // Dashboard browser sessions
             .wrap(RateLimitMiddleware::new(rate_limit_config.clone()))
             .wrap(cors)
-            .wrap(actix_web::middleware::Logger::default())
+            .wrap(
+                actix_web::middleware::Logger::default()
+                    .exclude("/api/dashboard/oauth/callback/google")
+                    .exclude("/api/dashboard/oauth/callback/microsoft"),
+            )
             .wrap(dashboard::api::middleware::Metrics)
             // Configure routes
             // .configure(configure_sse_service)              // SSE not implemented yet

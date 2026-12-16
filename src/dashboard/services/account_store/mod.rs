@@ -105,6 +105,9 @@ pub struct AccountsConfig {
     pub default_account_id: Option<String>,
     #[serde(default)]
     pub accounts: Vec<StoredAccount>,
+    // Written in the same atomic rename as removal. Never contains credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pending_removal: Option<String>,
 }
 
 fn default_version() -> String {
@@ -117,6 +120,7 @@ impl Default for AccountsConfig {
             version: default_version(),
             default_account_id: None,
             accounts: Vec::new(),
+            pending_removal: None,
         }
     }
 }
@@ -143,33 +147,23 @@ impl AccountStore {
 
     /// Initialize the account store, creating the file if it doesn't exist
     pub async fn initialize(&self) -> Result<(), AccountStoreError> {
-        if !self.config_path.exists() {
-            info!(
-                "Creating new accounts config file at: {:?}",
-                self.config_path
-            );
+        self.initialize_with(AccountsConfig::default()).await
+    }
 
-            // Create parent directory if it doesn't exist
+    pub(crate) fn exists(&self) -> Result<bool, AccountStoreError> {
+        Ok(self.config_path.try_exists()?)
+    }
+
+    pub(crate) async fn initialize_with(
+        &self,
+        config: AccountsConfig,
+    ) -> Result<(), AccountStoreError> {
+        if !self.exists()? {
             if let Some(parent) = self.config_path.parent() {
                 async_fs::create_dir_all(parent).await?;
             }
-
-            // Create empty config
-            let config = AccountsConfig::default();
             self.save_config(&config).await?;
-
-            // Set restrictive permissions (owner read/write only)
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let metadata = async_fs::metadata(&self.config_path).await?;
-                let mut permissions = metadata.permissions();
-                permissions.set_mode(0o600); // rw-------
-                async_fs::set_permissions(&self.config_path, permissions).await?;
-                info!("Set restrictive permissions (0600) on accounts config file");
-            }
         }
-
         Ok(())
     }
 

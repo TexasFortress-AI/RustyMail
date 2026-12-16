@@ -86,6 +86,17 @@ async fn a_valid_message_is_queued_exactly_as_asked() {
     assert_eq!(status, 200, "{}", body);
     assert_eq!(body["success"], true);
 
+    let id = body["queue_id"].as_i64().unwrap();
+    let check = || {
+        test::TestRequest::get()
+            .uri(&format!(
+                "/api/dashboard/emails/send/{id}?account_email={SENDER}"
+            ))
+            .insert_header(("X-API-Key", api_key()))
+            .to_request()
+    };
+    let status: String = test::call_and_read_body_json(&app, check()).await;
+    assert_eq!(status, "pending");
     let items = queued(&state).await;
     assert_eq!(items.len(), 1, "exactly one message is queued");
     let item = &items[0];

@@ -31,7 +31,7 @@ impl AccountService {
                 }
                 None => {
                     return Err(AccountError::OperationFailed(
-                        "OAuth account has no access token. Click 'Connect Microsoft 365' to authorize.".to_string()
+                        "OAuth account has no access token. Sign in again in Accounts.".to_string(),
                     ));
                 }
             }

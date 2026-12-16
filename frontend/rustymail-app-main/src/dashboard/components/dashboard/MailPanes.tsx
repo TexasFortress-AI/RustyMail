@@ -41,10 +41,10 @@ const MailPanes: React.FC<MailPanesProps> = ({
   onPendingDeepLinkConsumed,
   folderTree,
 }) => (
-  <div className="flex gap-6 overflow-hidden min-h-0" style={{ height: `${heightPercent}%` }}>
+  <div className="flex overflow-hidden min-h-0" style={{ height: `${heightPercent}%` }}>
     {folderTree}
-    <div className="flex flex-1 gap-6 overflow-hidden min-h-0 min-w-0">
-    <div className="overflow-hidden min-h-0" style={{ width: `${listWidthPercent}%` }}>
+    <div className="flex flex-1 overflow-hidden min-h-0 min-w-0">
+    <div className="overflow-hidden min-h-0 min-w-[255px]" style={{ width: `${listWidthPercent}%` }}>
       <EmailList
         currentFolder={currentFolder}
         setCurrentFolder={setCurrentFolder}
@@ -57,9 +57,9 @@ const MailPanes: React.FC<MailPanesProps> = ({
       />
     </div>
 
-    <ColumnSplitter isResizing={isResizing} onResizeStart={onResizeStart} className="h-full" />
+    <ColumnSplitter isResizing={isResizing} onResizeStart={onResizeStart} className="h-full !w-2 !px-0" />
 
-    <div className="overflow-hidden min-h-0" style={{ width: `${100 - listWidthPercent}%` }}>
+    <div className="overflow-hidden min-h-0 min-w-[260px]" style={{ width: `${100 - listWidthPercent}%` }}>
       <EmailBody currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} />
     </div>
     </div>

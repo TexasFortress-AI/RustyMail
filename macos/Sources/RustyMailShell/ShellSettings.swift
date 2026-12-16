@@ -8,6 +8,7 @@ public struct ShellSettings: Equatable, Sendable {
     public var port: Int
     /// Seconds between background mail syncs.
     public var syncIntervalSeconds: Int
+    public var downloadsPaused = true
     /// Which kind of local model server is at `modelServerURL`.
     public var modelBackend: ModelBackend
     /// Address of the local model server (Ollama or model_serve); empty for none.
@@ -28,6 +29,7 @@ public struct ShellSettings: Equatable, Sendable {
     public static let validPorts = 1024...65533
 
     public enum Key {
+        public static let downloadsPaused = "downloadsPaused"
         public static let port = "serverPort"
         public static let syncIntervalSeconds = "syncIntervalSeconds"
         public static let modelBackend = "modelBackend"
@@ -60,6 +62,7 @@ public struct ShellSettings: Equatable, Sendable {
         self.init()
         let storedPort = defaults.integer(forKey: Key.port)
         if Self.validPorts.contains(storedPort) { port = storedPort }
+        downloadsPaused = defaults.object(forKey: Key.downloadsPaused) as? Bool ?? true
         let storedInterval = defaults.integer(forKey: Key.syncIntervalSeconds)
         if storedInterval >= 60 { syncIntervalSeconds = storedInterval }
         if let stored = defaults.string(forKey: Key.modelBackend), let backend = ModelBackend(rawValue: stored) {

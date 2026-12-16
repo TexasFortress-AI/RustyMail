@@ -118,7 +118,16 @@ pub async fn auto_configure(
             info!("Autodiscovery successful for {}", req.email_address);
 
             // Microsoft's servers refuse a password, so the dashboard offers its sign-in.
-            let microsoft = is_microsoft_imap_host(&config.imap_host);
+            let provider = if is_microsoft_imap_host(&config.imap_host) {
+                Some(MICROSOFT_PROVIDER)
+            } else if matches!(
+                config.imap_host.to_ascii_lowercase().as_str(),
+                "imap.gmail.com" | "imap.googlemail.com"
+            ) {
+                Some("google")
+            } else {
+                None
+            };
 
             // Convert EmailConfig to AutoConfigResult
             let result = AutoConfigResult {
@@ -133,8 +142,8 @@ pub async fn auto_configure(
                 smtp_port: config.smtp_port.map(|p| p as i64),
                 smtp_use_tls: config.smtp_use_tls,
                 smtp_use_starttls: config.smtp_use_starttls,
-                supports_oauth: microsoft,
-                oauth_provider: microsoft.then(|| MICROSOFT_PROVIDER.to_string()),
+                supports_oauth: provider.is_some(),
+                oauth_provider: provider.map(str::to_owned),
             };
 
             HttpResponse::Ok().json(AutoConfigResponse {

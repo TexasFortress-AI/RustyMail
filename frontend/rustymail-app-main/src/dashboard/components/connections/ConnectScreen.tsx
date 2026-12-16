@@ -5,6 +5,7 @@
 
 // The Connect screen: the other apps this one talks to.
 
+import { NativeTools } from '../NativeTools';
 import React from 'react';
 import AppConnectionCard from './AppConnectionCard';
 import { useConnections } from './useConnections';
@@ -15,8 +16,9 @@ const ConnectScreen: React.FC = () => {
     <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 overflow-y-auto" data-testid="connect-screen">
       <div>
         <h1 className="text-lg font-medium">Connect</h1>
-        <p className="text-sm text-muted-foreground">The other apps RustyMail talks to. Nothing is connected until you connect it here.</p>
+        <p className="text-sm text-muted-foreground">Choose which apps can work with your mail.</p>
       </div>
+      <NativeTools action="setupClaude" />
       {isError && <p className="text-sm text-destructive">The connections could not be read.</p>}
       {connections?.map((connection) => <AppConnectionCard key={connection.app} connection={connection} />)}
     </div>

@@ -272,6 +272,7 @@ fn extract_email_from_jwt(token: &str) -> Option<String> {
 /// Returns which OAuth providers are configured.
 pub async fn oauth_status(state: web::Data<DashboardState>) -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({
+        "google": state.oauth_service.google.configured(),
         "microsoft": state.oauth_service.is_microsoft_configured(),
     }))
 }
@@ -327,4 +328,102 @@ mod tests {
             None
         );
     }
+}
+
+pub async fn google_authorize(
+    data: web::Json<crate::dashboard::services::oauth_service::google::Request>,
+    app: web::Data<DashboardState>,
+) -> HttpResponse {
+    if !crate::dashboard::services::encryption::CredentialEncryption::new().is_enabled() {
+        return HttpResponse::ServiceUnavailable().json(serde_json::json!({"error":"Account encryption is unavailable. Check Local Mail settings."}));
+    }
+    match app.oauth_service.google.begin(data.into_inner()).await {
+        Ok((authorization_url, state)) => HttpResponse::Ok()
+            .insert_header(("Cache-Control", "no-store"))
+            .json(AuthorizeResponse {
+                authorization_url,
+                state,
+            }),
+        Err(error) => HttpResponse::BadRequest().json(serde_json::json!({"error":error})),
+    }
+}
+
+pub async fn google_callback(
+    query: web::Query<OAuthCallbackQuery>,
+    app: web::Data<DashboardState>,
+) -> HttpResponse {
+    let q = query.into_inner();
+    let code = if q.error.is_some() { None } else { q.code };
+    let received = app
+        .oauth_service
+        .google
+        .receive(q.state.as_deref().unwrap_or_default(), code)
+        .await;
+    let text = if received {
+        "Return to Local Mail to finish connecting your account. You can close this tab."
+    } else {
+        "This sign-in has expired or was already used. Return to Local Mail."
+    };
+    HttpResponse::Ok().insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer"))
+        .content_type("text/html; charset=utf-8")
+        .body(format!("<!doctype html><meta charset=utf-8><title>Local Mail</title><main style='font:18px system-ui;margin:15vh auto;max-width:28em;padding:20px'><h1>Local Mail</h1><p>{text}</p></main>"))
+}
+
+#[derive(Deserialize)]
+pub struct GooglePoll {
+    state: String,
+    #[serde(default)]
+    cancel: bool,
+}
+
+pub async fn google_complete(
+    data: web::Json<GooglePoll>,
+    app: web::Data<DashboardState>,
+) -> HttpResponse {
+    let google = &app.oauth_service.google;
+    if data.cancel {
+        google.cancel(&data.state).await;
+        return HttpResponse::NoContent().finish();
+    }
+    let fail = |error: &str| HttpResponse::BadRequest().json(serde_json::json!({"error":error}));
+    google
+        .wait_for_browser(&data.state, std::time::Duration::from_secs(20))
+        .await;
+    let account = match google.finish(&data.state).await {
+        Ok(None) => return HttpResponse::Accepted().finish(),
+        Ok(Some(a)) => a,
+        Err(e) => return fail(e),
+    };
+    let service = app.account_service.lock().await;
+    let Ok(accounts) = service.list_accounts().await else {
+        return fail("Could not read saved accounts.");
+    };
+    let email = account.email_address.clone();
+    let make_default = account.is_default;
+    if let Some(existing) = accounts
+        .iter()
+        .find(|a| a.email_address.eq_ignore_ascii_case(&email))
+    {
+        if existing.oauth_provider.as_deref() != Some("google") {
+            return fail("This address is already connected with a different sign-in method.");
+        }
+        if service
+            .update_oauth_tokens(
+                &existing.email_address,
+                account.oauth_access_token.as_deref().unwrap(),
+                account.oauth_refresh_token.as_deref(),
+                account.oauth_token_expiry.unwrap(),
+            )
+            .await
+            .is_err()
+        {
+            return fail("Could not save the renewed Google sign-in.");
+        }
+    } else if service.create_account(account).await.is_err() {
+        return fail("Could not save the Google account on this Mac.");
+    }
+    if make_default && service.set_default_account(&email).await.is_err() {
+        return fail("Account connected. Select the default account in Accounts.");
+    }
+    HttpResponse::Ok().json(serde_json::json!({"success":true}))
 }

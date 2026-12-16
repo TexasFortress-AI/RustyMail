@@ -120,7 +120,14 @@ impl TokenRefreshWorker {
                 email: email.clone(),
             };
 
-            if !tokens.is_expired(self.refresh_margin_seconds) {
+            let google = account.oauth_provider.as_deref() == Some("google");
+            // Google access tokens last about an hour. A one-hour margin
+            // would renew on every five-minute poll.
+            if !tokens.is_expired(if google {
+                600
+            } else {
+                self.refresh_margin_seconds
+            }) {
                 debug!(
                     "Token refresh: {} token still valid (expires_at={}, margin={}s)",
                     email, tokens.expires_at, self.refresh_margin_seconds,
@@ -138,14 +145,33 @@ impl TokenRefreshWorker {
 
             info!("Token refresh: refreshing expiring token for {}", email);
 
-            let result = self.oauth_service.refresh_token(&refresh_token).await;
-            self.record_refresh(email, result.is_ok());
-            match result {
+            let renewal = match account.oauth_provider.as_deref() {
+                Some("google") => self
+                    .oauth_service
+                    .google
+                    .refresh(&refresh_token)
+                    .await
+                    .map_err(|e| super::OAuthError::TokenRefreshFailed(e.into())),
+                Some("microsoft") => self.oauth_service.refresh_token(&refresh_token).await,
+                _ => continue,
+            };
+            self.record_refresh(email, renewal.is_ok());
+            match renewal {
                 Ok(token_response) => {
                     let new_expires_at =
                         chrono::Utc::now().timestamp() + token_response.expires_in as i64;
 
                     let service = self.account_service.lock().await;
+                    // An interactive reconnection may have finished while we waited.
+                    if google
+                        && !service.get_account(email).await.is_ok_and(|a| {
+                            a.oauth_provider == account.oauth_provider
+                                && a.oauth_refresh_token == account.oauth_refresh_token
+                                && a.oauth_access_token == account.oauth_access_token
+                        })
+                    {
+                        continue;
+                    }
                     if let Err(e) = service
                         .update_oauth_tokens(
                             email,

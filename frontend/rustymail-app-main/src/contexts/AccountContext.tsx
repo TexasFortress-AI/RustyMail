@@ -26,6 +26,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   // Puts a freshly loaded account list in place and picks the current account.
   const applyAccounts = (accountsList: Account[]) => {
     setAccounts(accountsList);
+    const savedAccountId = localStorage.getItem('rustymail_current_account_id');
+    if (savedAccountId && !accountsList.some((account) => account.id === savedAccountId)) {
+      localStorage.removeItem('rustymail_current_account_id');
+    }
 
     // If current account exists, update it from refreshed list (to get name changes, etc.)
     if (currentAccount) {
@@ -40,7 +44,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
     } else if (accountsList.length > 0) {
       // No current account, try localStorage first, then fall back to default
-      const savedAccountId = localStorage.getItem('rustymail_current_account_id');
       let accountToSet: Account | null = null;
 
       // Try to restore from localStorage

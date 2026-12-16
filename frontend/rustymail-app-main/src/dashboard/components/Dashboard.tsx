@@ -14,6 +14,7 @@ import StatsPanel from './StatsPanel';
 import ClientListPanel from './ClientListPanel';
 import type { EmailContext } from './EmailList';
 import { AccountListPanel } from './AccountListPanel';
+import { googleSetup, type GoogleDraft } from './accountForm/googleSetup';
 import { AccountFormDialog } from './AccountFormDialog';
 import ModelsPanel from './ModelsPanel';
 import SamplerConfigPanel from './SamplerConfigPanel';
@@ -36,6 +37,7 @@ import {
   DEVELOPER_TABS,
   ACCOUNTS_TAB,
   EMAIL_TAB,
+  PROCESS_TAB,
   SEARCH_TAB,
   dashboardLayout,
   dashboardTabs,
@@ -114,6 +116,7 @@ const Dashboard: React.FC = () => {
   // Current folder state (shared between EmailList and ChatbotPanel)
   // Initialize from localStorage or default to 'INBOX'
   const [currentFolder, setCurrentFolder] = useState(() => {
+    if (railShown) return 'INBOX';
     const saved = localStorage.getItem('rustymail_current_folder');
     return saved || 'INBOX';
   });
@@ -161,9 +164,24 @@ const Dashboard: React.FC = () => {
   const [selectedEmailContext, setSelectedEmailContext] = useState<EmailContext | undefined>(undefined);
 
 
+  // A one-time native setup restarts the service. Reopen only the matching form.
+  const [googleDraft, setGoogleDraft] = useState<GoogleDraft | null>(null);
+  useEffect(() => {
+    void googleSetup()?.postMessage({action: 'resume'}).then(draft => {
+      if (draft.email && typeof draft.name === 'string' && typeof draft.isDefault === 'boolean'
+          && typeof draft.editing === 'boolean') {
+        setActiveTab(ACCOUNTS_TAB);
+        setGoogleDraft({email: draft.email, name: draft.name, isDefault: draft.isDefault, editing: draft.editing});
+      }
+    }).catch(() => {});
+  }, []);
+
   // Account management state
   const [accountFormOpen, setAccountFormOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
+  const resumedAccount = googleDraft && accounts.find(
+    a => a.email_address.toLowerCase() === googleDraft.email.toLowerCase()
+  );
 
   const {
     emailTopHeight,
@@ -218,7 +236,8 @@ const Dashboard: React.FC = () => {
       <div className="flex flex-1 min-h-0">
       {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
-        className="container mx-auto px-4 py-6 flex-1 flex flex-col h-full min-h-0"
+        className={'flex-1 flex flex-col h-full min-h-0 min-w-0 ' +
+          (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' : 'container mx-auto px-4 py-6')}
         data-testid="dashboard-container"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
@@ -348,11 +367,16 @@ const Dashboard: React.FC = () => {
 
       {/* Account Form Dialog */}
       <AccountFormDialog
-        open={accountFormOpen}
-        onOpenChange={setAccountFormOpen}
-        account={selectedAccount}
+        open={accountFormOpen || (!!googleDraft && !accountsLoading)}
+        googleDraft={googleDraft}
+        onOpenChange={open => {
+          if (!open) setGoogleDraft(null);
+          setAccountFormOpen(open);
+        }}
+        account={resumedAccount || selectedAccount}
         onSuccess={() => {
           refreshAccounts();
+          setGoogleDraft(null);
           setAccountFormOpen(false);
           setSelectedAccount(null);
         }}

@@ -19,9 +19,11 @@ pub mod app_connections;
 mod email_reads;
 mod email_record;
 mod email_writes;
+pub mod focus;
 mod folders;
 pub mod follow_up_mail;
 pub mod follow_ups;
+pub mod inbox_activity;
 pub mod mail_decisions;
 mod mail_search;
 mod person_summary;
@@ -31,8 +33,8 @@ mod search_index;
 mod stored_mail;
 mod sync_state;
 
-pub use stored_mail::StoredEmailCounts;
 pub use email_record::{uids_missing_attachment_details, EmailRecord};
+pub use stored_mail::StoredEmailCounts;
 
 // Default account email for backwards compatibility wrapper methods
 // This should match one of the actual accounts in the database
@@ -225,6 +227,15 @@ impl CacheService {
             .await
             .map_err(|e| CacheError::OperationFailed(format!("Failed to run migrations: {}", e)))?;
 
+        let index_pool = pool.clone();
+        tokio::spawn(async move {
+            if let Err(error) = sqlx::query(inbox_activity::ACTIVITY_INDEX)
+                .execute(&index_pool)
+                .await
+            {
+                warn!("Could not index Inbox arrival times: {}", error);
+            }
+        });
         self.db_pool = Some(pool);
 
         // Load folders into cache

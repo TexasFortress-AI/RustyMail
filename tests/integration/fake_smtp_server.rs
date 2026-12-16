@@ -16,6 +16,7 @@ pub struct FakeSmtpState {
     pub rcpt_to: Vec<String>,
     pub messages: Vec<String>,
     pub reject_rcpt: bool,
+    pub used_xoauth2: bool,
 }
 
 pub type SharedSmtp = Arc<Mutex<FakeSmtpState>>;
@@ -76,8 +77,9 @@ async fn serve_smtp(
 
         let upper = line.to_ascii_uppercase();
         let reply: &[u8] = if upper.starts_with("EHLO") || upper.starts_with("HELO") {
-            b"250-127.0.0.1\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+            b"250-127.0.0.1\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n"
         } else if upper.starts_with("AUTH ") {
+            state.lock().unwrap().used_xoauth2 = upper.starts_with("AUTH XOAUTH2 ");
             b"235 2.7.0 Authentication successful\r\n"
         } else if upper.starts_with("MAIL FROM:") {
             state.lock().unwrap().mail_from.push(line.clone());

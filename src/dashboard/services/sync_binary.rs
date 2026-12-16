@@ -27,6 +27,11 @@ const WORKING_DIRECTORY_CANDIDATES: [&str; 3] = [
     "./rustymail-sync",
 ];
 
+/// The Mac app can defer downloads while the user checks account access.
+pub fn downloads_paused() -> bool {
+    std::env::var("LOCAL_MAIL_PAUSE_DOWNLOADS").as_deref() == Ok("1")
+}
+
 /// The sync program to run, from this process's environment and location.
 pub fn sync_binary() -> String {
     let beside_executable = std::env::current_exe()
@@ -69,6 +74,10 @@ pub fn account_sync_command(sync_binary: &str, account: &str) -> Command {
 
 /// Starts a sync of one account in its own process, without waiting for it.
 pub fn start_account_sync(account: &str) {
+    if downloads_paused() {
+        info!("Download after authentication deferred by user setting");
+        return;
+    }
     let sync_binary = sync_binary();
     match account_sync_command(&sync_binary, account).spawn() {
         Ok(child) => {

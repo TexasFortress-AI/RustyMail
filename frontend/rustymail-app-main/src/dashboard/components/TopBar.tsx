@@ -5,6 +5,7 @@
 
 
 import React from 'react';
+import './TopBar.css';
 import { Button } from '@/components/ui/button';
 import { Sun, Moon, Monitor, LogOut } from 'lucide-react';
 import { logOut } from '@/dashboard/api/session';
@@ -34,15 +35,21 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
   const { accounts, loading: isAccountsLoading } = useAccount();
   const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length, configuredServerPickersPlace);
   useSavedModelRestore();
+  // The same dashboard can also open in a browser, which has its own window controls.
+  const native = configuredServerPickersPlace === 'models-tab' &&
+    !!(window as Window & { webkit?: { messageHandlers?: { mailActions?: unknown } } })
+      .webkit?.messageHandlers?.mailActions;
 
   return (
-    <header 
+    <header
       className="w-full bg-white/70 dark:bg-black/30 backdrop-blur-lg border-b border-border sticky top-0 z-10 shadow-sm"
       data-testid="top-bar"
     >
-      <div className="container mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:flex-nowrap">
-        <div className="min-w-0">
-          <div className="truncate font-semibold text-xl text-foreground">
+      <div className={native
+        ? 'mac-title-row'
+        : 'container mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:flex-nowrap'}>
+        <div className="flex items-center">
+          <div className="font-semibold text-xl text-foreground whitespace-nowrap" data-mail-title>
             {dashboardConfig.dashboard.title}
           </div>
         </div>

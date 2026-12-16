@@ -8,7 +8,7 @@
 // fills only a server you left blank, and the SMTP server is suggested from the
 // IMAP server. Pure functions, so they are tested on their own.
 
-import type { Account, AccountFormData } from '../../types';
+import type { Account, AccountFormData, AutoConfigResult } from '../../types';
 
 export interface ServerFields {
   email_address: string;
@@ -159,4 +159,46 @@ export function asSignInAccount(form: AccountFormData, provider: string): Accoun
     smtp_pass: '',
     oauth_provider: provider,
   };
+}
+
+/** Wait for a complete public mail domain. Never send the mailbox name. */
+export function discoveryDomain(address: string): string {
+  const parts = address.trim().split('@');
+  if (parts.length !== 2 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(parts[0])
+      || parts[0].startsWith('.') || parts[0].endsWith('.') || parts[0].includes('..')) return '';
+  const domain = parts[1].toLowerCase();
+  const labels = domain.split('.');
+  if (domain.length > 253 || labels.length < 2 || !/^[a-z]{2,}$|^xn--[a-z0-9-]+$/.test(labels[labels.length - 1])) return '';
+  return labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ? domain : '';
+}
+
+/** Keep suggestions separate from user edits. Changing the domain drops
+ * the old provider immediately, even if its lookup is still pending. */
+export function accountDraft(account: Account | null | undefined, edits: Partial<AccountFormData>, found?: AutoConfigResult): AccountFormData {
+  if (account) return { ...formFor(account), ...edits };
+  const base = withEmailAddress(formFor(null), edits.email_address || '');
+  if (!found?.imap_host) return { ...base, ...edits };
+  const settings = withDiscovered(base, {
+    ...found,
+    imap_host: edits.imap_host ? undefined : found.imap_host,
+    smtp_host: edits.smtp_host ? undefined : found.smtp_host,
+  });
+  return {
+    ...settings,
+    provider_type: found.provider_type,
+    account_name: discoveredAccountName('', base.email_address),
+    ...edits,
+  };
+}
+
+/** The tabs emit a whole form. Only fields the user changed belong to the
+ * draft, otherwise suggestions become permanent after the first keystroke. */
+export function changedFields(before: AccountFormData, after: AccountFormData): Partial<AccountFormData> {
+  return Object.fromEntries(Object.entries(after).filter(([key, value]) => before[key as keyof AccountFormData] !== value));
+}
+
+export function isGoogleMail(domain: string, result: AutoConfigResult | null): boolean {
+  const host = result?.imap_host?.toLowerCase();
+  return domain === 'gmail.com' || domain === 'googlemail.com' || result?.oauth_provider === 'google'
+    || host === 'imap.gmail.com' || host === 'imap.googlemail.com';
 }

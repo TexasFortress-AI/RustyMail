@@ -77,6 +77,21 @@ final class DashboardNavigationTests: XCTestCase {
     private let home = URL(string: "http://127.0.0.1:9467/?tab=accounts")!
     private let authorize = URL(string: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=an-id")!
 
+    func testDraggingTheTitleLeavesSearchContentAndSignInAlone() {
+        var navigation = DashboardNavigation(home: home)
+        let title = CGPoint(x: 122, y: 16)
+        XCTAssertTrue(navigation.isWindowTitle(at: title, on: home))
+        XCTAssertFalse(navigation.isWindowTitle(at: CGPoint(x: 176, y: 16), on: home))
+        XCTAssertFalse(navigation.isWindowTitle(at: CGPoint(x: 122, y: 32), on: home))
+        XCTAssertFalse(navigation.isWindowTitle(at: CGPoint(x: 350, y: 16), on: home))
+        XCTAssertFalse(navigation.isWindowTitle(at: title, on: authorize))
+        XCTAssertFalse(navigation.isWindowTitle(at: title, on: nil))
+        _ = navigation.decide(authorize, mainFrame: true, linkClicked: false)
+        XCTAssertFalse(navigation.isWindowTitle(at: title, on: home))
+        navigation.abandonSignIn()
+        XCTAssertTrue(navigation.isWindowTitle(at: title, on: home))
+    }
+
     func testTheDashboardStaysAndOtherLinksGoToTheBrowser() {
         var navigation = DashboardNavigation(home: home)
         XCTAssertEqual(navigation.decide(URL(string: "http://127.0.0.1:9467/assets/app.js")!, mainFrame: true, linkClicked: false), .allow)

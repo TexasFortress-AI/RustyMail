@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Decides where a page the dashboard's window is asked to open should go. The
@@ -25,6 +26,13 @@ public struct DashboardNavigation {
 
     /// Which links are the dashboard, which may leave the app, and which go nowhere.
     private var router: LinkRouter { LinkRouter(home: home) }
+
+    /// Only the non-interactive leading part of the compact header can move the window.
+    /// These point dimensions match .mac-title-row and its title in TopBar.css.
+    public func isWindowTitle(at point: CGPoint, on page: URL?) -> Bool {
+        guard !signingIn, let page, page.scheme == home.scheme, router.destination(for: page) == .dashboard else { return false }
+        return CGRect(x: 0, y: 0, width: 176, height: 32).contains(point)
+    }
 
     /// Microsoft sends the window back to the server under the name "localhost"; the
     /// app's session belongs to the address it uses itself, so the page is loaded there.

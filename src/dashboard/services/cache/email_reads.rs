@@ -144,7 +144,7 @@ impl CacheService {
                    cached_at, has_attachments, in_reply_to, references_header, attachment_parts
             FROM emails
             WHERE folder_id = ?
-            ORDER BY COALESCE(date, internal_date) DESC
+            ORDER BY COALESCE(date, internal_date) DESC, uid DESC
             LIMIT ? OFFSET ?
             "#
         } else {
@@ -155,7 +155,7 @@ impl CacheService {
                    in_reply_to, references_header, attachment_parts
             FROM emails
             WHERE folder_id = ?
-            ORDER BY COALESCE(date, internal_date) DESC
+            ORDER BY COALESCE(date, internal_date) DESC, uid DESC
             LIMIT ? OFFSET ?
             "#
         };
@@ -167,55 +167,54 @@ impl CacheService {
             .fetch_all(pool)
             .await?;
 
-        let mut cached_emails = Vec::new();
-        for row in rows {
-            let id: i64 = row.get("id");
-            let folder_id: i64 = row.get("folder_id");
-            let uid: i64 = row.get("uid");
-            let message_id: Option<String> = row.get("message_id");
-            let subject: Option<String> = row.get("subject");
-            let from_address: Option<String> = row.get("from_address");
-            let from_name: Option<String> = row.get("from_name");
-            let to_addresses: String = row.get("to_addresses");
-            let cc_addresses: String = row.get("cc_addresses");
-            let date: Option<DateTime<Utc>> = row.get("date");
-            let internal_date: Option<DateTime<Utc>> = row.get("internal_date");
-            let size: Option<i64> = row.get("size");
-            let flags: String = row.get("flags");
-            let body_text: Option<String> = row.get("body_text");
-            let body_html: Option<String> = row.get("body_html");
-            let cached_at: DateTime<Utc> = row.get("cached_at");
-            let has_attachments_i32: i32 = row.get("has_attachments");
+        Ok(rows.into_iter().map(Self::decode_list_email).collect())
+    }
 
-            let to_addrs: Vec<String> = serde_json::from_str(&to_addresses).unwrap_or_default();
-            let cc_addrs: Vec<String> = serde_json::from_str(&cc_addresses).unwrap_or_default();
-            let flag_list: Vec<String> = serde_json::from_str(&flags).unwrap_or_default();
+    pub(super) fn decode_list_email(row: sqlx::sqlite::SqliteRow) -> CachedEmail {
+        let id: i64 = row.get("id");
+        let folder_id: i64 = row.get("folder_id");
+        let uid: i64 = row.get("uid");
+        let message_id: Option<String> = row.get("message_id");
+        let subject: Option<String> = row.get("subject");
+        let from_address: Option<String> = row.get("from_address");
+        let from_name: Option<String> = row.get("from_name");
+        let to_addresses: String = row.get("to_addresses");
+        let cc_addresses: String = row.get("cc_addresses");
+        let date: Option<DateTime<Utc>> = row.get("date");
+        let internal_date: Option<DateTime<Utc>> = row.get("internal_date");
+        let size: Option<i64> = row.get("size");
+        let flags: String = row.get("flags");
+        let body_text: Option<String> = row.get("body_text");
+        let body_html: Option<String> = row.get("body_html");
+        let cached_at: DateTime<Utc> = row.get("cached_at");
+        let has_attachments_i32: i32 = row.get("has_attachments");
 
-            cached_emails.push(CachedEmail {
-                id,
-                folder_id,
-                uid: uid as u32,
-                message_id,
-                subject,
-                from_address,
-                from_name,
-                to_addresses: to_addrs,
-                cc_addresses: cc_addrs,
-                date,
-                internal_date,
-                size,
-                flags: flag_list,
-                body_text,
-                body_html,
-                cached_at,
-                has_attachments: has_attachments_i32 != 0,
-                in_reply_to: row.get("in_reply_to"),
-                references_header: row.get("references_header"),
-                attachment_parts: row.get("attachment_parts"),
-            });
+        let to_addrs: Vec<String> = serde_json::from_str(&to_addresses).unwrap_or_default();
+        let cc_addrs: Vec<String> = serde_json::from_str(&cc_addresses).unwrap_or_default();
+        let flag_list: Vec<String> = serde_json::from_str(&flags).unwrap_or_default();
+
+        CachedEmail {
+            id,
+            folder_id,
+            uid: uid as u32,
+            message_id,
+            subject,
+            from_address,
+            from_name,
+            to_addresses: to_addrs,
+            cc_addresses: cc_addrs,
+            date,
+            internal_date,
+            size,
+            flags: flag_list,
+            body_text,
+            body_html,
+            cached_at,
+            has_attachments: has_attachments_i32 != 0,
+            in_reply_to: row.get("in_reply_to"),
+            references_header: row.get("references_header"),
+            attachment_parts: row.get("attachment_parts"),
         }
-
-        Ok(cached_emails)
     }
 
     /// Get cached emails filtered by flags for a specific account.
@@ -256,7 +255,7 @@ impl CacheService {
                    in_reply_to, references_header, attachment_parts
             FROM emails
             WHERE {}
-            ORDER BY COALESCE(date, internal_date) DESC
+            ORDER BY COALESCE(date, internal_date) DESC, uid DESC
             LIMIT ? OFFSET ?"#,
             where_clause
         );

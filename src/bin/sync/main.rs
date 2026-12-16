@@ -201,6 +201,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = rustymail::sqlite_pool::connect(&cli.database_url, 10).await?;
     info!("Connected to database: {}", cli.database_url);
 
+    let _activity = match rustymail::sqlite_pool::try_account_activity_lock(&pool) {
+        Ok(guard) => guard,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            info!("Account maintenance in progress. Skipping this sync.");
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
     let accounts = load_active_accounts(&pool, cli.account.as_deref()).await?;
 
     if accounts.is_empty() {

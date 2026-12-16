@@ -53,11 +53,11 @@ const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy,
           </span>
         </div>
         <div className="mt-0.5 font-medium">{item.subject || '(no subject)'}</div>
-        <p className="mt-1 line-clamp-4 text-sm text-muted-foreground">{item.preview}</p>
+        <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.preview}</p>
       </div>
-      <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+      <div className="border-y py-3 text-sm">
         <div>
-          <span className="text-muted-foreground">Suggested: </span>
+          <span className="text-muted-foreground">Suggested · </span>
           <span className="font-medium">{suggestion}</span>
           <span className="text-muted-foreground"> · {item.reason}</span>
         </div>
@@ -72,18 +72,18 @@ const ProcessOneCard: React.FC<ProcessOneCardProps> = ({ item, position, isBusy,
         ) : (
           <div className="mt-1.5 text-muted-foreground">No folder suggested: nothing points to one yet.</div>
         )}
-        <Button className="mt-3" size="sm" disabled={isBusy || (item.outcome === 'trash' && !removal)} onClick={() => onAction('accept')}>
+        <Button className="mt-3 min-h-9 h-auto whitespace-normal" size="sm" disabled={isBusy || (item.outcome === 'trash' && !removal)} onClick={() => onAction('accept')}>
           Accept: {suggestion}
           {item.outcome === 'file' && folder ? ` in ${folder.folder}` : ''}
           <Key action="accept" />
         </Button>
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-2 gap-1">
         {removal?.folder && (
           <Button size="sm" variant="outline" disabled={isBusy} onClick={onArchive}>Archive</Button>
         )}
         {ACTIONS.map(({ action, label }) => (
-          <Button key={action} size="sm" variant="outline" disabled={isBusy} onClick={() => onAction(action)}>
+          <Button key={action} size="sm" variant="ghost" className="justify-between" disabled={isBusy} onClick={() => onAction(action)}>
             {label}
             <Key action={action} />
           </Button>

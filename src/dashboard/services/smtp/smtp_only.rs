@@ -31,35 +31,10 @@ impl SmtpService {
                 .map_err(|_| SmtpError::AccountNotFound(account_email.to_string()))?
         };
 
-        // Validate SMTP configuration
-        let smtp_host = account
-            .smtp_host
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_user = account
-            .smtp_user
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_pass = account
-            .smtp_pass
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-
-        let smtp_port = account.smtp_port.unwrap_or(587) as u16;
-        let use_starttls = account.smtp_use_starttls.unwrap_or(true);
+        let mailer = build_smtp_transport(&account)?;
 
         let envelope = stored_message_envelope(&account.email_address, recipients)?;
 
-        // Build SMTP transport
-        let creds = Credentials::new(smtp_user.clone(), smtp_pass.clone());
-
-        let mailer: AsyncSmtpTransport<Tokio1Executor> =
-            smtp_transport_builder(smtp_host, use_starttls)?
-                .port(smtp_port)
-                .credentials(creds)
-                .build();
-
-        log::info!("Sending stored email via SMTP only (no IMAP operations)...");
         mailer.send_raw(&envelope, raw_message).await?;
         log::info!("Email sent successfully via SMTP");
 
@@ -74,34 +49,11 @@ impl SmtpService {
             .await
             .map_err(|_| SmtpError::AccountNotFound(account_email.to_string()))?;
 
-        // Validate SMTP configuration
-        let smtp_host = account
-            .smtp_host
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_user = account
-            .smtp_user
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-        let smtp_pass = account
-            .smtp_pass
-            .as_ref()
-            .ok_or_else(|| SmtpError::MissingCredentials(account_email.to_string()))?;
-
-        let smtp_port = account.smtp_port.unwrap_or(587) as u16;
-        let use_starttls = account.smtp_use_starttls.unwrap_or(true);
-
-        // Build SMTP transport
-        let creds = Credentials::new(smtp_user.clone(), smtp_pass.clone());
-
-        let mailer: AsyncSmtpTransport<Tokio1Executor> =
-            smtp_transport_builder(smtp_host, use_starttls)?
-                .port(smtp_port)
-                .credentials(creds)
-                .build();
-
-        // Test connection
-        mailer.test_connection().await?;
+        drop(account_service);
+        let mailer = build_smtp_transport(&account)?;
+        if !mailer.test_connection().await? {
+            return Err(SmtpError::ConfigError("SMTP connection closed".into()));
+        }
 
         Ok(())
     }

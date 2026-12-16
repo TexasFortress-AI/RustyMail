@@ -10,6 +10,7 @@
 //! - Exchanging authorization codes for tokens
 //! - Refreshing expired access tokens
 
+pub mod google;
 mod types;
 
 #[cfg(test)]
@@ -42,6 +43,7 @@ struct PendingAuth {
 
 /// OAuth2 service managing the authorization code flow with PKCE.
 pub struct OAuthService {
+    pub google: google::Google,
     config: OAuthConfig,
     http_client: reqwest::Client,
     /// Map from state parameter → pending auth data (in-memory, short-lived).
@@ -52,6 +54,7 @@ impl OAuthService {
     /// Create a new OAuthService from the given config.
     pub fn new(config: OAuthConfig) -> Self {
         Self {
+            google: google::Google::from_env(),
             config,
             http_client: reqwest::Client::new(),
             pending_auths: Arc::new(Mutex::new(HashMap::new())),

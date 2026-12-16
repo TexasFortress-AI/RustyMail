@@ -25,6 +25,7 @@ public enum ServerEnvironment {
         environment["ALLOWED_ORIGINS"] = origin
         environment["RUSTYMAIL_API_KEY"] = apiKey
         environment["ENCRYPTION_MASTER_KEY"] = encryptionKey
+        environment["LOCAL_MAIL_PAUSE_DOWNLOADS"] = settings.downloadsPaused ? "1" : "0"
         environment["SYNC_INTERVAL_SECONDS"] = String(settings.syncIntervalSeconds)
         environment["TRIAGE_DASHBOARD_URL"] = origin
         environment["MCP_BACKEND_URL"] = settings.mcpURL.absoluteString

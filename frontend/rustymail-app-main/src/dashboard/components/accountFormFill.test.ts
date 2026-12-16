@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/accountFormFill.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, microsoftSignInPending, type ServerFields } from './accountFormFill.ts';
+import { isGoogleMail, discoveryDomain, accountDraft, changedFields, withEmailAddress, withDiscovered, suggestedSmtpHost, discoveredAccountName, microsoftSetupMessage, MICROSOFT_SETUP_ON_SERVER, formFor, asSignInAccount, MICROSOFT_PROVIDER, microsoftSignInPending, type ServerFields } from './accountFormFill.ts';
 import type { Account } from '../../types';
 
 const empty: ServerFields = {
@@ -109,4 +109,52 @@ test('only Microsoft accounts awaiting their first sign-in show as unfinished', 
   assert.equal(microsoftSignInPending({ ...account, oauth_token_expiry: 4102444800 }), false);
   assert.equal(microsoftSignInPending({ oauth_provider: 'other' }), false);
   assert.equal(microsoftSignInPending({}), false);
+});
+
+test('discovery waits for a complete address and returns only the normalized domain', () => {
+  for (const incomplete of ['', 'name', '@example.test', 'name@', 'a@example', 'a@b.c', 'a@b..test', 'a@-b.test', 'a@@b.test', 'a b@b.test', 'a@b.test/path']) {
+    assert.equal(discoveryDomain(incomplete), '');
+  }
+  assert.equal(discoveryDomain('First.Last+tag@Mail.Example.TEST'), 'mail.example.test');
+});
+
+const discovery = {
+  provider_found: true, supports_oauth: false, provider_type: 'Example',
+  imap_host: 'imap.example.test', smtp_host: 'smtp.example.test', smtp_port: 587,
+  smtp_use_tls: false, smtp_use_starttls: true,
+};
+
+test('switching domains replaces only suggestions and keeps deliberate edits', () => {
+  const address = { email_address: 'one@example.test' };
+  const first = accountDraft(null, address, discovery);
+  assert.equal(first.account_name, address.email_address);
+  assert.equal(first.smtp_port, 587);
+  const edits = changedFields(first, { ...first, account_name: 'Work', imap_user: 'custom', imap_host: 'my.host' });
+  const next = { ...edits, email_address: 'two@other.test' };
+  const pending = accountDraft(null, next);
+  assert.equal(pending.smtp_host, '');
+  assert.equal(pending.provider_type, undefined);
+  assert.equal(pending.smtp_user, next.email_address);
+  const second = accountDraft(null, next, { ...discovery, smtp_host: 'smtp.other.test' });
+  assert.equal(second.account_name, 'Work');
+  assert.equal(second.imap_host, 'my.host');
+  assert.equal(second.imap_user, 'custom');
+  assert.equal(second.smtp_host, 'smtp.other.test');
+});
+
+test('late discovery keeps a port and name edited while waiting and handles partial results', () => {
+  const edits = { email_address: 'one@example.test', account_name: 'Work', imap_port: 999 };
+  const result = accountDraft(null, edits, { ...discovery, imap_port: 993, smtp_host: undefined });
+  assert.equal(result.imap_host, discovery.imap_host);
+  assert.equal(result.imap_port, 999);
+  assert.equal(result.account_name, 'Work');
+  assert.equal(result.smtp_host, '');
+});
+
+test('Google sign-in covers Gmail and Google-hosted work addresses', () => {
+  assert.ok(isGoogleMail('gmail.com', null));
+  assert.ok(isGoogleMail('googlemail.com', null));
+  assert.ok(isGoogleMail('work.test', { ...discovery, imap_host: 'imap.gmail.com' }));
+  assert.ok(isGoogleMail('work.test', { ...discovery, oauth_provider: 'google' }));
+  assert.equal(isGoogleMail('gmail.com.work.test', { ...discovery, imap_host: 'imap.gmail.com.other.test' }), false);
 });

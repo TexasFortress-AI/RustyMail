@@ -19,6 +19,11 @@ pub async fn trigger_email_sync(
     state: Data<DashboardState>,
     query: web::Query<serde_json::Value>,
 ) -> Result<impl Responder, ApiError> {
+    if crate::dashboard::services::sync_binary::downloads_paused() {
+        return Ok(HttpResponse::Conflict().json(serde_json::json!({
+            "error": "Mail downloads are paused in Local Mail Settings. Resume them under General."
+        })));
+    }
     // Extract optional account and folder from query params
     // No account specified → sync all
     let account_id = get_account_id_to_use(&query.0, &state).await.ok();

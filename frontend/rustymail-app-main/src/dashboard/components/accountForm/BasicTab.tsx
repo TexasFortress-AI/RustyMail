@@ -12,18 +12,27 @@ import { Label } from '../../../components/ui/label';
 import { Switch } from '../../../components/ui/switch';
 import { TabsContent } from '../../../components/ui/tabs';
 import { Badge } from '../../../components/ui/badge';
-import { Loader2, Wand2, CheckCircle2, XCircle, Shield } from 'lucide-react';
+import { Loader2, CheckCircle2, XCircle, Shield } from 'lucide-react';
 import { ConnectionStatusIndicator } from '../ConnectionStatusIndicator';
 import type { Account, AccountFormData, AutoConfigResult } from '../../../types';
+
+import { GoogleSignIn } from './GoogleSignIn';
 
 interface BasicTabProps {
   account: Account | null | undefined;
   formData: AccountFormData;
   setFormData: React.Dispatch<React.SetStateAction<AccountFormData>>;
-  applyRecommendedPorts: (emailAddress: string) => void;
+  changeEmail: (emailAddress: string) => void;
   autoConfigResult: AutoConfigResult | null;
   autoConfiguring: boolean;
-  handleAutoConfig: () => Promise<void>;
+  onEmailBlur: () => void;
+  google: boolean;
+  handleGoogleOAuth: () => Promise<void>;
+  canChooseGoogle: boolean;
+  chooseGoogle: () => void;
+  microsoft: boolean;
+  lookupFailed: boolean;
+  retryLookup: () => void;
   handleMicrosoftOAuth: () => Promise<void>;
   oauthLoading: boolean;
   signInNotice: string | null;
@@ -36,10 +45,17 @@ export const BasicTab: React.FC<BasicTabProps> = ({
   account,
   formData,
   setFormData,
-  applyRecommendedPorts,
+  changeEmail,
   autoConfigResult,
   autoConfiguring,
-  handleAutoConfig,
+  onEmailBlur,
+  google,
+  handleGoogleOAuth,
+  canChooseGoogle,
+  chooseGoogle,
+  microsoft,
+  lookupFailed,
+  retryLookup,
   handleMicrosoftOAuth,
   oauthLoading,
   signInNotice,
@@ -58,49 +74,59 @@ export const BasicTab: React.FC<BasicTabProps> = ({
     <TabsContent value="basic" className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="email_address">Email Address *</Label>
-        <div className="flex space-x-2">
-          <Input
-            id="email_address"
-            type="email"
-            value={formData.email_address}
-            onChange={(e) => applyRecommendedPorts(e.target.value)}
-            placeholder="you@example.com"
-            required
-            disabled={!!account}
-          />
-          {!account && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleAutoConfig}
-              disabled={autoConfiguring || !formData.email_address}
-            >
-              {autoConfiguring ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Wand2 className="h-4 w-4" />
-              )}
-            </Button>
-          )}
-        </div>
-        {autoConfigResult && (
-          <div className="text-sm">
-            {autoConfigResult.provider_found ? (
-              <Badge variant="default" className="gap-1">
-                <CheckCircle2 className="h-3 w-3" />
-                {autoConfigResult.display_name}
-              </Badge>
+        <Input
+          id="email_address"
+          type="email"
+          autoComplete="email"
+          value={formData.email_address}
+          onChange={(e) => changeEmail(e.target.value)}
+          onBlur={onEmailBlur}
+          aria-describedby={account ? undefined : 'mail-settings-status'}
+          placeholder="you@example.com"
+          required
+          disabled={!!account || oauthLoading}
+        />
+        {!account && (
+          <div id="mail-settings-status" role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            {google ? (
+              <><CheckCircle2 className="h-4 w-4" aria-hidden /> Gmail or Google Workspace</>
+            ) : autoConfiguring ? (
+              <><Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Finding mail settings…</>
+            ) : lookupFailed || (autoConfigResult && !autoConfigResult.imap_host) ? (
+              <>
+                <span>Enter settings in IMAP and SMTP or</span>
+                <button type="button" className="underline text-foreground" onClick={retryLookup}>retry lookup</button>
+              </>
+            ) : autoConfigResult ? (
+              <>
+                <CheckCircle2 aria-hidden className="h-4 w-4" />
+                {microsoft ? 'Microsoft account detected.' : autoConfigResult.smtp_host
+                  ? 'Mail settings found. Review them in IMAP and SMTP.'
+                  : 'Incoming settings found. Enter the outgoing server in SMTP.'}
+              </>
             ) : (
-              <Badge variant="secondary" className="gap-1">
-                <XCircle className="h-3 w-3" />
-                Manual configuration required
-              </Badge>
+              'We’ll look up mail settings using your email domain.'
             )}
           </div>
         )}
       </div>
 
-      {autoConfigResult?.supports_oauth && autoConfigResult?.oauth_provider === 'microsoft' && (
+      {canChooseGoogle && (
+        <button type="button" className="text-sm underline underline-offset-4" onClick={chooseGoogle}>
+          Use Google Workspace for this address
+        </button>
+      )}
+      {google && (
+        <GoogleSignIn
+          draft={{email: formData.email_address.trim(), name: formData.account_name || formData.email_address.trim(),
+            isDefault: !!formData.is_default, editing: !!account}}
+          busy={oauthLoading}
+          signIn={handleGoogleOAuth}
+          notice={notice}
+        />
+      )}
+
+      {microsoft && (
         <div className="space-y-2">
           <Button
             type="button"
@@ -118,8 +144,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
           </Button>
           {notice || (
             <p className="text-xs text-muted-foreground text-center">
-              Microsoft no longer accepts a password for mail. Sign in on its page instead,
-              and leave the password below empty: none is stored.
+              Sign in on Microsoft’s page. Local Mail won’t store your Microsoft password.
             </p>
           )}
         </div>
@@ -133,31 +158,35 @@ export const BasicTab: React.FC<BasicTabProps> = ({
           onChange={(e) =>
             setFormData({ ...formData, account_name: e.target.value })
           }
+          disabled={oauthLoading}
           placeholder="Personal Gmail"
           required
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="password">Password *</Label>
-        <Input
-          id="password"
-          type="password"
-          value={formData.imap_pass}
-          onChange={(e) =>
-            setFormData({ ...formData, imap_pass: e.target.value, smtp_pass: e.target.value })
-          }
-          placeholder="Enter your email password"
-          required={!account}
-        />
-        <p className="text-xs text-muted-foreground">
-          Used for both IMAP and SMTP authentication
-        </p>
-      </div>
+      {!microsoft && !google && (
+        <div className="space-y-2">
+          <Label htmlFor="password">Password *</Label>
+          <Input
+            id="password"
+            type="password"
+            value={formData.imap_pass}
+            onChange={(e) =>
+              setFormData({ ...formData, imap_pass: e.target.value, smtp_pass: e.target.value })
+            }
+            placeholder="Enter your email password"
+            required={!account}
+          />
+          <p className="text-xs text-muted-foreground">
+            Used for both IMAP and SMTP authentication
+          </p>
+        </div>
+      )}
 
       <div className="flex items-center space-x-2">
         <Switch
           id="is_default"
+          disabled={oauthLoading}
           checked={formData.is_default}
           onCheckedChange={(checked) =>
             setFormData({ ...formData, is_default: checked })

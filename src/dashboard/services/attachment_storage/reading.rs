@@ -104,6 +104,17 @@ pub async fn get_attachment_by_content_id(
     ))
 }
 
+/// Only serve complete, regular files contained in the attachment cache.
+pub(crate) fn cached_file(attachment: &AttachmentInfo) -> Result<PathBuf, AttachmentError> {
+    let path = Path::new(&attachment.storage_path);
+    if !super::super::attachment_presence::all_downloaded(std::slice::from_ref(attachment)) {
+        return Err(AttachmentError::NotFound(
+            "Attachment is not fully downloaded".into(),
+        ));
+    }
+    validate_path_containment(&get_storage_root(), path)
+}
+
 /// Create a ZIP archive of all attachments for an email
 pub async fn create_zip_archive(
     pool: &SqlitePool,
@@ -114,7 +125,6 @@ pub async fn create_zip_archive(
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
-    let storage_root = get_storage_root();
     let attachments = get_attachments_metadata(pool, account, message_id).await?;
 
     if attachments.is_empty() {
@@ -122,6 +132,12 @@ pub async fn create_zip_archive(
             "No attachments found".to_string(),
         ));
     }
+
+    // Validate all entries before creating a file. Never silently omit a file.
+    let entries = attachments
+        .iter()
+        .map(|a| Ok((sanitize_filename(&a.filename)?, cached_file(a)?)))
+        .collect::<Result<Vec<_>, AttachmentError>>()?;
 
     // Create output directory if needed
     if let Some(parent) = output_path.parent() {
@@ -134,38 +150,12 @@ pub async fn create_zip_archive(
         .compression_method(zip::CompressionMethod::Deflated)
         .unix_permissions(0o644);
 
-    let mut files_added = 0;
-    for attachment in &attachments {
-        let path = Path::new(&attachment.storage_path);
-
-        // Validate path containment before reading
-        match validate_path_containment(&storage_root, path) {
-            Ok(validated_path) => {
-                if validated_path.exists() {
-                    // Sanitize filename for ZIP entry (prevent zip slip attacks)
-                    let safe_filename = sanitize_filename(&attachment.filename)
-                        .unwrap_or_else(|_| format!("attachment_{}", files_added));
-
-                    zip.start_file(&safe_filename, options)?;
-                    let content = fs::read(&validated_path)?;
-                    zip.write_all(&content)?;
-                    debug!("Added {} to ZIP archive", safe_filename);
-                    files_added += 1;
-                } else {
-                    warn!("Attachment file not found: {:?}", validated_path);
-                }
-            }
-            Err(e) => {
-                warn!("Skipping suspicious attachment path {:?}: {}", path, e);
-            }
-        }
+    for (name, path) in entries {
+        let mut input = fs::File::open(path)?;
+        zip.start_file(name, options)?;
+        std::io::copy(&mut input, &mut zip)?;
     }
-
     zip.finish()?;
-    info!(
-        "Created ZIP archive at {:?} with {} files",
-        output_path, files_added
-    );
 
     Ok(output_path.to_path_buf())
 }

@@ -13,7 +13,7 @@
 
 use actix_web::web;
 use actix_web::web::Data;
-use log::{debug, error, info, warn};
+use log::{debug, info, warn};
 use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::Mutex as TokioMutex;
@@ -207,7 +207,7 @@ pub async fn init(
 
     // Mail cached before the search index existed, or by the sync program while the
     // server was down, is indexed in the background so the first search finds it.
-    if cache_service.db_pool.is_some() {
+    if cache_service.db_pool.is_some() && !sync_binary::downloads_paused() {
         let search_index_cache = cache_service.clone();
         tokio::spawn(async move {
             match search_index_cache.index_all_pending_emails().await {
@@ -234,12 +234,12 @@ pub async fn init(
         .await
         .expect("Failed to create database pool for account service");
 
-    if let Err(e) = account_service_temp
+    // A failed import or unfinished removal must be retried before workers
+    // can see stale accounts or start new downloads.
+    account_service_temp
         .initialize(account_db_pool.clone())
         .await
-    {
-        error!("Failed to initialize account service: {}", e);
-    }
+        .expect("Could not initialize accounts. Check local storage and restart Local Mail.");
 
     // Auto-create account from environment variables if none exist
     if let Err(e) = account_service_temp

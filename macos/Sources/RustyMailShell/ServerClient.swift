@@ -7,6 +7,7 @@ public struct ServerClient: Sendable {
 
     public struct Failure: Error, CustomStringConvertible {
         public let description: String
+        public init(description: String) { self.description = description }
     }
 
     public static let sessionPath = "api/dashboard/session"
@@ -35,6 +36,33 @@ public struct ServerClient: Sendable {
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
         guard !cookies.isEmpty else { throw Failure(description: "The server sent no session cookie.") }
         return cookies
+    }
+
+    /// Only the server's cache. This must never trigger a provider check or reuse a cached response.
+    public func inboxActivity(session: URLSession = .shared) async throws -> [InboxActivity] {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/dashboard/inbox/activity"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        request.httpShouldHandleCookies = false
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Failure(description: "Inbox activity is unavailable.")
+        }
+        return try JSONDecoder().decode([InboxActivity].self, from: data)
+    }
+
+    /// A normal incremental check for all accounts. Acknowledgement is not proof of delivery.
+    public func requestSync(session: URLSession = .shared) async -> Bool {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/dashboard/sync/trigger"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+        request.httpShouldHandleCookies = false
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        struct Result: Decodable { let status: String }
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let result = try? JSONDecoder().decode(Result.self, from: data) else { return false }
+        return ["syncing", "in_progress", "completed"].contains(result.status)
     }
 
     /// Email addresses of the accounts set up in the dashboard.

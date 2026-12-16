@@ -6,6 +6,7 @@ import Security
 public enum Secret: String, CaseIterable, Sendable {
     /// What the dashboard, Claude and triage present to the server.
     case apiKey = "api-key"
+    case googleDesktopClient = "google-desktop-client"
     /// Encrypts mail account passwords at rest. Losing it means signing in to each account again.
     case encryptionKey = "encryption-master-key"
     /// The secret of the user's own Microsoft app registration, for Microsoft sign-in.
@@ -23,8 +24,11 @@ public struct SecretStoreError: Error, CustomStringConvertible {
 
 public extension SecretStore {
     /// The stored secret, made and saved first if there is none yet.
-    func ensure(_ secret: Secret) throws -> String {
+    func ensure(_ secret: Secret, allowCreation: Bool = true) throws -> String {
         if let existing = try read(secret), !existing.isEmpty { return existing }
+        guard allowCreation else {
+            throw SecretStoreError(description: "Existing mail data found, but its encryption key is missing. Check your login keychain and the signing identity of this build. Your saved accounts were left untouched.")
+        }
         let made = try Secrets.random()
         try write(made, for: secret)
         return made

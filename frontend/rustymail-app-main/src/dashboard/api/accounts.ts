@@ -13,16 +13,26 @@ const headers = {
   'Content-Type': 'application/json',
 };
 
+function retrySeconds(response: Response) {
+  const seconds = Number(response.headers.get('Retry-After'));
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60;
+}
+
+function busyMessage(seconds: number) {
+  return seconds < 60
+    ? 'Local Mail is busy. Try signing in again in ' + seconds + ' seconds.'
+    : 'Local Mail is busy. Try signing in again in ' + Math.ceil(seconds / 60) + ' min.';
+}
+
 export const accountsApi = {
-  // Auto-configure account settings from email address
-  async autoConfig(emailAddress: string, password?: string): Promise<AutoConfigResult> {
+  // The existing endpoint requires address syntax and may forward it to a
+  // provider. Use a fixed local part so discovery reveals only the domain.
+  async autoConfig(domain: string, signal: AbortSignal): Promise<AutoConfigResult> {
     const response = await authFetch(`${API_BASE}/accounts/auto-config`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        email_address: emailAddress,
-        password: password
-      }),
+      signal,
+      body: JSON.stringify({ email_address: `autoconfig@${domain}` }),
     });
 
     if (!response.ok) {
@@ -112,13 +122,17 @@ export const accountsApi = {
 
   // Delete account
   async deleteAccount(id: string): Promise<void> {
-    const response = await authFetch(`${API_BASE}/accounts/${id}`, {
+    const response = await authFetch(`${API_BASE}/accounts/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers,
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to delete account: ${response.statusText}`);
+      if (response.status === 409) {
+        const result = await response.json();
+        throw new Error(result.error);
+      }
+      throw new Error('Removal didn’t finish. Retry or restart Local Mail to resume cleanup.');
     }
   },
 
@@ -135,17 +149,46 @@ export const accountsApi = {
   },
 
   // Get OAuth provider status (which providers are configured)
-  async getOAuthStatus(): Promise<{ microsoft: boolean }> {
+  async getOAuthStatus(): Promise<{ microsoft: boolean; google: boolean }> {
     const response = await authFetch(`${API_BASE}/oauth/status`, {
       method: 'GET',
       headers,
     });
 
     if (!response.ok) {
-      return { microsoft: false };
+      throw new Error('Couldn’t check sign-in. Try again.');
     }
 
     return response.json();
+  },
+
+  async startGoogle(email: string, name: string, isDefault: boolean, signal: AbortSignal): Promise<{ authorization_url: string; state: string }> {
+    const response = await authFetch(`${API_BASE}/oauth/google/authorize`, {
+      method: 'POST', headers, signal, body: JSON.stringify({ email, name, is_default: isDefault }),
+    });
+    const result = await response.json();
+    if (response.status === 429) throw new Error(busyMessage(retrySeconds(response)));
+    if (!response.ok) throw new Error(result.error || 'Cannot start Google sign-in.');
+    return result;
+  },
+
+  async finishGoogle(state: string, cancel = false, signal?: AbortSignal): Promise<true | number> {
+    const response = await authFetch(`${API_BASE}/oauth/google/complete`, {
+      method: 'POST', headers, signal, body: JSON.stringify({ state, cancel }),
+    });
+    // A normal 202 follows a 20-second wait on the Mac. Return the delay
+    // before the next request, respecting a busy server's Retry-After.
+    if (response.status === 202) return 0;
+    if (response.status === 429) {
+      const seconds = retrySeconds(response);
+      if (seconds >= 600) throw new Error(busyMessage(seconds));
+      return seconds;
+    }
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || 'Cannot finish Google sign-in. Try again.');
+    }
+    return true;
   },
 
   // Get Microsoft OAuth authorization URL

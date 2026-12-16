@@ -109,6 +109,23 @@ impl OutboxWorker {
             id, item.account_email
         );
 
+        // The durable local queue is sufficient for Gmail. Avoid creating a second
+        // message via IMAP or touching unrelated Outbox messages with the same subject.
+        let account = self
+            .account_service
+            .lock()
+            .await
+            .get_account(&item.account_email)
+            .await;
+        let gmail = match account {
+            Ok(account) => super::smtp_auth::gmail_saves_sent_copy(&account),
+            Err(_) => {
+                self.handle_failure(id, "Could not load the sending account".into())
+                    .await;
+                return Ok(());
+            }
+        };
+
         // Mark as sending
         if let Err(e) = self.queue_service.mark_sending(id).await {
             error!("Failed to mark item {} as sending: {}", id, e);
@@ -117,7 +134,7 @@ impl OutboxWorker {
 
         // Step 1: Save to IMAP Outbox folder FIRST (so user can see it in their email client)
         let mut saved_to_outbox = item.outbox_saved;
-        if !item.outbox_saved {
+        if !gmail && !item.outbox_saved {
             match self.save_to_folder(&item, OUTBOX).await {
                 Ok(outbox) => {
                     info!(
@@ -157,7 +174,7 @@ impl OutboxWorker {
         }
 
         // Step 3: Save to Sent folder and remove from Outbox (completing the "move" operation)
-        if !item.sent_folder_saved {
+        if !gmail && !item.sent_folder_saved {
             match self.save_to_folder(&item, SENT).await {
                 Ok(sent_folder) => {
                     info!("Email saved to Sent folder");

@@ -53,3 +53,18 @@ async fn test_parse_mozilla_autoconfig() {
     assert_eq!(config.smtp_port.unwrap(), 587);
     assert!(config.smtp_use_starttls.unwrap());
 }
+
+#[test]
+fn workspace_mx_only_matches_google_servers() {
+    for host in [
+        "smtp.google.com.",
+        "ASPMX.L.GOOGLE.COM",
+        "alt2.aspmx.l.google.com",
+        "aspmx3.googlemail.com",
+    ] {
+        assert!(super::google_mx(host));
+    }
+    for host in ["google.com", "mx.google.com.other.test", "mx.example.test"] {
+        assert!(!super::google_mx(host));
+    }
+}

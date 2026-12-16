@@ -51,6 +51,36 @@ pub struct AutodiscoveryService {
     http_client: Client,
 }
 
+fn google_mx(host: &str) -> bool {
+    matches!(
+        host.trim_end_matches('.').to_ascii_lowercase().as_str(),
+        "smtp.google.com"
+            | "aspmx.l.google.com"
+            | "alt1.aspmx.l.google.com"
+            | "alt2.aspmx.l.google.com"
+            | "alt3.aspmx.l.google.com"
+            | "alt4.aspmx.l.google.com"
+            | "aspmx2.googlemail.com"
+            | "aspmx3.googlemail.com"
+            | "aspmx4.googlemail.com"
+            | "aspmx5.googlemail.com"
+    )
+}
+
+fn gmail_config() -> EmailConfig {
+    EmailConfig {
+        imap_host: "imap.gmail.com".into(),
+        imap_port: 993,
+        imap_use_tls: true,
+        imap_use_starttls: false,
+        smtp_host: Some("smtp.gmail.com".into()),
+        smtp_port: Some(465),
+        smtp_use_tls: Some(true),
+        smtp_use_starttls: Some(false),
+        username_pattern: "%EMAILADDRESS%".into(),
+    }
+}
+
 impl AutodiscoveryService {
     pub fn new() -> Result<Self, AutodiscoveryError> {
         // Use default system resolver configuration with Tokio runtime
@@ -72,10 +102,28 @@ impl AutodiscoveryService {
 
     /// Discover email configuration for a given email address
     pub async fn discover(&self, email: &str) -> Result<EmailConfig, AutodiscoveryError> {
-        info!("Starting autodiscovery for email: {}", email);
+        info!("Starting mail provider discovery");
 
         let domain = self.extract_domain(email)?;
         debug!("Extracted domain: {}", domain);
+
+        if matches!(
+            domain.to_ascii_lowercase().as_str(),
+            "gmail.com" | "googlemail.com"
+        ) {
+            return Ok(gmail_config());
+        }
+        // A Workspace domain may have no configuration document. Resolve once
+        // and reuse its preferred MX for the provider fallback below.
+        let mx = self
+            .resolver
+            .mx_lookup(domain.as_str())
+            .await
+            .ok()
+            .and_then(|lookup| preferred_mail_host(&lookup));
+        if mx.as_deref().is_some_and(google_mx) {
+            return Ok(gmail_config());
+        }
 
         // Try RFC 6186 DNS SRV records first
         if let Ok(config) = self.try_rfc6186(&domain).await {
@@ -90,7 +138,7 @@ impl AutodiscoveryService {
         }
 
         // Try the provider that hosts the domain's mail (MX record)
-        if let Ok(config) = self.try_mail_provider(&domain).await {
+        if let Ok(config) = self.try_mail_provider(&domain, mx).await {
             info!("Found configuration via the mail provider of {}", domain);
             return Ok(config);
         }
@@ -224,14 +272,12 @@ impl AutodiscoveryService {
 
     /// Look up the ISPDB entry of the provider hosting `domain`'s mail. Only
     /// the provider's domain is sent, never the email address.
-    async fn try_mail_provider(&self, domain: &str) -> Result<EmailConfig, AutodiscoveryError> {
-        let lookup = self
-            .resolver
-            .mx_lookup(domain)
-            .await
-            .map_err(|e| AutodiscoveryError::DnsError(e.to_string()))?;
-        let host = preferred_mail_host(&lookup)
-            .ok_or_else(|| AutodiscoveryError::NoConfigFound(domain.to_string()))?;
+    async fn try_mail_provider(
+        &self,
+        domain: &str,
+        mx: Option<String>,
+    ) -> Result<EmailConfig, AutodiscoveryError> {
+        let host = mx.ok_or_else(|| AutodiscoveryError::NoConfigFound(domain.to_string()))?;
         debug!("Mail for {} is hosted by {}", domain, host);
         let urls = provider_domains(&host, domain)
             .into_iter()

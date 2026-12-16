@@ -13,5 +13,9 @@ use super::attachment_storage::AttachmentInfo;
 
 /// True when there are attachments and every one has been saved to disk.
 pub fn all_downloaded(attachments: &[AttachmentInfo]) -> bool {
-    !attachments.is_empty() && attachments.iter().all(|a| !a.storage_path.is_empty())
+    !attachments.is_empty()
+        && attachments.iter().all(|a| {
+            std::fs::metadata(&a.storage_path)
+                .is_ok_and(|f| f.is_file() && f.len() as i64 == a.size_bytes)
+        })
 }

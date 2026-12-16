@@ -5,7 +5,7 @@
 
 //! Rate Limiting Middleware
 //!
-//! Provides request rate limiting with IP-based and global limits.
+//! Separate per-IP budgets for dashboard, sign-in and MCP traffic.
 //! Adds standard X-RateLimit-* headers to all responses.
 
 use actix_web::{
@@ -69,6 +69,13 @@ struct RequestCounter {
     hour_reset: chrono::DateTime<chrono::Utc>,
 }
 
+#[derive(Debug)]
+struct Limited {
+    limit: u32,
+    reset: i64,
+    message: String,
+}
+
 /// Shared rate limiter state
 #[derive(Clone)]
 pub struct RateLimiterState {
@@ -85,7 +92,7 @@ impl RateLimiterState {
     }
 
     /// Check rate limit for an IP, returns (remaining, reset_timestamp) or error message
-    async fn check_and_increment(&self, ip: &str) -> Result<(u32, i64), String> {
+    async fn check_and_increment(&self, ip: &str) -> Result<(u32, i64), Limited> {
         // Check whitelist
         if self.config.whitelist_ips.contains(&ip.to_string()) {
             return Ok((self.config.per_ip_per_minute, 0));
@@ -113,20 +120,26 @@ impl RateLimiterState {
             counter.hour_reset = now + chrono::Duration::hours(1);
         }
 
-        // Check limits
-        if counter.minute_count >= self.config.per_ip_per_minute {
-            let retry_after = (counter.minute_reset - now).num_seconds().max(1);
-            return Err(format!(
-                "Rate limit exceeded: {} requests per minute. Retry after {} seconds.",
-                self.config.per_ip_per_minute, retry_after
-            ));
-        }
-        if counter.hour_count >= self.config.per_ip_per_hour {
-            let retry_after = (counter.hour_reset - now).num_seconds().max(1);
-            return Err(format!(
-                "Rate limit exceeded: {} requests per hour. Retry after {} seconds.",
-                self.config.per_ip_per_hour, retry_after
-            ));
+        // Report the actual exhausted window, including when both are full.
+        let exhausted = if counter.hour_count >= self.config.per_ip_per_hour {
+            Some((self.config.per_ip_per_hour, counter.hour_reset, "hour"))
+        } else if counter.minute_count >= self.config.per_ip_per_minute {
+            Some((
+                self.config.per_ip_per_minute,
+                counter.minute_reset,
+                "minute",
+            ))
+        } else {
+            None
+        };
+        if let Some((limit, reset, window)) = exhausted {
+            let reset = reset.timestamp() + 1;
+            let retry = (reset - now.timestamp()).max(1);
+            return Err(Limited {
+                limit,
+                reset,
+                message: format!("Rate limit exceeded: {limit} requests per {window}. Retry after {retry} seconds."),
+            });
         }
 
         // Increment counters
@@ -141,38 +154,39 @@ impl RateLimiterState {
 
         Ok((remaining, reset))
     }
+}
 
-    /// Get current rate limit info without incrementing (for adding headers to responses)
-    async fn get_limit_info(&self, ip: &str) -> (u32, u32, i64) {
-        let counters = self.ip_counters.read().await;
+#[derive(Clone)]
+struct Budgets {
+    dashboard: RateLimiterState,
+    sign_in: RateLimiterState,
+    mcp: RateLimiterState,
+}
 
-        if let Some(counter) = counters.get(ip) {
-            let remaining = self
-                .config
-                .per_ip_per_minute
-                .saturating_sub(counter.minute_count);
-            let reset = counter.minute_reset.timestamp();
-            (self.config.per_ip_per_minute, remaining, reset)
-        } else {
-            let reset = (chrono::Utc::now() + chrono::Duration::minutes(1)).timestamp();
-            (
-                self.config.per_ip_per_minute,
-                self.config.per_ip_per_minute,
-                reset,
-            )
+impl Budgets {
+    fn for_path(&self, path: &str) -> &RateLimiterState {
+        // Keep a fixed set of budgets. No path, request ID or account can create a new one.
+        match path {
+            "/mcp" | "/mcp/v1" => &self.mcp,
+            p if p.starts_with("/api/dashboard/oauth/") => &self.sign_in,
+            _ => &self.dashboard,
         }
     }
 }
 
 /// Rate limiting middleware factory
 pub struct RateLimitMiddleware {
-    state: RateLimiterState,
+    budgets: Budgets,
 }
 
 impl RateLimitMiddleware {
     pub fn new(config: RateLimitConfig) -> Self {
         Self {
-            state: RateLimiterState::new(config),
+            budgets: Budgets {
+                dashboard: RateLimiterState::new(config.clone()),
+                mcp: RateLimiterState::new(config.clone()),
+                sign_in: RateLimiterState::new(config),
+            },
         }
     }
 }
@@ -191,7 +205,7 @@ where
     fn new_transform(&self, service: S) -> Self::Future {
         ok(RateLimitMiddlewareService {
             service: Rc::new(service),
-            state: self.state.clone(),
+            budgets: self.budgets.clone(),
         })
     }
 }
@@ -199,7 +213,7 @@ where
 /// Rate limiting middleware service
 pub struct RateLimitMiddlewareService<S> {
     service: Rc<S>,
-    state: RateLimiterState,
+    budgets: Budgets,
 }
 
 impl<S, B> Service<ServiceRequest> for RateLimitMiddlewareService<S>
@@ -216,7 +230,7 @@ where
     }
 
     fn call(&self, req: ServiceRequest) -> Self::Future {
-        let state = self.state.clone();
+        let state = self.budgets.for_path(req.path()).clone();
         let service = Rc::clone(&self.service);
 
         // Extract client IP - check proxy headers first, then peer address
@@ -246,11 +260,14 @@ where
 
                     Ok(res.map_into_left_body())
                 }
-                Err(message) => {
+                Err(Limited {
+                    limit,
+                    reset,
+                    message,
+                }) => {
                     // Rate limit exceeded - return 429 immediately
                     warn!("Rate limit exceeded for IP {}: {}", client_ip, message);
 
-                    let (limit, _, reset) = state.get_limit_info(&client_ip).await;
                     let retry_after = (reset - chrono::Utc::now().timestamp()).max(1);
 
                     let response = HttpResponse::TooManyRequests()
@@ -301,6 +318,49 @@ fn extract_client_ip(req: &ServiceRequest) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[actix_web::test]
+    async fn sign_in_survives_busy_dashboard_and_mcp_but_is_still_limited() {
+        use actix_web::{test, web, App};
+        let app = test::init_service(
+            App::new()
+                .wrap(RateLimitMiddleware::new(RateLimitConfig {
+                    per_ip_per_minute: 4,
+                    per_ip_per_hour: 4,
+                    whitelist_ips: vec![],
+                }))
+                .default_service(web::to(|| async { HttpResponse::Ok().finish() })),
+        )
+        .await;
+        for group in [
+            ["/mcp", "/mcp/v1", "/mcp", "/mcp/v1", "/mcp"],
+            ["/", "/api/dashboard/accounts", "/", "/", "/"],
+            [
+                "/api/dashboard/oauth/status",
+                "/api/dashboard/oauth/google/authorize",
+                "/api/dashboard/oauth/callback/google?state=test",
+                "/api/dashboard/oauth/google/complete",
+                "/api/dashboard/oauth/google/complete",
+            ],
+        ] {
+            for (index, path) in group.iter().enumerate() {
+                let req = test::TestRequest::with_uri(path).to_request();
+                let res = test::call_service(&app, req).await;
+                assert_eq!(res.status().as_u16(), if index < 4 { 200 } else { 429 });
+                if index == 4 {
+                    let wait: i64 = res
+                        .headers()
+                        .get("Retry-After")
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .parse()
+                        .unwrap();
+                    assert!((3598..=3601).contains(&wait));
+                }
+            }
+        }
+    }
 
     #[tokio::test]
     async fn test_rate_limiter_allows_under_limit() {

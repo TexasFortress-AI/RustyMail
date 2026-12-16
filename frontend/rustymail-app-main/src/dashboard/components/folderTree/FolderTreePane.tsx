@@ -37,7 +37,7 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
 
   return (
     <nav
-      className="h-full w-56 shrink-0 overflow-y-auto rounded-lg border border-border bg-card py-1.5 text-sm"
+      className="h-full w-36 lg:w-40 xl:w-48 shrink-0 overflow-y-auto border-r border-border bg-card py-1.5 text-sm"
       aria-label="Folders"
       data-testid="folder-tree"
     >

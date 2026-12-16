@@ -5,16 +5,16 @@ final class EntryLinkTests: XCTestCase {
     private let dashboard = URL(string: "http://127.0.0.1:9555")!
 
     func testALinkNamesItsEntry() {
-        XCTAssertEqual(EntryLink.prefix(scheme: "rustymail"), "rustymail://entry/")
-        XCTAssertEqual(EntryLink.entry(in: URL(string: "rustymail://entry/12")!, scheme: "rustymail"), 12)
-        XCTAssertEqual(EntryLink.entry(in: URL(string: "RustyMail://entry/7/")!, scheme: "rustymail"), 7)
+        XCTAssertEqual(EntryLink.prefix(scheme: "localmail"), "localmail://entry/")
+        XCTAssertEqual(EntryLink.entry(in: URL(string: "localmail://entry/12")!, scheme: "localmail"), 12)
+        XCTAssertEqual(EntryLink.entry(in: URL(string: "LocalMail://entry/7/")!, scheme: "localmail"), 7)
     }
 
     func testAnythingElseOpensNothing() {
-        for other in ["rustymail://entry/", "rustymail://entry/0", "rustymail://entry/-3", "rustymail://entry/12abc",
-                      "rustymail://entry/1/2", "rustymail://mail/12", "rustymail://entry/99999999999999999999999",
-                      "othermail://entry/12", "https://entry/12", "rustymail:entry/12"] {
-            XCTAssertNil(EntryLink.entry(in: URL(string: other)!, scheme: "rustymail"), other)
+        for other in ["localmail://entry/", "localmail://entry/0", "localmail://entry/-3", "localmail://entry/12abc",
+                      "localmail://entry/1/2", "localmail://mail/12", "localmail://entry/99999999999999999999999",
+                      "othermail://entry/12", "https://entry/12", "localmail:entry/12"] {
+            XCTAssertNil(EntryLink.entry(in: URL(string: other)!, scheme: "localmail"), other)
         }
     }
 
@@ -27,7 +27,7 @@ final class EntryLinkTests: XCTestCase {
 
     func testTheSchemeComesFromTheBundleAndFallsBackOutsideOne() throws {
         // The test bundle registers no link of its own.
-        XCTAssertEqual(EntryLink.scheme(bundle: Bundle(for: EntryLinkTests.self)), "rustymail")
+        XCTAssertEqual(EntryLink.scheme(bundle: Bundle(for: EntryLinkTests.self)), "localmail")
         let app = try XCTUnwrap(Bundle(url: Self.bundle(registering: "crestmail")))
         XCTAssertEqual(EntryLink.scheme(bundle: app), "crestmail")
     }

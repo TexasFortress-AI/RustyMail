@@ -6,6 +6,7 @@
 // The rail down the left side of the workbench layout: the screens for working
 // through mail, and at the bottom the way into the server's own screens.
 
+import { useSuggestedMoves } from '../NativeTools';
 import React from 'react';
 import { Cable, Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
 import {
@@ -33,8 +34,9 @@ interface RailProps {
   onTabChosen: (tab: string) => void;
 }
 
-const RailButton: React.FC<{ label: string; icon: LucideIcon; isActive: boolean; onClick: () => void }> = ({
+const RailButton: React.FC<{ badge?: number; label: string; icon: LucideIcon; isActive: boolean; onClick: () => void }> = ({
   label,
+  badge = 0,
   icon: Icon,
   isActive,
   onClick,
@@ -47,12 +49,18 @@ const RailButton: React.FC<{ label: string; icon: LucideIcon; isActive: boolean;
       isActive ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
     }`}
   >
-    <Icon className="h-5 w-5" />
+    <span className="relative">
+      <Icon className="h-5 w-5" />
+      {badge > 0 && <span className="absolute -top-1 left-3 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground"
+        aria-label={`${badge} suggested inbox moves`}>{badge > 99 ? '99+' : badge}</span>}
+    </span>
     {label}
   </button>
 );
 
-const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => (
+const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => {
+  const count = useSuggestedMoves();
+  return (
   <nav
     className="flex w-[4.5rem] shrink-0 flex-col gap-1 border-r border-border bg-white/50 p-2 dark:bg-black/20"
     aria-label="Screens"
@@ -61,6 +69,7 @@ const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => (
     {RAIL_TABS.map((tab) => (
       <RailButton
         key={tab.value}
+        badge={tab.value === PROCESS_TAB ? count : 0}
         label={tab.label}
         icon={ICONS[tab.value]}
         isActive={activeTab === tab.value}
@@ -82,6 +91,7 @@ const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => (
       />
     </div>
   </nav>
-);
+  );
+};
 
 export default Rail;
