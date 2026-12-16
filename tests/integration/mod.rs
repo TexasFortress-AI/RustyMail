@@ -46,6 +46,7 @@ pub mod outbox_worker_running; // The running outbox loop, claiming and the Sent
 pub mod security_tests; // CORS, origin, auth, path traversal, rate limiting
 pub mod session_sync; // SyncService::sync_all_folders (shared session) and full_sync_folder
 pub mod smtp_send_lock; // send_email must not deadlock on the account-service lock
+pub mod sync_binary_attachments; // rustymail-sync keeps attachment details
 pub mod targeted_expunge; // Moves and deletes never purge other \Deleted messages
 pub mod tool_dispatch; // High-level tools reach the dispatcher that has them
 pub mod triage; // Triage propose against the fake IMAP server
