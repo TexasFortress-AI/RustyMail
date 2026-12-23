@@ -9,6 +9,8 @@
 use super::injection::addresses_the_sorter;
 use super::message::TriageMessage;
 use super::people::KnownPeople;
+use super::sender_auth::{sender_auth, SenderAuth};
+use super::spam_tag::untagged_subject;
 use super::{Bucket, Proposal, ProposalSource};
 use chrono::{DateTime, Duration, Utc};
 
@@ -58,19 +60,38 @@ impl ModelGuards {
                 ..proposal
             };
         }
+        if proposal.bucket == Bucket::Noise
+            && message.new_counterparty
+            && untagged_subject(&message.subject).is_some()
+        {
+            return Proposal {
+                reason: format!(
+                    "server tagged as spam and sender is new; model said {} ({})",
+                    proposal.bucket, proposal.reason
+                ),
+                bucket: Bucket::Spam,
+                ..proposal
+            };
+        }
         let overrule = match proposal.bucket {
             Bucket::Spam | Bucket::Noise if known.contains(&message.from_address) => {
                 Some("sender is someone you correspond with".to_string())
             }
             // The owner rescued this sender's mail before; Noise still applies
             // (a company's newsletter after one important notice).
-            Bucket::Spam if known.kept(&message.from_address) => {
+            Bucket::Spam
+                if known.kept(&message.from_address)
+                    && sender_auth(message) != SenderAuth::NotAligned =>
+            {
                 Some("you kept this sender's mail before".to_string())
             }
             // The owner has approved documents from this sender's organisation
             // before (e.g. a bank or brokerage); Noise still applies to promos,
-            // and auth-failure rules still catch spoofs before this guard runs.
-            Bucket::Spam if known.approved_count(&message.from_address) > 0 => {
+            // auth-failure rules still catch spoofs before this guard runs, and
+            // platform messages from a new counterparty never inherit org trust.
+            Bucket::Spam
+                if !message.new_counterparty && known.approved_count(&message.from_address) > 0 =>
+            {
                 Some("you have approved mail from this sender before".to_string())
             }
             Bucket::NeedsReply if message.answered => Some("you have already replied".to_string()),
@@ -122,16 +143,14 @@ impl ModelGuards {
         (message.new_counterparty && trusted_document).then_some(Hold::NewSender)
     }
 
-    /// `hold`, for the spam folder: there a model's Keep or Needs Reply for
-    /// someone the owner has never dealt with waits too. Mail caught as spam
-    /// that asks to be read or answered is mostly a lure ("MatterFi file",
-    /// "acquisition offer"); rescuing it puts it in the INBOX.
+    /// `hold`, for the spam folder: there any non-Spam verdict (Keep, Needs
+    /// Reply, Noise, documents) for someone the owner has never dealt with
+    /// waits too. Mail caught as spam from a stranger is mostly a lure or
+    /// marketing blast; rescuing it clears the server's junk flags.
     pub fn hold_in_spam(&self, proposal: &Proposal, message: &TriageMessage) -> Option<Hold> {
-        let asks_for_the_owner = matches!(proposal.bucket, Bucket::Keep | Bucket::NeedsReply);
+        let non_spam = proposal.bucket != Bucket::Spam;
         self.hold(proposal, message).or_else(|| {
-            (proposal.source == ProposalSource::Model
-                && message.new_counterparty
-                && asks_for_the_owner)
+            (proposal.source == ProposalSource::Model && message.new_counterparty && non_spam)
                 .then_some(Hold::NewSender)
         })
     }

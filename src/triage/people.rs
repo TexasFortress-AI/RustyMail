@@ -174,10 +174,12 @@ impl KnownPeople {
             .collect())
     }
 
-    /// Senders of mail the owner corrected to Needs Reply or Keep.
+    /// Senders of mail the owner corrected to Needs Reply or Keep: the
+    /// recorded counterparty (the person behind a platform message), else the
+    /// sender.
     async fn kept_senders(pool: &SqlitePool, account_id: &str) -> Result<Vec<String>, sqlx::Error> {
         let rows = sqlx::query(
-            "SELECT from_address FROM triage_proposals
+            "SELECT coalesce(counterparty, from_address) AS from_address FROM triage_proposals
              WHERE account_id = ? AND correction IN ('Needs Reply', 'Keep')",
         )
         .bind(account_id)

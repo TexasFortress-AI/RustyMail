@@ -27,7 +27,10 @@ impl ModelBackend for VendorModel {
     async fn complete(&self, _model: &str, _system: &str, user: &str) -> Result<String, String> {
         let bucket = if user.contains("billing@new-vendor.test") {
             "Accounting"
-        } else if user.contains("billing@lender.test") || user.contains("news@shop.test") {
+        } else if user.contains("billing@lender.test")
+            || user.contains("news@shop.test")
+            || user.contains("promo@stranger-deals.test")
+        {
             "Noise"
         } else {
             "Spam"
@@ -55,7 +58,7 @@ fn runner(
         excerpt_chars: 500,
         fuller_excerpt_chars: 500,
         owner_accounts: Vec::new(),
-        platform_domains: Vec::new(),
+        platform_domains: vec!["google.com".into()],
         auth_servers: Default::default(),
         junk_review: None,
     }
@@ -143,6 +146,27 @@ pub(super) async fn junk_setup() -> (
     .execute(store.pool())
     .await
     .unwrap();
+    // The owner previously approved receipts from shop.test, lender.test, and google.com.
+    for (uid, id, sender) in [
+        (91, "<shop-receipt@x.test>", "receipts@shop.test"),
+        (92, "<google-receipt@x.test>", "billing@google.com"),
+        (93, "<lender-receipt@x.test>", "statements@lender.test"),
+    ] {
+        sqlx::query(
+            "INSERT INTO triage_proposals (account_id, folder, uidvalidity, uid, message_id, from_address,
+               counterparty, subject, bucket, source, reason, applied_at, applied_folder)
+             VALUES (?, 'INBOX', 1, ?, ?, ?, ?, 'Receipt', 'Accounting', 'model',
+               'stub', CURRENT_TIMESTAMP, 'Accounting')",
+        )
+        .bind(ACCOUNT)
+        .bind(uid)
+        .bind(id)
+        .bind(sender)
+        .bind(sender)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    }
     let client =
         ImapClient::<AsyncImapSessionWrapper>::connect("127.0.0.1", port, "user", "password")
             .await
@@ -155,24 +179,63 @@ pub(super) async fn junk_setup() -> (
 #[serial]
 async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
     let (client, mailbox, runner) = junk_setup().await;
-    // Phishing that carries an unsubscribe header, as most bulk phishing does.
+    // Phishing that carries an unsubscribe header, a stranger's marketing blast
+    // the model calls Noise, and a double-confirmed Spam from an approved org.
     {
         let mut state = mailbox.lock().unwrap();
-        let id = "<storage@x.test>";
-        state.folders.get_mut(JUNK).unwrap().push(FakeMessage {
-            uid: 5,
-            message_id: id.into(),
-        });
-        state.raw_bodies.insert(
-            id.into(),
-            raw(
-                "alert-7304@ycrhl.test",
-                "Storage 100% full",
-                "List-Unsubscribe: <mailto:u@ycrhl.test>\r\n",
-                id,
-                "Your files will be removed",
+        let extras = [
+            (
+                5,
+                "<storage@x.test>",
+                raw(
+                    "alert-7304@ycrhl.test",
+                    "Storage 100% full",
+                    "List-Unsubscribe: <mailto:u@ycrhl.test>\r\n",
+                    "<storage@x.test>",
+                    "Your files will be removed",
+                ),
             ),
-        );
+            (
+                6,
+                "<stranger-noise@x.test>",
+                raw(
+                    "promo@stranger-deals.test",
+                    "Flash sale -30%",
+                    "List-Unsubscribe: <mailto:u@stranger-deals.test>\r\n",
+                    "<stranger-noise@x.test>",
+                    "Holiday deals",
+                ),
+            ),
+            (
+                7,
+                "<drive-spam@x.test>",
+                raw(
+                    "drive-shares-dm-noreply@google.com",
+                    "Collaboration Proposal",
+                    "",
+                    "<drive-spam@x.test>",
+                    "Cold pitch",
+                ),
+            ),
+            (
+                8,
+                "<approved-org-spam@x.test>",
+                raw(
+                    "promo@shop.test",
+                    "Suspicious offer",
+                    "",
+                    "<approved-org-spam@x.test>",
+                    "Spam",
+                ),
+            ),
+        ];
+        for (uid, id, body) in extras {
+            state.folders.get_mut(JUNK).unwrap().push(FakeMessage {
+                uid,
+                message_id: id.into(),
+            });
+            state.raw_bodies.insert(id.into(), body);
+        }
     }
     let summary = runner
         .triage_junk(&client, ACCOUNT, JUNK, RunOptions::default())
@@ -194,15 +257,28 @@ async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
             )
         })
         .collect();
-    assert_eq!(by_subject.len(), 5, "{by_subject:?}");
+    assert_eq!(by_subject.len(), 8, "{by_subject:?}");
     // In the spam folder an unsubscribe header never overrules a Spam verdict.
     let (_, bucket, _) = &by_subject["Storage 100% full"];
     assert_eq!(bucket, "Spam", "bulk phishing stays in spam");
+    let (_, bucket, reason) = &by_subject["Flash sale -30%"];
+    assert_eq!(bucket, "Spam", "stranger Noise stays in spam: {reason}");
+    assert!(
+        reason.starts_with("stays in spam, new sender: verify"),
+        "{reason}"
+    );
+    let (_, bucket, reason) = &by_subject["Collaboration Proposal"];
+    assert_eq!(bucket, "Spam", "Google Drive spam stays in spam: {reason}");
+    let (_, bucket, reason) = &by_subject["Suspicious offer"];
+    assert_eq!(
+        bucket, "Spam",
+        "double-confirmed Spam from approved org stays in spam: {reason}"
+    );
     let (folder, bucket, _) = &by_subject["Deals"];
     assert_eq!(
         (folder.as_str(), bucket.as_str()),
         (JUNK, "Noise"),
-        "newsletter: rescue to Noise"
+        "known sender newsletter: rescue to Noise"
     );
     let (_, bucket, reason) = &by_subject["Invoice 4471"];
     assert_eq!(bucket, "Spam", "a new vendor's invoice stays in spam");
@@ -219,7 +295,7 @@ async fn the_spam_folder_review_rescues_misfiled_mail_and_keeps_the_rest() {
         reason.contains("filed by triage earlier; model now says Noise"),
         "{reason}"
     );
-    // Proposing never changes the mailbox (the four set up, plus the phishing).
+    // Proposing never changes the mailbox.
     let state = mailbox.lock().unwrap();
-    assert_eq!(state.folders[JUNK].len(), 5);
+    assert_eq!(state.folders[JUNK].len(), 8);
 }
