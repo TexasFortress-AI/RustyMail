@@ -320,3 +320,48 @@ async fn approved_senders_follows_owner_correction_not_original_bucket() {
     );
     assert_eq!(known.approved_count("alerts@phish-corp.test"), 0);
 }
+
+#[tokio::test]
+async fn keeping_a_shared_document_trusts_its_sharer_not_the_platform() {
+    use rustymail::triage::people::KnownPeople;
+    let store = store().await;
+    let owner = "me@owner.test";
+    let share = MessageRef {
+        from_address: "drive-shares-dm-noreply@google.com",
+        subject: "Doc shared with you",
+        counterparty: Some("xenia@transformgroup.test"),
+        ..message(owner, 20)
+    };
+    let proposal = Proposal {
+        bucket: Bucket::Spam,
+        confidence: Some(0.9),
+        source: ProposalSource::Model,
+        model_id: Some("m".into()),
+        reason: "drive share".into(),
+        not_before: None,
+        list_name: None,
+        document: None,
+    };
+    assert!(store.insert_proposal(&share, &proposal).await.unwrap());
+    let id: i64 = sqlx::query_scalar("SELECT id FROM triage_proposals WHERE uid = 20")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE triage_proposals SET correction = 'Keep' WHERE id = ?")
+        .bind(id)
+        .execute(store.pool())
+        .await
+        .unwrap();
+
+    let known = KnownPeople::load(store.pool(), &[owner.to_string()])
+        .await
+        .unwrap();
+    assert!(
+        known.kept("xenia@transformgroup.test"),
+        "the sharer is kept"
+    );
+    assert!(
+        !known.kept("drive-shares-dm-noreply@google.com"),
+        "not the Google Drive platform address"
+    );
+}

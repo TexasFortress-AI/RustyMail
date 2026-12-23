@@ -110,8 +110,13 @@ impl<C: Classifier> TriageRunner<C> {
         }
         let proposal = self.classifier.classify(message).await?;
         // In the spam folder a held verdict means the message stays there:
-        // phishing the server caught is never rescued on a model's word.
+        // phishing the server caught is never rescued on a model's word. When
+        // both the server and the model agree it is Spam, approved-org trust
+        // must not rescue it either (only a direct human correspondent can).
         if role == Role::Junk {
+            if proposal.bucket == Bucket::Spam && !known.contains(&message.from_address) {
+                return Ok(proposal);
+            }
             if let Some(hold) = self.guards.hold_in_spam(&proposal, message) {
                 return Ok(Proposal {
                     reason: format!(

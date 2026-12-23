@@ -217,7 +217,7 @@ fn in_the_spam_folder_a_new_senders_keep_or_needs_reply_waits_too() {
     };
     let mut lure = msg("files@walnutridgeforge.test", None);
     lure.new_counterparty = true;
-    for bucket in [Bucket::Keep, Bucket::NeedsReply] {
+    for bucket in [Bucket::Keep, Bucket::NeedsReply, Bucket::Noise] {
         assert_eq!(
             guards.hold_in_spam(&model(bucket), &lure),
             Some(rustymail::triage::guards::Hold::NewSender),
@@ -226,11 +226,11 @@ fn in_the_spam_folder_a_new_senders_keep_or_needs_reply_waits_too() {
         // In the INBOX the same verdict is not held: it is already there.
         assert_eq!(guards.hold(&model(bucket), &lure), None, "{bucket}");
     }
-    // Noise is rescued as before, and someone the owner deals with is not held.
-    assert_eq!(guards.hold_in_spam(&model(Bucket::Noise), &lure), None);
+    // Someone the owner deals with is not held for Keep or Noise.
     let mut colleague = msg("mehow@matterfi.test", None);
     colleague.new_counterparty = false;
     assert_eq!(guards.hold_in_spam(&model(Bucket::Keep), &colleague), None);
+    assert_eq!(guards.hold_in_spam(&model(Bucket::Noise), &colleague), None);
     // Still covers what hold() covers.
     assert!(guards
         .hold_in_spam(&model(Bucket::Accounting), &lure)
@@ -277,4 +277,50 @@ fn an_approved_organisation_is_never_filed_as_spam_by_a_model() {
             .bucket,
         Bucket::Spam
     );
+}
+
+#[test]
+fn platform_spam_with_new_counterparty_is_not_overruled_by_org_approval() {
+    let guards = ModelGuards {
+        needs_reply_max_age: Duration::days(30),
+    };
+    let known = KnownPeople::default().with_approved(["workspace-noreply@google.com"]);
+
+    // A stranger's Google Drive cold-pitch share: google.com has approved mail,
+    // but counterparty resolution marked this message as a new counterparty.
+    let mut drive_spam = msg("drive-shares-dm-noreply@google.com", None);
+    drive_spam.new_counterparty = true;
+    let p = guards.check(model(Bucket::Spam), &drive_spam, &known, Utc::now());
+    assert_eq!(
+        p.bucket,
+        Bucket::Spam,
+        "new counterparty on a platform domain must stay Spam: {}",
+        p.reason
+    );
+}
+
+#[test]
+fn server_spam_tagged_noise_from_new_sender_stays_spam() {
+    let guards = ModelGuards {
+        needs_reply_max_age: Duration::days(30),
+    };
+    let known = KnownPeople::default();
+    let raw =
+        "From: promo@wuya66.test\r\nSubject: ***SPAM*** Luxury Backpacks\r\n\r\nYou subscribed.";
+    let mut stranger = TriageMessage::from_raw(10, raw.as_bytes(), 200).unwrap();
+    stranger.new_counterparty = true;
+    let p = guards.check(model(Bucket::Noise), &stranger, &known, Utc::now());
+    assert_eq!(
+        p.bucket,
+        Bucket::Spam,
+        "server-tagged spam from a stranger must not become Noise: {}",
+        p.reason
+    );
+    assert!(p.reason.contains("server tagged as spam"), "{}", p.reason);
+
+    // A known sender with a false-positive ***SPAM*** tag still files as Noise.
+    let mut known_sender = TriageMessage::from_raw(11, raw.as_bytes(), 200).unwrap();
+    known_sender.new_counterparty = false;
+    let p_known = guards.check(model(Bucket::Noise), &known_sender, &known, Utc::now());
+    assert_eq!(p_known.bucket, Bucket::Noise);
 }
