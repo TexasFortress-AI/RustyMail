@@ -154,3 +154,57 @@ async fn without_a_large_model_the_small_answer_stands() {
         .unwrap();
     assert_eq!(proposal.model_id.as_deref(), Some("small"));
 }
+
+struct CapturingBackend(std::sync::Arc<std::sync::Mutex<String>>);
+
+impl ModelBackend for CapturingBackend {
+    async fn complete(&self, _model: &str, system: &str, _user: &str) -> Result<String, String> {
+        *self.0.lock().unwrap() = system.to_string();
+        Ok(SURE_REPLY.to_string())
+    }
+}
+
+#[tokio::test]
+async fn system_prompt_covers_brand_impersonation_and_receipt_boundaries() {
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let classifier = EscalatingClassifier::new(
+        CapturingBackend(std::sync::Arc::clone(&captured)),
+        "small".to_string(),
+        None,
+        0.7,
+    );
+    classifier.classify(&message()).await.unwrap();
+    let prompt = captured.lock().unwrap().clone();
+
+    let spam_line = prompt
+        .lines()
+        .find(|l| l.starts_with("- Spam:"))
+        .expect("Spam bucket line");
+    assert!(
+        spam_line.contains("brand-impersonation phishing")
+            && spam_line.contains("unrelated third-party domain")
+            && spam_line.contains("business loans or lines of credit"),
+        "Spam guidance must cover brand-impersonation phishing and cold financing pitches"
+    );
+
+    let accounting_line = prompt
+        .lines()
+        .find(|l| l.starts_with("- Accounting:"))
+        .expect("Accounting bucket line");
+    assert!(
+        accounting_line.contains("restaurant and retail order receipts")
+            && accounting_line.contains("statement-available notices"),
+        "Accounting guidance must keep order receipts and statement notices out of Alerts"
+    );
+
+    let alerts_line = prompt
+        .lines()
+        .find(|l| l.starts_with("- Alerts:"))
+        .expect("Alerts bucket line");
+    assert!(
+        alerts_line.contains("workspace or admin-role invitations")
+            && alerts_line.contains("benefits enrollment deadlines")
+            && alerts_line.contains("promotional banners"),
+        "Alerts guidance must cover workspace invites, enrollment deadlines, and shipments with store banners"
+    );
+}
